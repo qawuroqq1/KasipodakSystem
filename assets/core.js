@@ -1,0 +1,651 @@
+/* ==========================================================================
+   Kasipodak Platform — ядро: утилиты, иконки, оболочка, роутер, оверлеи,
+   глобальный поиск, уведомления, графики
+   ========================================================================== */
+(function () {
+  'use strict';
+  const { Store, AID_TYPES, REQUEST_TYPES } = window.KP;
+
+  /* ------------------------------ Icons ------------------------------ */
+  const P = {
+    dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+    megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+    lightbulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    chart: '<path d="M3 3v18h18"/><path d="M7 16V11M12 16V7M17 16v-3"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+    'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'chevrons': '<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/>',
+    'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+    percent: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    pin: '<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+    'map-pin': '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+    'arrow-up': '<path d="m5 12 7-7 7 7M12 19V5"/>',
+    'arrow-down': '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+    'arrow-right': '<path d="M5 12h14M12 5l7 7-7 7"/>',
+    'arrow-up-right': '<path d="M7 7h10v10M7 17 17 7"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    message: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    edit: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    'check-circle': '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
+    alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    logo: '<path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z"/><path d="M8.5 12.5 11 15l4.5-5"/>',
+    building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>',
+    eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+    filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54z"/>',
+    command: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+    star: '<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+    loader: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+    sparkles: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+  };
+  const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
+
+  /* ------------------------------ Utils ------------------------------ */
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const MONTHS_FULL = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  const fmtDate = (iso, withYear) => { const d = new Date(iso); const y = d.getFullYear() !== new Date().getFullYear() || withYear; return `${d.getDate()} ${MONTHS_FULL[d.getMonth()]}${y ? ' ' + d.getFullYear() : ''}`; };
+  const fmtShort = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  const fmtTime = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const fmtDateTime = (iso) => `${fmtDate(iso)}, ${fmtTime(iso)}`;
+  const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
+  const relTime = (iso) => {
+    const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (diff < 0) { const d = Math.ceil(-diff / 86400); return d <= 1 ? 'завтра' : `через ${d} ${plural(d, 'день', 'дня', 'дней')}`; }
+    if (diff < 60) return 'только что';
+    if (diff < 3600) { const m = Math.floor(diff / 60); return `${m} ${plural(m, 'минуту', 'минуты', 'минут')} назад`; }
+    if (diff < 86400) { const h = Math.floor(diff / 3600); return `${h} ${plural(h, 'час', 'часа', 'часов')} назад`; }
+    const d = Math.floor(diff / 86400);
+    if (d === 1) return 'вчера';
+    if (d < 7) return `${d} ${plural(d, 'день', 'дня', 'дней')} назад`;
+    return fmtDate(iso);
+  };
+  const money = (n) => (Math.round(n) || 0).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
+  const compact = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тыс' : String(n);
+  const initials = (name) => { const p = String(name).split(' '); return ((p[1] || '')[0] || '') + ((p[0] || '')[0] || ''); };
+  const shortName = (name) => { const p = String(name).split(' '); return p.length >= 2 ? `${p[1]} ${p[0]}` : name; };
+  const firstName = (name) => String(name).split(' ')[1] || name;
+  const debounce = (fn, ms = 150) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const isMobile = () => window.matchMedia('(max-width: 920px)').matches;
+
+  const STATUS = {
+    pending: 'Новая', review: 'На рассмотрении', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отклонена',
+  };
+  const MEMBER_STATUS = { active: 'Активен', pending: 'Ожидает', left: 'Выбыл' };
+  const statusBadge = (s, map = STATUS) => `<span class="badge ${s}">${esc(map[s] || s)}</span>`;
+  const aidType = (id) => AID_TYPES.find((t) => t.id === id) || { label: '—', limit: 0 };
+
+  /* ------------------------------ Session ------------------------------ */
+  const me = () => { const s = Store.session(); return s ? Store.db.members.find((m) => m.id === s.userId) : null; };
+  const isAdmin = () => me()?.role === 'admin';
+  const user = (id) => Store.db.members.find((m) => m.id === id);
+  const avatar = (u, cls = '') => u ? `<span class="avatar ${cls}" style="background:${u.color}" title="${esc(u.name)}">${esc(initials(u.name))}</span>` : `<span class="avatar ${cls}" style="background:var(--text-3)">?</span>`;
+
+  /* ------------------------------ Notifications ------------------------------ */
+  const visibleNotifs = () => {
+    const u = me(); if (!u) return [];
+    return Store.db.notifications
+      .filter((n) => n.to === u.id || n.to === 'all' || (n.to === 'admins' && u.role === 'admin'))
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+  };
+  const isRead = (n) => (n.readBy || []).includes(me()?.id);
+  const unreadCount = () => visibleNotifs().filter((n) => !isRead(n)).length;
+  const notify = (db, to, text, link, icon = 'bell') => {
+    db.notifications.push({ id: Store.uid('n'), to, text, link, icon, date: new Date().toISOString(), readBy: [] });
+  };
+
+  /* ------------------------------ Toast ------------------------------ */
+  function toast(text, ico = 'check-circle') {
+    let box = $('.toasts');
+    if (!box) { box = document.createElement('div'); box.className = 'toasts'; document.body.appendChild(box); }
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.innerHTML = `${icon(ico)}<span>${esc(text)}</span>`;
+    box.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, 3200);
+  }
+
+  /* ------------------------------ Overlays ------------------------------ */
+  const overlayStack = [];
+  function pushOverlay(nodes, onClose) {
+    const entry = { nodes, onClose };
+    overlayStack.push(entry);
+    document.body.style.overflow = 'hidden';
+    const close = () => {
+      const i = overlayStack.indexOf(entry);
+      if (i === -1) return;
+      overlayStack.splice(i, 1);
+      nodes.forEach((n) => n.remove());
+      if (!overlayStack.length) document.body.style.overflow = '';
+      onClose && onClose();
+    };
+    entry.close = close;
+    return close;
+  }
+  function closeTopOverlay() { const top = overlayStack[overlayStack.length - 1]; if (top) { top.close(); return true; } return false; }
+  function closeAllOverlays() { while (overlayStack.length) overlayStack[overlayStack.length - 1].close(); }
+
+  function openModal({ title, desc = '', body = '', foot = '', wide = false, onMount }) {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    const m = document.createElement('div'); m.className = 'modal' + (wide ? ' wide' : ''); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = `<div class="modal-head"><div><h3>${esc(title)}</h3>${desc ? `<p>${esc(desc)}</p>` : ''}</div><button class="icon-btn" data-close aria-label="Закрыть">${icon('x')}</button></div><div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ''}`;
+    document.body.append(ov, m);
+    const close = pushOverlay([ov, m]);
+    ov.addEventListener('click', close);
+    m.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(); });
+    onMount && onMount(m, close);
+    setTimeout(() => { const f = m.querySelector('input:not([type=checkbox]):not([type=file]), textarea, select'); f && f.focus(); }, 60);
+    return close;
+  }
+
+  function openDrawer({ title, body = '', foot = '', onMount, headExtra = '' }) {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    const d = document.createElement('aside'); d.className = 'drawer'; d.setAttribute('role', 'dialog');
+    d.innerHTML = `<div class="drawer-head"><div class="row" style="min-width:0">${title}</div><div class="row" style="gap:4px">${headExtra}<button class="icon-btn" data-close aria-label="Закрыть">${icon('x')}</button></div></div><div class="drawer-body">${body}</div>${foot ? `<div class="drawer-foot">${foot}</div>` : ''}`;
+    document.body.append(ov, d);
+    const close = pushOverlay([ov, d]);
+    ov.addEventListener('click', close);
+    d.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(); });
+    onMount && onMount(d, close);
+    return close;
+  }
+
+  function confirmDialog({ title, text, okText = 'Подтвердить', danger = false }) {
+    return new Promise((resolve) => {
+      let done = false;
+      const close = openModal({
+        title, body: `<p class="muted">${esc(text)}</p>`,
+        foot: `<button class="btn" data-close>Отмена</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${esc(okText)}</button>`,
+        onMount: (m, cl) => { m.querySelector('[data-ok]').addEventListener('click', () => { done = true; cl(); resolve(true); }); },
+      });
+      const top = overlayStack[overlayStack.length - 1];
+      const orig = top.onClose; top.onClose = () => { orig && orig(); if (!done) resolve(false); };
+      void close;
+    });
+  }
+
+  let popClose = null;
+  function openPopover(anchor, html, { align = 'right', onMount, cls = '' } = {}) {
+    closePopover();
+    const pop = document.createElement('div'); pop.className = 'popover ' + cls; pop.innerHTML = html;
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = align === 'right' ? r.right - pw : r.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - pw - 8));
+    let top = r.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    const onDoc = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closePopover(); };
+    setTimeout(() => document.addEventListener('mousedown', onDoc), 0);
+    popClose = () => { document.removeEventListener('mousedown', onDoc); pop.remove(); popClose = null; };
+    pop.addEventListener('click', (e) => { if (e.target.closest('[data-close-pop]')) closePopover(); });
+    onMount && onMount(pop);
+    return pop;
+  }
+  function closePopover() { popClose && popClose(); }
+
+  /** Меню действий: items = [{label, icon, action, danger}|'-'] */
+  function openMenu(anchor, items) {
+    const html = `<div class="menu">${items.map((it, i) => it === '-' ? '<div class="menu-sep"></div>' : `<button class="menu-item ${it.danger ? 'danger' : ''}" data-i="${i}">${it.icon ? icon(it.icon) : ''}${esc(it.label)}</button>`).join('')}</div>`;
+    openPopover(anchor, html, { onMount: (pop) => pop.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; closePopover(); items[+b.dataset.i].action(); }) });
+  }
+
+  /* ------------------------------ Charts ------------------------------ */
+  const chartSpecs = new Map();
+  let chartSeq = 0;
+  /** Регистрирует график и возвращает плейсхолдер; отрисовка после монтирования по реальной ширине */
+  function chart(spec) {
+    const id = 'ch' + (++chartSeq);
+    chartSpecs.set(id, spec);
+    return `<div class="chart-slot" data-chart="${id}" style="height:${spec.height || 220}px"></div>`;
+  }
+  const niceMax = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; };
+
+  function renderChart(el) {
+    const spec = chartSpecs.get(el.dataset.chart); if (!spec) return;
+    const W = Math.max(el.clientWidth, 120), H = spec.height || 220;
+    let svg = '';
+    if (spec.type === 'line' || spec.type === 'bar' || spec.type === 'stack') svg = axisChart(spec, W, H);
+    else if (spec.type === 'donut') svg = donutChart(spec, W, H);
+    el.innerHTML = svg;
+  }
+  function axisChart(spec, W, H) {
+    const pad = { l: 40, r: 8, t: 10, b: 26 };
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    const labels = spec.labels; const n = labels.length;
+    const fmt = spec.format || ((v) => compact(v));
+    let max;
+    if (spec.type === 'stack') max = Math.max(...labels.map((_, i) => spec.series.reduce((s, se) => s + se.values[i], 0)));
+    else max = Math.max(...spec.series.flatMap((s) => s.values));
+    let min = spec.min ?? 0;
+    if (spec.type === 'line' && spec.autoMin) { const mn = Math.min(...spec.series.flatMap((s) => s.values)); min = Math.max(0, Math.floor((mn * 0.9) / 5) * 5); }
+    max = niceMax(max - min) + min;
+    const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
+    let out = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+    const range = max - min; const isNice = (st) => { const m = st / Math.pow(10, Math.floor(Math.log10(st))); return [1, 2, 2.5, 5].some((x) => Math.abs(m - x) < 1e-9) && (st >= 1 || range < 1); }; const ticks = [5, 4, 2].find((t) => isNice(range / t) && Number.isInteger(range / t)) || 4;
+    for (let i = 0; i <= ticks; i++) {
+      const v = min + ((max - min) * i) / ticks; const yy = y(v);
+      out += `<line class="grid-line" x1="${pad.l}" x2="${W - pad.r}" y1="${yy}" y2="${yy}"/><text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end">${esc(fmt(v))}</text>`;
+    }
+    const step = iw / n;
+    const every = Math.ceil(n / Math.max(2, Math.floor(iw / 52)));
+    labels.forEach((l, i) => { if (i % every === 0 || i === n - 1) out += `<text x="${pad.l + step * i + step / 2}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`; });
+
+    if (spec.type === 'line') {
+      spec.series.forEach((s, si) => {
+        const pts = s.values.map((v, i) => [pad.l + step * i + step / 2, y(v)]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        const color = s.color || `var(--chart-${si + 1})`;
+        const gid = 'g' + Math.random().toString(36).slice(2, 7);
+        if (spec.area !== false) out += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path class="area-path" d="${d} L${pts[pts.length - 1][0]} ${pad.t + ih} L${pts[0][0]} ${pad.t + ih} Z" fill="url(#${gid})"/>`;
+        out += `<path class="line-path" d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        pts.forEach((p, i) => { out += `<circle cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 3.5 : 0}" fill="${color}" stroke="var(--surface)" stroke-width="2"/><rect x="${p[0] - step / 2}" y="${pad.t}" width="${step}" height="${ih}" fill="transparent" data-tip="${esc(labels[i])}: ${esc((spec.tipFormat || fmt)(s.values[i]))}"/>`; });
+      });
+    } else {
+      const groups = spec.type === 'stack' ? 1 : spec.series.length;
+      const bw = Math.min(28, (step * 0.62) / groups);
+      labels.forEach((l, i) => {
+        let acc = 0;
+        spec.series.forEach((s, si) => {
+          const v = s.values[i]; const color = s.color || `var(--chart-${si + 1})`;
+          let x, yTop, h;
+          if (spec.type === 'stack') { x = pad.l + step * i + step / 2 - bw / 2; yTop = y(acc + v); h = y(acc) - yTop; acc += v; }
+          else { x = pad.l + step * i + step / 2 - (bw * groups) / 2 + si * bw; yTop = y(v); h = pad.t + ih - yTop; }
+          if (h <= 0) return;
+          const isTop = spec.type !== 'stack' || si === spec.series.length - 1 || spec.series.slice(si + 1).every((ss) => !ss.values[i]);
+          const r = isTop ? Math.min(4, bw / 2, h) : 0;
+          const dpath = r ? `M${x} ${yTop + h} V${yTop + r} Q${x} ${yTop} ${x + r} ${yTop} H${x + bw - r} Q${x + bw} ${yTop} ${x + bw} ${yTop + r} V${yTop + h} Z` : `M${x} ${yTop + h} V${yTop} H${x + bw} V${yTop + h} Z`;
+          out += `<path class="bar grow-y" style="animation-delay:${i * 25}ms" d="${dpath}" fill="${color}" data-tip="${esc(l)} · ${esc(s.label)}: ${esc((spec.tipFormat || fmt)(v))}"/>`;
+        });
+      });
+    }
+    return out + '</svg>';
+  }
+  function donutChart(spec, W, H) {
+    const size = Math.min(H, 180); const r = size / 2 - 4; const cx = size / 2, cy = size / 2; const sw = 20;
+    const total = spec.items.reduce((s, it) => s + it.value, 0) || 1;
+    let a0 = -Math.PI / 2;
+    let out = `<svg class="chart" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${cx}" cy="${cy}" r="${r - sw / 2}" fill="none" stroke="var(--gray-soft)" stroke-width="${sw}"/>`;
+    spec.items.forEach((it, i) => {
+      if (!it.value) return;
+      const frac = it.value / total; const a1 = a0 + frac * Math.PI * 2 - (spec.items.filter((x) => x.value).length > 1 ? 0.03 : 0);
+      const rr = r - sw / 2;
+      const p = (a) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
+      const [x0, y0] = p(a0), [x1, y1] = p(a1);
+      out += `<path d="M${x0} ${y0} A${rr} ${rr} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1}" fill="none" stroke="${it.color || `var(--chart-${i + 1})`}" stroke-width="${sw}" stroke-linecap="butt" class="bar" data-tip="${esc(it.label)}: ${it.value}"/>`;
+      a0 += frac * Math.PI * 2;
+    });
+    out += `<text x="${cx}" y="${cy + 2}" text-anchor="middle" class="donut-center">${esc(spec.center ?? total)}</text><text x="${cx}" y="${cy + 20}" text-anchor="middle">${esc(spec.centerLabel || 'всего')}</text></svg>`;
+    return out;
+  }
+  function sparkline(values, color = 'var(--accent)', w = 96, h = 30) {
+    const max = Math.max(...values), min = Math.min(...values); const rng = max - min || 1;
+    const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 3 - ((v - min) / rng) * (h - 6)]);
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="overflow:visible"><path d="${d}" fill="none" stroke="${color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  function drawCharts(root = document) { $$('.chart-slot', root).forEach(renderChart); }
+  window.addEventListener('resize', debounce(() => drawCharts(), 120));
+
+  // Тултипы графиков
+  let tipEl = null;
+  document.addEventListener('mousemove', (e) => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    if (!t) { if (tipEl) { tipEl.remove(); tipEl = null; } return; }
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'chart-tip'; document.body.appendChild(tipEl); }
+    tipEl.textContent = t.dataset.tip;
+    tipEl.style.left = e.clientX + 'px'; tipEl.style.top = e.clientY + 'px';
+  });
+
+  /* ------------------------------ Word export ------------------------------ */
+  function downloadDoc(filename, title, paragraphs, { to = '', from = '' } = {}) {
+    const org = Store.db.org;
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>body{font-family:'Times New Roman';font-size:14pt;line-height:1.5}.r{margin-left:50%}.c{text-align:center;font-weight:bold;margin:28pt 0 14pt}p{margin:0 0 8pt;text-align:justify}.sign{margin-top:36pt}</style></head><body>
+<div class="r">${to || `Председателю ${esc(org.short)}<br>${esc(org.chair.name)}`}</div>
+<div class="r" style="margin-top:8pt">${from}</div>
+<div class="c">${esc(title)}</div>
+${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
+<p class="sign">«____» ______________ 20__ г. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Подпись: _______________</p>
+</body></html>`;
+    const blob = new Blob(['﻿', html], { type: 'application/msword' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename + '.doc';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function downloadText(filename, text, type = 'text/csv') {
+    const blob = new Blob(['﻿', text], { type: type + ';charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  /* ------------------------------ Router ------------------------------ */
+  function parseHash() {
+    const h = location.hash.replace(/^#\/?/, '') || 'dashboard';
+    const [path, qs] = h.split('?');
+    const parts = path.split('/').filter(Boolean);
+    const query = Object.fromEntries(new URLSearchParams(qs || ''));
+    return { parts, query, name: parts[0] || 'dashboard' };
+  }
+  const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+
+  /* ------------------------------ Navigation model ------------------------------ */
+  function navModel() {
+    const db = Store.db; const u = me(); const admin = u.role === 'admin';
+    const pendingReq = db.requests.filter((r) => ['pending', 'review'].includes(r.status)).length;
+    const myActive = db.requests.filter((r) => r.userId === u.id && ['pending', 'review'].includes(r.status)).length;
+    const upcoming = db.events.filter((e) => new Date(e.date) > new Date()).length;
+    const newProps = db.proposals.filter((p) => p.status === 'new').length;
+    const pendingMembers = db.members.filter((m) => m.status === 'pending').length;
+    const groups = [
+      { label: 'Рабочее пространство', items: [
+        { id: 'dashboard', label: 'Обзор', icon: 'dashboard' },
+        { id: 'announcements', label: 'Объявления', icon: 'megaphone' },
+        { id: 'events', label: 'Мероприятия', icon: 'calendar', count: upcoming },
+        { id: 'requests', label: admin ? 'Заявки' : 'Мои заявки', icon: 'inbox', count: admin ? pendingReq : myActive, hot: admin && pendingReq > 0 },
+        { id: 'documents', label: 'Документы', icon: 'file' },
+        { id: 'proposals', label: 'Предложения', icon: 'lightbulb', count: admin ? newProps : 0 },
+      ] },
+    ];
+    if (admin) groups.push({ label: 'Управление', items: [
+      { id: 'members', label: 'Участники', icon: 'users', count: pendingMembers, hot: pendingMembers > 0 },
+      { id: 'analytics', label: 'Аналитика', icon: 'chart' },
+      { id: 'settings', label: 'Организация', icon: 'settings' },
+    ] });
+    return groups;
+  }
+
+  /* ------------------------------ Shell ------------------------------ */
+  const pages = {};
+  const App = {};
+  let currentRoute = null;
+
+  function shellHTML() {
+    return `
+    <div class="app">
+      <aside class="sidebar" id="sidebar"></aside>
+      <div class="main">
+        <header class="topbar" id="topbar">
+          <button class="icon-btn mobile-only" data-act="open-sidebar" aria-label="Меню">${icon('menu')}</button>
+          <div class="crumbs" id="crumbs"></div>
+          <button class="search-trigger" data-act="palette" aria-label="Поиск">${icon('search')}<span>Поиск по системе…</span><span class="kbd">Ctrl K</span></button>
+          <button class="icon-btn" data-act="theme" aria-label="Тема" title="Сменить тему">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
+          <button class="icon-btn" data-act="notifs" id="bell" aria-label="Уведомления">${icon('bell')}</button>
+        </header>
+        <main class="content" id="content"></main>
+      </div>
+      <nav class="mobile-nav" id="mobile-nav"></nav>
+    </div>`;
+  }
+
+  function renderSidebar() {
+    const u = me(); const route = parseHash().name;
+    const org = Store.db.org;
+    $('#sidebar').innerHTML = `
+      <a class="brand" href="#/dashboard">
+        <span class="brand-mark">${icon('logo')}</span>
+        <span><div class="brand-name">Kasipodak</div><div class="brand-org">${esc(org.short)}</div></span>
+      </a>
+      <nav class="nav">
+        ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span>${it.count ? `<span class="nav-count ${it.hot ? 'hot' : ''}">${it.count}</span>` : ''}</a>`).join('')}`).join('')}
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с профкомом</span></a>
+        <button class="user-chip" data-act="user-menu">${avatar(u)}<div class="meta"><div class="name">${esc(shortName(u.name))}</div><div class="role">${u.role === 'admin' ? 'Администратор' : u.status === 'pending' ? 'Кандидат' : 'Участник'}</div></div>${icon('chevrons', 'i-sm subtle')}</button>
+      </div>`;
+  }
+
+  function renderMobileNav() {
+    const route = parseHash().name; const admin = isAdmin();
+    const unread = unreadCount();
+    const items = admin
+      ? [['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox'], ['members', 'Участники', 'users']]
+      : [['dashboard', 'Обзор', 'dashboard'], ['events', 'События', 'calendar'], ['requests', 'Заявки', 'inbox']];
+    $('#mobile-nav').innerHTML = items.map(([id, l, ic]) => `<a href="#/${id}" class="${route === id ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')
+      + `<button data-act="notifs">${icon('bell')}<span>Уведомления</span>${unread ? `<span class="mn-badge">${unread}</span>` : ''}</button>`
+      + `<button data-act="open-sidebar">${icon('menu')}<span>Меню</span></button>`;
+  }
+
+  function renderBell(pulse) {
+    const b = $('#bell'); if (!b) return;
+    const n = unreadCount();
+    b.innerHTML = icon('bell') + (n ? `<span class="dot ${pulse ? 'pulse' : ''}"></span>` : '');
+  }
+
+  function renderCrumbs(page, ctx) {
+    const title = typeof page.title === 'function' ? page.title(ctx) : page.title;
+    const parent = page.parent;
+    $('#crumbs').innerHTML = (parent ? `<a href="#/${parent[0]}" class="hide-xs">${esc(parent[1])}</a>${icon('chevron-right', 'i-sm hide-xs')}` : '') + `<b>${esc(title)}</b>`;
+    document.title = `${title} · Kasipodak`;
+  }
+
+  /* ------------------------------ Render ------------------------------ */
+  function render(opts = {}) {
+    const root = $('#root');
+    const u = me();
+    if (!u) { closeAllOverlays(); document.body.classList.remove('in-app'); root.innerHTML = ''; pages.login.mount(root); return; }
+    if (!$('.app', root)) root.innerHTML = shellHTML();
+    const ctx = parseHash();
+    let page = pages[ctx.name + (ctx.parts[1] === 'new' ? '/new' : ctx.parts[1] ? '/:id' : '')] || pages[ctx.name];
+    if (!page || (page.admin && u.role !== 'admin')) { page = pages.dashboard; }
+    const routeKey = ctx.parts.slice(0, ctx.parts[1] === 'new' || pages[ctx.name + '/:id'] ? 2 : 1).join('/');
+    const sameRoute = routeKey === currentRoute;
+    currentRoute = routeKey;
+    renderSidebar(); renderMobileNav(); renderBell(opts.pulse); renderCrumbs(page, ctx);
+    $('#sidebar').classList.remove('open'); $('.sidebar-scrim')?.remove();
+    const content = $('#content');
+    if (opts.soft && page.stable) return; // не трогаем страницы с формами при фоновых обновлениях
+    const scroll = window.scrollY;
+    chartSpecs.clear();
+    content.innerHTML = `<div class="page">${page.render(ctx)}</div>`;
+    if (sameRoute) { content.firstElementChild.style.animation = 'none'; window.scrollTo(0, scroll); } else window.scrollTo(0, 0);
+    page.mount && page.mount(content, ctx);
+    drawCharts(content);
+  }
+
+  /* ------------------------------ Global events ------------------------------ */
+  function toggleTheme() {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('kp.theme', t); } catch (e) {}
+    const btn = $('[data-act="theme"]'); if (btn) btn.innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
+    drawCharts();
+  }
+
+  function openSidebar() {
+    const sb = $('#sidebar'); sb.classList.add('open');
+    const scrim = document.createElement('div'); scrim.className = 'sidebar-scrim';
+    scrim.addEventListener('click', () => { sb.classList.remove('open'); scrim.remove(); });
+    document.body.appendChild(scrim);
+  }
+
+  function notifHTML() {
+    const list = visibleNotifs().slice(0, 30);
+    return `<div class="notif-head"><b>Уведомления</b><button class="btn btn-ghost btn-sm" data-act="read-all">Прочитать все</button></div>
+      <div class="notif-list">${list.length ? list.map((n) => `<div class="notif ${isRead(n) ? '' : 'unread'}" data-notif="${n.id}"><span class="ico-box ${isRead(n) ? '' : 'accent'}">${icon(n.icon || 'bell')}</span><div><div class="txt">${esc(n.text)}</div><div class="time">${relTime(n.date)}</div></div></div>`).join('') : `<div class="empty"><span class="ico-box">${icon('bell')}</span><h4>Пока тихо</h4><p>Здесь появятся статусы заявок и новости</p></div>`}</div>`;
+  }
+  function bindNotif(root, close) {
+    root.addEventListener('click', (e) => {
+      const ra = e.target.closest('[data-act="read-all"]');
+      if (ra) { e.stopPropagation(); const id = me().id; Store.commit((db) => db.notifications.forEach((n) => { n.readBy = n.readBy || []; if (!n.readBy.includes(id)) n.readBy.push(id); })); root.querySelectorAll('.notif.unread').forEach((n) => n.classList.remove('unread')); root.querySelectorAll('.notif .ico-box').forEach((b) => b.classList.remove('accent')); return; }
+      const it = e.target.closest('[data-notif]'); if (!it) return;
+      const n = Store.db.notifications.find((x) => x.id === it.dataset.notif);
+      const id = me().id;
+      Store.commit((db) => { const nn = db.notifications.find((x) => x.id === n.id); nn.readBy = nn.readBy || []; if (!nn.readBy.includes(id)) nn.readBy.push(id); });
+      close();
+      if (n.link) go(n.link);
+    });
+  }
+  function openNotifications(anchor) {
+    if (isMobile()) {
+      openDrawer({ title: '<b>Уведомления</b>', body: '', onMount: (d, close) => { const b = d.querySelector('.drawer-body'); b.style.padding = '0'; b.innerHTML = notifHTML().replace('<div class="notif-head"><b>Уведомления</b>', '<div class="notif-head"><span class="muted">Последние события</span>'); bindNotif(b, close); } });
+    } else {
+      const pop = openPopover(anchor, `<div class="notif-panel">${notifHTML()}</div>`, { onMount: (p) => bindNotif(p, closePopover) });
+      void pop;
+    }
+  }
+
+  function openUserMenu(anchor) {
+    openMenu(anchor, [
+      { label: 'Мой профиль', icon: 'user', action: () => go('#/profile') },
+      { label: document.documentElement.dataset.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема', icon: document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', action: toggleTheme },
+      { label: isAdmin() ? 'Войти как участник (демо)' : 'Войти как администратор (демо)', icon: 'refresh', action: () => { Store.setSession({ userId: isAdmin() ? 'u_member' : 'u_admin' }); closeAllOverlays(); location.hash = '#/dashboard'; render(); toast('Роль переключена'); } },
+      '-',
+      { label: 'Выйти', icon: 'logout', danger: true, action: () => { Store.setSession(null); location.hash = ''; render(); } },
+    ]);
+  }
+
+  function openContact() {
+    const c = Store.db.org.chair;
+    const wa = 'https://wa.me/' + c.phone.replace(/\D/g, '');
+    openModal({
+      title: 'Связаться с профкомом',
+      desc: 'Председатель отвечает в рабочие дни с 9:00 до 18:00',
+      body: `<div class="row" style="gap:14px">${avatar({ name: c.name, color: '#1D6F5F' }, 'lg')}<div><div style="font-weight:600;font-size:15px">${esc(c.name)}</div><div class="muted">${esc(c.role)}</div><div class="num muted">${esc(c.phone)}</div></div></div>
+        <div class="grid g-2 keep-1"><a class="btn btn-lg" href="tel:${esc(c.phone.replace(/\s/g, ''))}">${icon('phone')}Позвонить</a><a class="btn btn-lg btn-primary" target="_blank" rel="noopener" href="${esc(wa)}">${icon('message')}Написать в WhatsApp</a></div>
+        <div class="callout">${icon('lightbulb')}<div><div class="t">Есть идея или вопрос?</div><p>Оставьте предложение — можно анонимно. Профком ответит прямо на платформе.</p></div></div>`,
+      foot: `<button class="btn" data-close>Закрыть</button><a class="btn" href="#/proposals" data-close>Оставить предложение</a>`,
+    });
+  }
+
+  /* ------------------------------ Command palette ------------------------------ */
+  function openPalette() {
+    if ($('.palette')) return;
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    const p = document.createElement('div'); p.className = 'palette';
+    p.innerHTML = `<div class="palette-input">${icon('search', 'i-lg subtle')}<input placeholder="Найти участника, заявку, документ, раздел…" aria-label="Поиск"><span class="kbd">Esc</span></div><div class="palette-results"></div><div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> навигация</span><span><span class="kbd">Enter</span> открыть</span></div>`;
+    document.body.append(ov, p);
+    const close = pushOverlay([ov, p]);
+    ov.addEventListener('click', close);
+    const input = $('input', p); const res = $('.palette-results', p);
+    let items = []; let active = 0;
+    const hl = (text, q) => { if (!q) return esc(text); const i = text.toLowerCase().indexOf(q); return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
+    const build = () => {
+      const q = input.value.trim().toLowerCase();
+      const db = Store.db; const admin = isAdmin(); const u = me();
+      const groups = [];
+      const pagesList = navModel().flatMap((g) => g.items).concat([{ id: 'profile', label: 'Мой профиль', icon: 'user' }, { id: 'requests/new', label: 'Создать заявку', icon: 'plus' }]);
+      const pg = pagesList.filter((x) => !q || x.label.toLowerCase().includes(q)).map((x) => ({ t: x.label, s: 'Раздел', icon: x.icon, go: '#/' + x.id }));
+      if (pg.length) groups.push(['Разделы', pg.slice(0, q ? 6 : 8)]);
+      if (q) {
+        if (admin) {
+          const ms = db.members.filter((m) => m.name.toLowerCase().includes(q) || m.position.toLowerCase().includes(q) || m.phone.replace(/\s/g, '').includes(q.replace(/\s/g, ''))).slice(0, 6).map((m) => ({ t: m.name, s: m.position, av: m, go: '#/members?open=' + m.id }));
+          if (ms.length) groups.push(['Участники', ms]);
+        }
+        const rs = db.requests.filter((r) => (admin || r.userId === u.id) && (r.id.toLowerCase().includes(q) || (REQUEST_TYPES[r.type].label + ' ' + (r.aidType ? aidType(r.aidType).label : '') + ' ' + (user(r.userId)?.name || '')).toLowerCase().includes(q))).slice(0, 5).map((r) => ({ t: `${REQUEST_TYPES[r.type].label}${r.aidType ? ' · ' + aidType(r.aidType).label : ''}`, s: `#${r.id.toUpperCase()} · ${STATUS[r.status]}`, icon: 'inbox', go: '#/requests/' + r.id }));
+        if (rs.length) groups.push(['Заявки', rs]);
+        const ds = db.documents.filter((d) => (d.title + ' ' + d.desc).toLowerCase().includes(q)).slice(0, 4).map((d) => ({ t: d.title, s: d.category, icon: 'file', go: '#/documents/' + d.id }));
+        if (ds.length) groups.push(['Документы', ds]);
+        const an = db.announcements.filter((a) => (a.title + ' ' + a.body).toLowerCase().includes(q)).slice(0, 4).map((a) => ({ t: a.title, s: a.tag, icon: 'megaphone', go: '#/announcements?q=' + encodeURIComponent(a.title) }));
+        if (an.length) groups.push(['Объявления', an]);
+        const ev = db.events.filter((e) => (e.title + ' ' + e.place).toLowerCase().includes(q)).slice(0, 4).map((e) => ({ t: e.title, s: fmtShort(e.date), icon: 'calendar', go: '#/events?open=' + e.id }));
+        if (ev.length) groups.push(['Мероприятия', ev]);
+      } else {
+        groups.push(['Действия', [
+          { t: 'Подать заявку на материальную помощь', s: 'Заявки', icon: 'heart', go: '#/requests/new?type=aid' },
+          { t: 'Оставить предложение', s: 'Предложения', icon: 'lightbulb', go: '#/proposals?compose=1' },
+          { t: 'Переключить тему', s: 'Интерфейс', icon: 'moon', fn: toggleTheme },
+        ]]);
+      }
+      items = groups.flatMap((g) => g[1]); active = 0;
+      let idx = 0;
+      res.innerHTML = groups.length ? groups.map(([g, list]) => `<div class="palette-group">${g}</div>` + list.map((it) => `<div class="palette-item ${idx === 0 ? 'active' : ''}" data-idx="${idx++}">${it.av ? avatar(it.av, 'sm') : `<span class="ico-box" style="width:26px;height:26px;border-radius:7px">${icon(it.icon, 'i-sm')}</span>`}<span class="t">${hl(it.t, q)}</span><span class="s">${esc(it.s)}</span></div>`).join('')).join('') : `<div class="empty"><span class="ico-box">${icon('search')}</span><h4>Ничего не найдено</h4><p>Попробуйте другой запрос</p></div>`;
+    };
+    const setActive = (i) => { const els = $$('.palette-item', res); if (!els.length) return; active = (i + els.length) % els.length; els.forEach((e) => e.classList.toggle('active', +e.dataset.idx === active)); els[active].scrollIntoView({ block: 'nearest' }); };
+    const run = (i) => { const it = items[i]; if (!it) return; close(); if (it.fn) it.fn(); else go(it.go); };
+    input.addEventListener('input', build);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); run(active); }
+    });
+    res.addEventListener('click', (e) => { const it = e.target.closest('[data-idx]'); if (it) run(+it.dataset.idx); });
+    res.addEventListener('mousemove', (e) => { const it = e.target.closest('[data-idx]'); if (it && +it.dataset.idx !== active) setActive(+it.dataset.idx); });
+    build(); setTimeout(() => input.focus(), 30);
+  }
+
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]'); if (!a) return;
+    const act = a.dataset.act;
+    if (act === 'palette') { e.preventDefault(); openPalette(); }
+    else if (act === 'theme') toggleTheme();
+    else if (act === 'notifs') { e.preventDefault(); openNotifications(a); }
+    else if (act === 'open-sidebar') openSidebar();
+    else if (act === 'user-menu') openUserMenu(a);
+    else if (act === 'contact') { e.preventDefault(); openContact(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { if (me()) { e.preventDefault(); if ($('.palette')) closeTopOverlay(); else openPalette(); } }
+    else if (e.key === 'Escape') { if (popClose) closePopover(); else closeTopOverlay(); }
+    else if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && me() && !overlayStack.length) { e.preventDefault(); openPalette(); }
+  });
+  window.addEventListener('scroll', () => { const t = $('#topbar'); if (t) t.classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
+  window.addEventListener('hashchange', () => { closePopover(); closeAllOverlays(); render(); });
+
+  /* ------------------------------ Realtime ------------------------------ */
+  Store.subscribe((evt) => {
+    if (!me()) { if (!evt.local) render(); return; }
+    let pulse = false;
+    if (!evt.local && evt.prev) {
+      const prevIds = new Set((evt.prev.notifications || []).map((n) => n.id));
+      const fresh = visibleNotifs().filter((n) => !prevIds.has(n.id));
+      fresh.slice(0, 2).forEach((n) => toast(n.text, n.icon || 'bell'));
+      pulse = fresh.length > 0;
+    }
+    render({ soft: true, pulse });
+  });
+
+  /* ------------------------------ Boot ------------------------------ */
+  function boot() {
+    Store.load();
+    // нормализация уведомлений к модели readBy
+    Store.db.notifications.forEach((n) => { if (!n.readBy) { n.readBy = n.read ? Store.db.members.map((m) => m.id) : []; delete n.read; } });
+    Store.persist();
+    let theme = null; try { theme = localStorage.getItem('kp.theme'); } catch (e) {}
+    if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    render();
+  }
+
+  Object.assign(App, {
+    icon, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
+    STATUS, MEMBER_STATUS, statusBadge, aidType, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS,
+    me, isAdmin, user, avatar, notify, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
+    chart, sparkline, drawCharts, downloadDoc, downloadText, go, render, parseHash, pages, openContact, toggleTheme, boot,
+  });
+  window.App = App;
+})();
