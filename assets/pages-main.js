@@ -344,6 +344,7 @@
           </div></div>
           <div class="card card-pad stack" style="gap:10px"><b>Заявления по утверждённым формам</b>
             <button class="btn btn-block" style="justify-content:flex-start" data-doc="join">${icon('file')}Заявление о вступлении в Профсоюз</button>
+            <button class="btn btn-block" style="justify-content:flex-start" data-doc="join" data-lang="kz">${icon('file')}Кәсіподаққа кіру туралы өтініш (қаз.)</button>
             <button class="btn btn-block" style="justify-content:flex-start" data-doc="dues">${icon('percent')}Заявление на удержание взносов</button></div>
           ${d.history && d.history.length ? `<div class="card"><div class="card-head"><h3>История членства</h3></div><div class="card-body"><div class="timeline">${d.history.map((h) => `<div class="tl-item"><span class="tl-dot ${h.event === 'joined' ? 'approved' : h.event === 'left' || h.event === 'rejected' ? 'rejected' : 'pending'}">${icon(h.event === 'joined' ? 'check' : h.event === 'left' ? 'logout' : 'plus')}</span><div><div class="t">${esc({ applied: 'Заявление', joined: 'Принят(а)', left: 'Выбыл(а)', rejected: 'Отклонено', transferred: 'Перевод' }[h.event] || h.event)}</div><div class="s">${dateRu(h.created_at)}</div>${h.note ? `<div class="c">${esc(h.note)}</div>` : ''}</div></div>`).join('')}</div></div></div>` : ''}
         </div>
@@ -352,7 +353,7 @@
     mount(root, ctx, d) {
       $('[data-edit]', root).addEventListener('click', () => editProfile(d.profile));
       $('[data-pw]', root).addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await API.post('/auth/password/change', { current: f.current.value, password: f.password.value }); f.reset(); toast('Пароль изменён'); } catch (err) { showErrors(f, err); } });
-      $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => b.dataset.doc === 'join' ? docJoin(d.profile) : docDues(d.profile)));
+      $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => A.docs.open(b.dataset.doc, { lang: b.dataset.lang || 'ru' })));
       $('[data-rejoin]', root)?.addEventListener('click', () => rejoin(d.profile));
     },
   };
@@ -383,28 +384,6 @@
   }
 
   /* ---------- Документы по утверждённым формам (Заявление рус.doc, Положение о матпомощи) ---------- */
-  const orgName = (p) => p.organization_full || (me().organization && me().organization.name) || '';
-  function docJoin(p) {
-    downloadWord('Заявление о вступлении — ' + p.last_name, [
-      { right: `В Профсоюзный комитет Первичной организации профсоюза<br><u>${esc(orgName(p))}</u><br><small>(наименование организации образования)</small>` },
-      { right: `от <u>${esc(p.full_name)}</u><br><small>(ФИО)</small><br><u>${esc(p.position || '')}</u><br><small>(должность)</small>` },
-      { title: 'Заявление' },
-      { p: `Прошу принять меня в Общественное объединение «Профессиональный союз работников образования города Астаны».` },
-      { p: 'Устав Профсоюза признаю и обязуюсь выполнять.' },
-      { sign: `${esc(p.full_name)} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.` },
-    ]);
-    toast('Заявление сформировано по утверждённой форме', 'download');
-  }
-  function docDues(p) {
-    downloadWord('Заявление на удержание взносов — ' + p.last_name, [
-      { right: `Директору<br><u>${esc(orgName(p))}</u><br><small>(наименование организации образования)</small><br>_______________________<br><small>(ФИО)</small>` },
-      { right: `от <u>${esc(p.full_name)}</u><br><small>(ФИО)</small><br><u>${esc(p.position || '')}</u><br><small>(должность)</small>` },
-      { title: 'Заявление' },
-      { p: `Прошу ежемесячно удерживать из моей заработной платы членские профсоюзные взносы в размере 1% и перечислять их в безналичной форме на расчетный счет ${UNION}.` },
-      { sign: `${esc(p.full_name)} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.` },
-    ]);
-    toast('Заявление сформировано по утверждённой форме', 'download');
-  }
   /** Приложение № 2 к Положению: заявление члена Профсоюза. */
   function docAidApplication(r, chairName) {
     const t = aidType(r.aid_type);
@@ -429,7 +408,6 @@
       { sign: `${esc(fullName(u))} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.<br>М.П.` },
     ]);
   }
-  A.ui.docs = { docJoin, docDues };
 
   /* ================================================================
      Объявления
@@ -692,74 +670,4 @@
     });
   }
 
-  /* ================================================================
-     Документы
-     ================================================================ */
-  const DOC_TEXT = {
-    regulation: 'Положение о первичной профсоюзной организации утверждено Постановлением Исполкома Казахстанского отраслевого профсоюза работников образования и науки № 1 п. 9 от 14 ноября 2014 г. Положение определяет создание, цели, задачи, принципы деятельности, права и обязанности, полномочия председателя и коллегиальных органов ППО, порядок уплаты членских взносов, использования средств.',
-    kd: ['Согласно п.п. 79) п. 1 ст. 1 Трудового кодекса РК, коллективный договор – правовой акт в форме письменного соглашения, заключаемого между работниками в лице их представителей и работодателем, регулирующий социально-трудовые отношения в организации.',
-      'Согласно ст. 97 КоАП РК, уклонение от участия в переговорах по заключению, изменению или дополнению коллективного договора, соглашения или нарушение сроков проведения указанных переговоров, необеспечение работы соответствующей комиссии в определённые сторонами сроки – влекут штраф на лиц, уполномоченных на ведение переговоров, в размере 400 МРП.',
-      'Необоснованный отказ от заключения коллективного договора, соглашения – влечёт штраф на лиц, уполномоченных заключить коллективный договор, соглашение, в размере 400 МРП.',
-      'Невыполнение или нарушение обязательства по коллективному договору, соглашению – влечёт штраф на лиц, виновных в невыполнении обязательств по коллективному договору, соглашению, в размере 400 МРП.',
-      'Непредоставление информации, необходимой для проведения коллективных переговоров и осуществления контроля за выполнением коллективных договоров, соглашений – влечёт штраф на лиц, виновных в непредоставлении информации, в размере 80 МРП.'],
-    aid: ['Члены Профсоюза с непрерывным стажем членства в Профсоюзе не менее последнего 1 года, своевременно уплачивающие членские взносы, имеют право на материальную помощь не более одного раза в год (кроме смерти близких родственников) по месту основной работы.',
-      'При длительном лечении члена Профсоюза с непрерывной продолжительностью не менее одного месяца, подтверждённом листом временной нетрудоспособности, – 89 000 тенге (с учётом ИПН).', 'При онкологическом заболевании члена Профсоюза – 111 111 тенге (с учётом ИПН).',
-      'В случае смерти члена Профсоюза (одному из близких родственников) – 60 000 тенге.', 'В случае смерти близких родственников члена Профсоюза (супруг, супруга, родители, дети) – 60 000 тенге.',
-      'Потеря имущества члена Профсоюза вследствие ЧС природного характера, бытового пожара – 111 111 тенге (с учётом ИПН).'],
-  };
-  pages.documents = {
-    title: 'Документы',
-    load: () => API.get('/documents'),
-    render(ctx, d) {
-      const by = (c) => d.items.filter((x) => x.category === c);
-      const docRow = (x) => `<div class="doc-row"><span class="doc-icon">PDF</span><div class="grow"><div class="t">${esc(x.title)}${x.lang === 'kz' ? ' <span class="tag">қаз</span>' : x.category === 'aid_rules' ? ' <span class="tag">рус</span>' : ''}</div><div class="s">${esc(x.scope_name)}${x.signed_at ? ' · подписан ' + dateRu(x.signed_at) : ''}${x.reg_number ? ' · рег. № ' + esc(x.reg_number) + ' от ' + dateRu(x.reg_date) : ''}${x.file_name ? ' · ' + esc(x.file_name) : ''}</div></div><button class="btn btn-sm" data-view="${x.id}">${icon('eye', 'i-sm')}Открыть</button>${x.can_edit && !x.public_url ? `<button class="icon-btn" data-del="${x.id}" aria-label="Удалить">${icon('trash')}</button>` : ''}</div>`;
-      return `${head('Документы', 'Положения, коллективный договор, правила и образцы')}
-      <div class="stack">
-        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box accent">${icon('shield')}</span><div><h3>Положение о первичной профсоюзной организации</h3><p class="muted">${esc(DOC_TEXT.regulation)}</p></div></div>
-          <div class="doc-list">${by('regulation').map(docRow).join('') || `<div class="callout amber">${icon('info')}<div><div class="t">Текст Положения ещё не загружен в систему</div><p>Официальный документ размещён на сайте Профсоюза. Загрузить PDF может городской или республиканский администратор.</p></div></div>`}
-          <div class="row wrap"><a class="btn btn-sm" href="${OFFICIAL_ACTS}" target="_blank" rel="noopener">${icon('arrow-up-right', 'i-sm')}Правовые акты на bilimkasipodaq.kz</a>${can('content.manage') && me().roles.some((r) => ['city_admin', 'republic_admin'].includes(r.code)) ? `<button class="btn btn-sm" data-upload="regulation">${icon('upload', 'i-sm')}Загрузить PDF</button>` : ''}</div></div></section>
-
-        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box blue">${icon('file')}</span><div><h3>Коллективный договор</h3>${DOC_TEXT.kd.map((p, i) => `<p class="${i ? 'subtle' : 'muted'}" style="${i ? 'font-size:13px' : ''}">${esc(p)}</p>`).join('')}</div></div>
-          <div class="doc-list">${by('collective_agreement').map(docRow).join('') || `<p class="muted">Коллективный договор вашей ППО ещё не загружен.</p>`}${d.can_upload ? `<div><button class="btn btn-sm btn-primary" data-upload="collective_agreement">${icon('upload', 'i-sm')}Загрузить коллективный договор (PDF)</button></div>` : ''}</div></section>
-
-        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box rose">${icon('heart')}</span><div><h3>Правила оказания материальной помощи членам профсоюза</h3><p class="muted">Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 7 п. 7 от «19» декабря 2025 г.</p>
-          <details class="mt-8"><summary class="link-sm">Содержание</summary><ul class="doc-ul">${DOC_TEXT.aid.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details></div></div>
-          <div class="doc-list">${by('aid_rules').map(docRow).join('')}</div></section>
-
-        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box amber">${icon('edit')}</span><div><h3>Документы Профкома</h3><p class="muted">Протоколы и постановления коллегиальных органов, план работы — формируются автоматически по образцам. Выберите шаблон, заполните поля — получите готовый документ Word.</p></div></div>
-          <div class="tpl-grid">
-            <button class="tpl" data-tpl="create">${icon('users')}<b>Протокол собрания о создании ППО</b><span>Повестка из 6 вопросов, состав профкома и КРК</span></button>
-            <button class="tpl" data-tpl="report">${icon('history')}<b>Протокол отчётно-выборного собрания</b><span>С постановлением собрания</span></button>
-            <button class="tpl" data-tpl="meeting">${icon('file')}<b>Протокол заседания профкома</b><span>Повестка и решения по вопросам</span></button>
-            <button class="tpl" data-tpl="plan">${icon('calendar')}<b>План работы Профкома</b><span>Таблица мероприятий на год</span></button>
-            <button class="tpl" data-tpl="join">${icon('user-plus')}<b>Заявление о вступлении</b><span>Утверждённая форма</span></button>
-            <button class="tpl" data-tpl="dues">${icon('percent')}<b>Заявление на перечисление взносов</b><span>Утверждённая форма</span></button>
-          </div>
-          ${by('committee').length || d.can_upload ? `<div class="doc-list mt-16">${by('committee').map(docRow).join('')}${d.can_upload ? `<div><button class="btn btn-sm" data-upload="committee">${icon('upload', 'i-sm')}Загрузить подписанный документ (PDF)</button></div>` : ''}</div>` : ''}</section>
-      </div>`;
-    },
-    mount(root, ctx, d) {
-      $$('[data-view]', root).forEach((b) => b.addEventListener('click', () => { const x = d.items.find((y) => y.id === +b.dataset.view); viewPdf(x.title + '.pdf', x.public_url ? { url: x.public_url } : { apiPath: `/documents/${x.id}/file` }); }));
-      $$('[data-del]', root).forEach((b) => b.addEventListener('click', async () => { if (await confirmDialog({ title: 'Удалить документ?', text: 'Файл будет удалён из системы.', okText: 'Удалить', danger: true })) { try { await API.del('/documents/' + b.dataset.del); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } } }));
-      $$('[data-upload]', root).forEach((b) => b.addEventListener('click', () => uploadDoc(b.dataset.upload, d.organization_id)));
-      $$('[data-tpl]', root).forEach((b) => b.addEventListener('click', () => A.templates[b.dataset.tpl]()));
-    },
-  };
-  function uploadDoc(category, orgId) {
-    const kd = category === 'collective_agreement'; const top = category === 'regulation';
-    const title = { collective_agreement: 'Коллективный договор', regulation: 'Положение о первичной профсоюзной организации', committee: '' }[category];
-    openModal({ title: kd ? 'Загрузка коллективного договора' : top ? 'Загрузка Положения о ППО' : 'Загрузка документа Профкома', desc: 'Только PDF, до 10 МБ', wide: true,
-      body: `<form class="form-grid" data-f novalidate><div class="field full"><label>Название</label><input class="input" name="title" value="${esc(title)}"></div>
-        ${kd ? `<div class="field"><label>Дата подписания</label><input class="input" type="date" name="signed_at"></div><div class="field"><label>№ регистрации в местной инспекции труда</label><input class="input" name="reg_number"></div><div class="field"><label>Дата регистрации</label><input class="input" type="date" name="reg_date"></div>` : ''}
-        <div class="field"><label>Язык</label><select class="select" name="lang"><option value="ru">Русский</option><option value="kz">Қазақша</option></select></div>
-        ${top ? `<div class="field"><label>Для кого</label><select class="select" name="scope">${me().roles.filter((r) => ['city_admin', 'republic_admin'].includes(r.code)).map((r) => `<option value="${r.scope_type}:${r.scope_id || ''}">${esc(r.scope_name)}</option>`).join('')}</select></div>` : `<input type="hidden" name="scope" value="organization:${orgId}">`}
-        <div class="field full"><label>Файл PDF</label><input class="input" type="file" name="file" accept="application/pdf,.pdf" style="padding-top:7px"></div></form>`,
-      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${icon('upload')}Загрузить</button>`,
-      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async (e) => {
-        const form = $('[data-f]', m); const fd = new FormData(form); const sc = scopeBody(fd.get('scope')); fd.delete('scope');
-        fd.append('category', category); fd.append('scope_type', sc.scope_type); if (sc.scope_id) fd.append('scope_id', sc.scope_id);
-        busy(e.currentTarget, true);
-        try { await API.post('/documents', fd); close(); toast('Документ загружен'); refresh(); } catch (err) { showErrors(form, err); busy(e.currentTarget, false); }
-      }) });
-  }
 })();

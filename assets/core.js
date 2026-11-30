@@ -346,18 +346,27 @@
   const errMsg = (e) => (e && e.message) || 'Ошибка';
 
   /* ------------------------------ Word: документы по утверждённым формам ------------------------------ */
-  /** Собирает .doc (HTML для Word). blocks: [{right:html}|{title}|{p}|{sign}|{raw}] */
-  function downloadWord(filename, blocks) {
-    const body = blocks.map((b) => b.right !== undefined ? `<div class="r">${b.right}</div>`
+  /** Блоки документа: [{right:html}|{title}|{p}|{center}|{sign:html}|{raw:html}] → HTML. */
+  const WORD_CSS = "@page{size:A4;margin:2cm 1.5cm 2cm 3cm}body{font-family:'Times New Roman',serif;font-size:14pt;line-height:1.4;color:#000}.r{margin-left:45%;margin-bottom:6pt}.c{text-align:center;font-weight:bold;margin:22pt 0 12pt}.cc{text-align:center;margin:0 0 4pt}p{margin:0 0 8pt;text-align:justify}.sign{margin-top:30pt}small{font-size:10pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt;font-size:12pt;vertical-align:top}u{text-decoration:underline}";
+  function wordBody(blocks) {
+    return blocks.map((b) => b.right !== undefined ? `<div class="r">${b.right}</div>`
       : b.title !== undefined ? `<div class="c">${esc(b.title)}</div>`
       : b.p !== undefined ? `<p>${esc(b.p)}</p>`
       : b.center !== undefined ? `<p class="cc">${esc(b.center)}</p>`
       : b.sign !== undefined ? `<p class="sign">${b.sign}</p>` : (b.raw || '')).join('\n');
-    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(filename)}</title>
-<style>@page{size:A4;margin:2cm 1.5cm 2cm 3cm}body{font-family:'Times New Roman';font-size:14pt;line-height:1.4}.r{margin-left:45%;margin-bottom:6pt}.c{text-align:center;font-weight:bold;margin:22pt 0 12pt}.cc{text-align:center}p{margin:0 0 8pt;text-align:justify}.sign{margin-top:30pt}.u{display:inline-block;min-width:180pt;border-bottom:1px solid #000}small{font-size:10pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt;font-size:12pt;vertical-align:top}</style></head><body>${body}</body></html>`;
-    const blob = new Blob(['﻿', html], { type: 'application/msword' });
+  }
+  const wordHtml = (title, blocks) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${WORD_CSS}</style></head><body>${wordBody(blocks)}</body></html>`;
+  function downloadWord(filename, blocks) {
+    const blob = new Blob(['\ufeff', wordHtml(filename, blocks)], { type: 'application/msword' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename.replace(/[\\/:*?"<>|]+/g, '_') + '.doc';
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  /** Печать документа без скачивания. */
+  function printWord(title, blocks) {
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(wordHtml(title, blocks)); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1500); }, 250);
   }
   function downloadText(filename, text, type = 'text/csv') {
     const blob = new Blob(['﻿', text], { type: type + ';charset=utf-8' });
@@ -670,7 +679,7 @@
     icon, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
     state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
-    chart, sparkline, drawCharts, downloadWord, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
+    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,
   });
   window.App = App;
