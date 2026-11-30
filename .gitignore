@@ -1,0 +1,5 @@
+backend/.env
+backend/storage/uploads/*
+backend/storage/mail.log
+*.sqlite
+.DS_Store

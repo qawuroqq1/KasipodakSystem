@@ -1,0 +1,765 @@
+/* ==========================================================================
+   KasipodakSystem — вход, регистрация, личный кабинет ЧП
+   (обзор, профиль, объявления, мероприятия, предложения, заявки, документы)
+   ========================================================================== */
+(function () {
+  'use strict';
+  const A = window.App;
+  const { icon, esc, fmtDate, fmtTime, relTime, money, plural, $, $$, STATUS, MEMBER_STATUS, statusBadge, aidType, position, category, ref, MONTHS, MONTHS_NOM, WEEKDAYS,
+    stazh, dateRu, errMsg, me, can, fullName, avatar, toast, openModal, openDrawer, confirmDialog, openMenu, downloadWord, downloadText, csvCell, viewPdf, go, render, refresh,
+    setHashSilently, pages } = A;
+
+  /* ------------------------------------------------------------ общие помощники */
+  const head = (title, desc, actions = '') => `<div class="page-head"><div><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>`;
+  const empty = (ic, title, text, action = '') => `<div class="empty"><span class="ico-box">${icon(ic, 'i-lg')}</span><h4>${esc(title)}</h4><p>${esc(text)}</p>${action ? `<div class="mt-8">${action}</div>` : ''}</div>`;
+  const dt = (s) => new Date(String(s).replace(' ', 'T'));
+  const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'; };
+  const REQ_TYPES = { aid: 'Материальная помощь', dues: 'Удержание членских взносов', leave: 'Выход из Профсоюза' };
+  const reqTitle = (r) => r.type === 'aid' ? (r.aid_label || 'Материальная помощь') : REQ_TYPES[r.type];
+  const reqIcon = (r) => ({ aid: 'heart', dues: 'percent', leave: 'logout' }[r.type] || 'inbox');
+  const UNION = 'ОО «Профессиональный союз работников образования города Астаны»';
+  const OFFICIAL_ACTS = 'https://bilimkasipodaq.kz/#page/legal-acts';
+
+  /** Подсветка ошибок полей формы из ответа API (422). */
+  function showErrors(form, e) {
+    $$('.field.has-error', form).forEach((f) => { f.classList.remove('has-error'); $('.err', f)?.remove(); });
+    if (e && e.fields) Object.entries(e.fields).forEach(([k, msg]) => {
+      const el = form.querySelector(`[name="${k}"]`); const f = el && el.closest('.field');
+      if (f) { f.classList.add('has-error'); f.insertAdjacentHTML('beforeend', `<span class="err">${esc(msg)}</span>`); }
+    });
+    const first = form.querySelector('.field.has-error input, .field.has-error select'); first && first.focus();
+    toast(errMsg(e), 'alert');
+  }
+  const busy = (btn, on) => { if (!btn) return; btn.disabled = on; btn.classList.toggle('is-busy', on); };
+  A.ui = { head, empty, showErrors, busy, dt, reqTitle };
+
+  /**
+   * Поле с поиском по справочнику (должности, организации). Свободный ввод не принимается:
+   * значение — только id выбранного элемента.
+   */
+  function combo(root, { name, placeholder, items, fetch, render: renderItem, label: labelOf, group, value, onChange, emptyText }) {
+    root.classList.add('combo');
+    root.innerHTML = `<div class="input-icon">${icon('search')}<input class="input" autocomplete="off" placeholder="${esc(placeholder)}"></div><input type="hidden" name="${esc(name)}"><div class="combo-list" hidden></div>`;
+    const input = $('input.input', root), hidden = $('input[type=hidden]', root), list = $('.combo-list', root);
+    let cur = []; let active = 0; let seq = 0; let selected = null;
+    const set = (it) => { selected = it; hidden.value = it ? it.id : ''; input.value = it ? labelOf(it) : ''; root.classList.toggle('chosen', !!it); onChange && onChange(it); };
+    const draw = () => {
+      if (!cur.length) { list.innerHTML = `<div class="combo-empty">${esc(emptyText || 'Ничего не найдено')}</div>`; return; }
+      let last = null;
+      list.innerHTML = cur.slice(0, 200).map((it, i) => { const g = group ? group(it) : null; const gh = g && g !== last ? `<div class="combo-group">${esc(g)}</div>` : ''; last = g; return gh + `<div class="combo-item ${i === active ? 'active' : ''}" data-i="${i}">${renderItem ? renderItem(it) : esc(labelOf(it))}</div>`; }).join('');
+    };
+    const search = async () => {
+      const q = input.value.trim().toLowerCase(); const my = ++seq;
+      if (fetch) { try { const r = await fetch(q); if (my !== seq) return; cur = r; } catch (e) { cur = []; } }
+      else cur = items().filter((it) => !q || labelOf(it).toLowerCase().includes(q) || (group && String(group(it)).toLowerCase().includes(q)));
+      active = 0; list.hidden = false; draw();
+    };
+    input.addEventListener('focus', () => { input.select(); search(); });
+    input.addEventListener('input', A.debounce(() => { if (selected && input.value !== labelOf(selected)) { selected = null; hidden.value = ''; root.classList.remove('chosen'); onChange && onChange(null); } search(); }, fetch ? 220 : 60));
+    input.addEventListener('keydown', (e) => {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(cur.length - 1, active + 1); draw(); $('.combo-item.active', list)?.scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(); $('.combo-item.active', list)?.scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (cur[active]) { set(cur[active]); list.hidden = true; } }
+      else if (e.key === 'Escape') list.hidden = true;
+    });
+    list.addEventListener('mousedown', (e) => { const it = e.target.closest('[data-i]'); if (!it) return; e.preventDefault(); set(cur[+it.dataset.i]); list.hidden = true; });
+    input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; if (!selected) input.value = ''; }, 120));
+    if (value) set(value);
+    return { set, get: () => selected, reset: () => set(null), refresh: search };
+  }
+  /** Поиск должности по справочнику: категория («Персонал по реестру») видна в списке. */
+  function positionCombo(root, value, onChange) {
+    const R = ref();
+    return combo(root, { name: 'position_id', placeholder: 'Начните вводить должность…', items: () => R.positions,
+      label: (p) => p.name, group: (p) => category(p.category_id).name_ru + (p.group ? ' · ' + p.group : ''),
+      value: value ? position(value) : null, onChange, emptyText: 'Должность не найдена в справочнике' });
+  }
+  A.ui.combo = combo; A.ui.positionCombo = positionCombo;
+
+  /** Каскад «область/город респ. значения → город → район». Возвращает id самого глубокого уровня. */
+  async function territoryPicker(root, onChange) {
+    root.innerHTML = `<div class="terr-row"><select class="select" data-l="0"><option value="">Регион…</option></select><select class="select" data-l="1" hidden></select><select class="select" data-l="2" hidden></select></div>`;
+    const sels = $$('select', root);
+    const fill = async (sel, parent) => {
+      const r = await API.get('/ref/territories', parent ? { parent_id: parent } : {});
+      if (!r.items.length) { sel.hidden = true; sel.innerHTML = ''; return; }
+      sel.innerHTML = `<option value="">${sel.dataset.l === '1' ? 'Город…' : 'Район (необязательно)…'}</option>` + r.items.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+      sel.hidden = false;
+    };
+    const roots = await API.get('/ref/territories');
+    sels[0].innerHTML = '<option value="">Регион…</option>' + [['city_republican', 'Города республиканского значения'], ['oblast', 'Области']].map(([k, l]) => `<optgroup label="${l}">${roots.items.filter((t) => t.kind === k).map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+    const current = () => { for (let i = 2; i >= 0; i--) if (!sels[i].hidden && sels[i].value) return +sels[i].value; return null; };
+    sels.forEach((s, i) => s.addEventListener('change', async () => {
+      for (let j = i + 1; j < 3; j++) { sels[j].hidden = true; sels[j].innerHTML = ''; }
+      if (s.value && i < 2) await fill(sels[i + 1], s.value);
+      // у города республиканского значения сразу выбираем единственный город
+      if (i === 0 && sels[1].options.length === 2) { sels[1].value = sels[1].options[1].value; await fill(sels[2], sels[1].value); }
+      onChange(current());
+    }));
+    return { current };
+  }
+  A.ui.territoryPicker = territoryPicker;
+
+  /* ================================================================
+     Вход, регистрация, восстановление пароля
+     ================================================================ */
+  const authShell = (inner) => `
+    <div class="auth">
+      <section class="auth-side">
+        <div class="grid-bg"></div>
+        <div class="row" style="gap:10px"><span class="brand-mark" style="background:#fff;color:#0F2E28">${icon('logo')}</span><b style="font-size:15px">Kasipodak</b></div>
+        <div><h1>Цифровая система Профсоюза работников образования</h1>
+          <p class="lead">Регистрация членов профсоюза, заявки на материальную помощь, документы ППО и управление структурой — от первичной организации до республики.</p></div>
+        <div class="auth-feats">
+          <div class="auth-feat">${icon('id')}<b>Профбилет онлайн</b><span>Один билет на всю жизнь</span></div>
+          <div class="auth-feat">${icon('heart')}<b>Матпомощь</b><span>Заявка и документы без бумаги</span></div>
+          <div class="auth-feat">${icon('tree')}<b>Вся структура</b><span>ППО → город → республика</span></div>
+          <div class="auth-feat">${icon('shield')}<b>Защита данных</b><span>Доступ строго по ролям</span></div>
+        </div>
+      </section>
+      <section class="auth-main"><div class="auth-box">${API.demo ? `<div class="demo-pill">${icon('info', 'i-sm')}Демо-режим: данные вымышлены и хранятся в браузере</div>` : ''}${inner}</div></section>
+    </div>`;
+
+  pages['public:login'] = {
+    mount(root) {
+      document.title = 'Вход · Kasipodak';
+      root.innerHTML = authShell(`
+        <div class="mobile-only auth-logo"><span class="brand-mark">${icon('logo')}</span><b>Kasipodak</b></div>
+        <div><h2>Вход в систему</h2><p class="muted mt-8">Используйте email или номер телефона, указанные при регистрации</p></div>
+        <form class="stack" data-form novalidate>
+          <div class="field"><label for="l-login">Email или телефон</label><input id="l-login" class="input" name="login" autocomplete="username" required></div>
+          <div class="field"><div class="row-between"><label for="l-pw">Пароль</label><a href="#/forgot" class="link-sm">Забыли пароль?</a></div><input id="l-pw" class="input" type="password" name="password" autocomplete="current-password" required></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit">Войти</button>
+        </form>
+        ${API.demo ? `<div class="divider">демо-аккаунты · пароль ${esc(window.KSDemo.password)}</div><div class="stack" style="gap:8px">${window.KSDemo.accounts.map(([email, role, desc]) => `<button class="demo-acc" data-demo="${esc(email)}"><span class="ico-box accent">${icon(role.includes('Финанс') ? 'coins' : role.includes('Республ') ? 'map' : role.includes('Город') ? 'building' : role.includes('ППО') ? 'shield' : 'user')}</span><div class="grow"><b>${esc(role)}</b><div class="subtle" style="font-size:12.5px">${esc(desc)}</div></div>${icon('arrow-right', 'subtle')}</button>`).join('')}</div>` : ''}
+        <div class="divider">нет аккаунта?</div>
+        <a class="btn btn-lg btn-block" href="#/register">${icon('user-plus')}Регистрация члена Профсоюза</a>`);
+      const form = $('[data-form]', root);
+      const submit = async (login, password) => {
+        const btn = $('button[type=submit]', form); busy(btn, true);
+        try { const r = await API.post('/auth/login', { login, password }); await A.setUser(r.user, r.token); location.hash = '#/dashboard'; render(); }
+        catch (e) { showErrors(form, e); } finally { busy(btn, false); }
+      };
+      form.addEventListener('submit', (e) => { e.preventDefault(); submit(form.login.value.trim(), form.password.value); });
+      $$('[data-demo]', root).forEach((b) => b.addEventListener('click', () => { form.login.value = b.dataset.demo; form.password.value = window.KSDemo.password; submit(b.dataset.demo, window.KSDemo.password); }));
+    },
+  };
+
+  pages['public:register'] = {
+    async mount(root) {
+      document.title = 'Регистрация · Kasipodak';
+      const R = ref();
+      root.innerHTML = authShell(`
+        <div class="mobile-only auth-logo"><span class="brand-mark">${icon('logo')}</span><b>Kasipodak</b></div>
+        <div><a href="#/login" class="link-sm">${icon('chevron-left', 'i-sm')} Ко входу</a><h2 class="mt-8">Регистрация члена Профсоюза</h2><p class="muted mt-8">После проверки Профкомом вашей организации вы получите профбилет и полный доступ</p></div>
+        <form class="stack reg-form" data-form novalidate>
+          <fieldset><legend>Личные данные</legend><div class="form-grid">
+            <div class="field"><label>Фамилия</label><input class="input" name="last_name" autocomplete="family-name" required></div>
+            <div class="field"><label>Имя</label><input class="input" name="first_name" autocomplete="given-name" required></div>
+            <div class="field"><label>Отчество <span class="subtle">(необязательно)</span></label><input class="input" name="middle_name" autocomplete="additional-name"></div>
+            <div class="field"><label>Дата рождения</label><input class="input" type="date" name="birth_date" required max="${new Date(Date.now() - 16 * 365.25 * 864e5).toISOString().slice(0, 10)}" min="1930-01-01"></div>
+          </div></fieldset>
+          <fieldset><legend>Контакты</legend><div class="form-grid">
+            <div class="field"><label>Электронная почта</label><input class="input" type="email" name="email" autocomplete="email" required></div>
+            <div class="field"><label>Номер телефона</label><input class="input" type="tel" name="phone" autocomplete="tel" placeholder="+7 7__ ___ __ __" required></div>
+          </div></fieldset>
+          <fieldset><legend>Место работы</legend>
+            <div class="field"><label>Вид организации образования</label><select class="select" name="organization_type_id" required><option value="">Выберите из справочника…</option>${R.organization_types.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+            <div class="field mt-16"><label>Населённый пункт</label><div data-terr></div></div>
+            <div class="field mt-16"><label>Организация образования</label><div data-org></div><span class="hint">Если вашей организации нет в списке, обратитесь в Профком — её добавит уполномоченный администратор.</span></div>
+            <div class="field mt-16"><label>Должность</label><div data-pos></div><span class="hint" data-cat>«Персонал по реестру» определится автоматически по должности.</span></div>
+          </fieldset>
+          <fieldset><legend>Членство в Профсоюзе</legend>
+            <label class="check"><input type="checkbox" name="previous_member" data-prev> Я ранее состоял(а) в Профсоюзе (в другой организации образования)</label>
+            <div class="form-grid mt-16" data-prev-fields hidden>
+              <div class="field"><label>Дата первого вступления в Профсоюз</label><input class="input" type="date" name="union_joined_at" max="${new Date().toISOString().slice(0, 10)}"></div>
+              <div class="field"><label>№ прежнего профбилета <span class="subtle">(если есть)</span></label><input class="input" name="previous_ticket" maxlength="20"></div>
+              <p class="hint full">Дата нужна, чтобы стаж членства не прерывался — это важно при оказании материальной помощи. Профком проверит сведения при приёме.</p>
+            </div>
+          </fieldset>
+          <fieldset><legend>Пароль</legend><div class="form-grid">
+            <div class="field"><label>Пароль</label><input class="input" type="password" name="password" autocomplete="new-password" required><span class="hint">Не короче 8 символов, буквы и цифры</span></div>
+            <div class="field"><label>Повторите пароль</label><input class="input" type="password" name="password2" autocomplete="new-password" required></div>
+          </div></fieldset>
+          <label class="check"><input type="checkbox" name="consent"> Даю согласие на сбор и обработку персональных данных в соответствии с Законом РК «О персональных данных и их защите»</label>
+          <button class="btn btn-primary btn-lg btn-block" type="submit">${icon('send')}Отправить заявление</button>
+        </form>`);
+      const form = $('[data-form]', root);
+      let territory = null;
+      const orgCombo = combo($('[data-org]', root), { name: 'organization_id', placeholder: 'Сначала выберите вид и населённый пункт', label: (o) => o.name,
+        render: (o) => `<div>${esc(o.name)}</div><div class="subtle" style="font-size:12px">${esc(o.territory)}</div>`,
+        fetch: async (q) => { const type = form.organization_type_id.value; if (!type) return []; return (await API.get('/ref/organizations', { type_id: type, territory_id: territory, q })).items; },
+        emptyText: 'Организация не найдена. Обратитесь в Профком.' });
+      await territoryPicker($('[data-terr]', root), (t) => { territory = t; orgCombo.reset(); });
+      form.organization_type_id.addEventListener('change', () => orgCombo.reset());
+      positionCombo($('[data-pos]', root), null, (p) => { $('[data-cat]', root).innerHTML = p ? `Персонал по реестру: <b>${esc(category(p.category_id).name_ru)}</b>` : '«Персонал по реестру» определится автоматически по должности.'; });
+      $('[data-prev]', root).addEventListener('change', (e) => { $('[data-prev-fields]', root).hidden = !e.target.checked; });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(form));
+        if (f.password !== f.password2) { showErrors(form, { message: 'Пароли не совпадают', fields: { password2: 'Не совпадает' } }); return; }
+        const body = { last_name: f.last_name, first_name: f.first_name, middle_name: f.middle_name, birth_date: f.birth_date, email: f.email, phone: f.phone, password: f.password,
+          organization_type_id: f.organization_type_id, organization_id: f.organization_id, position_id: f.position_id, previous_member: !!f.previous_member,
+          union_joined_at: f.union_joined_at || '', previous_ticket: f.previous_ticket || '', consent: !!f.consent };
+        const btn = $('button[type=submit]', form); busy(btn, true);
+        try { const r = await API.post('/auth/register', body); await A.setUser(r.user, r.token); location.hash = '#/dashboard'; render(); toast('Заявление отправлено в Профком'); }
+        catch (err) { showErrors(form, err); } finally { busy(btn, false); }
+      });
+    },
+  };
+
+  pages['public:forgot'] = {
+    mount(root) {
+      root.innerHTML = authShell(`<div><a href="#/login" class="link-sm">${icon('chevron-left', 'i-sm')} Ко входу</a><h2 class="mt-8">Восстановление пароля</h2><p class="muted mt-8">Мы отправим ссылку для смены пароля на вашу почту</p></div>
+        <form class="stack" data-form novalidate><div class="field"><label>Электронная почта</label><input class="input" type="email" name="email" required></div><button class="btn btn-primary btn-lg btn-block" type="submit">Отправить ссылку</button></form>`);
+      const form = $('[data-form]', root);
+      form.addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await API.post('/auth/password/forgot', { email: form.email.value }); form.outerHTML = `<div class="callout">${icon('mail')}<div><div class="t">Проверьте почту</div><p>${esc(r.message)}</p></div></div>`; } catch (err) { showErrors(form, err); } });
+    },
+  };
+  pages['public:reset'] = {
+    mount(root, ctx) {
+      root.innerHTML = authShell(`<div><h2>Новый пароль</h2><p class="muted mt-8">Придумайте новый пароль для входа</p></div>
+        <form class="stack" data-form novalidate><div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">Не короче 8 символов, буквы и цифры</span></div><button class="btn btn-primary btn-lg btn-block" type="submit">Сохранить</button></form>`);
+      const form = $('[data-form]', root);
+      form.addEventListener('submit', async (e) => { e.preventDefault(); try { await API.post('/auth/password/reset', { token: ctx.query.token, password: form.password.value }); toast('Пароль изменён. Войдите с новым паролем.'); location.hash = '#/login'; } catch (err) { showErrors(form, err); } });
+    },
+  };
+
+  /* ================================================================
+     Обзор
+     ================================================================ */
+  pages.dashboard = {
+    title: 'Обзор',
+    async load() {
+      const u = me(); const active = u.member_status === 'active';
+      const [reqs, events, anns, bdays, an] = await Promise.all([
+        API.get('/requests'), API.get('/events'), API.get('/announcements'),
+        active && can('birthdays.view') ? API.get('/birthdays', can('members.view') && u.organization ? { organization_id: u.organization.id } : {}).catch(() => null) : null,
+        can('analytics.view') ? API.get('/analytics') : null,
+      ]);
+      const pending = can('members.manage') ? await API.get('/members', { status: 'pending', per_page: 5 }) : null;
+      const queue = can('requests.review') ? await API.get('/requests', { scope: 'org', status: 'open' }) : null;
+      return { reqs: reqs.items, events: events.items, anns: anns.items, bdays, an, pending, queue };
+    },
+    render(ctx, d) {
+      const u = me();
+      const isPending = u.member_status === 'pending' || u.member_status === 'rejected';
+      const upcoming = d.events.filter((e) => dt(e.starts_at) > new Date()).sort((a, b) => dt(a.starts_at) - dt(b.starts_at));
+      const s = stazh(u.union_joined_at || u.joined_current_at);
+      const heroText = u.member_status === 'pending' ? 'Ваше заявление на вступление передано в Профком. Мы сообщим о решении здесь и в уведомлениях.'
+        : u.member_status === 'rejected' ? 'Заявление на вступление отклонено Профкомом. Подробности — в уведомлениях.'
+        : u.member_status === 'left' ? 'Вы вышли из Профсоюза. Профбилет сохранён за вами — вы можете вступить повторно в разделе «Мой профиль».'
+        : `Вы в Профсоюзе ${s}. Здесь ваши заявки, ближайшие события и новости Профкома.`;
+      const admin = d.an ? adminBlock(d) : '';
+      return `
+      <div class="hero mt-16"><div class="row-between wrap" style="gap:18px;position:relative;z-index:1">
+        <div><h2>${greet()}, ${esc(u.first_name)}</h2><p>${heroText}</p></div>
+        <div class="row wrap">${u.member_status === 'active' ? `<a class="btn solid" href="#/requests/new">${icon('plus')}Новая заявка</a>` : `<a class="btn solid" href="#/profile">${icon('user')}Мой профиль</a>`}<button class="btn" data-act="contact">${icon('phone')}Профком</button></div>
+      </div></div>
+      ${admin}
+      ${u.member_status === 'active' ? `<div class="quick mt-16">
+        <a href="#/requests/new?type=aid"><span class="ico-box rose">${icon('heart')}</span><div class="t">Матпомощь</div><div class="s">Заявка по Положению</div></a>
+        <a href="#/events"><span class="ico-box blue">${icon('calendar')}</span><div class="t">Мероприятия</div><div class="s">${upcoming.length} ${plural(upcoming.length, 'предстоящее', 'предстоящих', 'предстоящих')}</div></a>
+        <a href="#/documents"><span class="ico-box amber">${icon('file')}</span><div class="t">Документы</div><div class="s">Положения, КД, образцы</div></a>
+        <a href="#/birthdays"><span class="ico-box accent">${icon('cake')}</span><div class="t">Дни рождения</div><div class="s">Поздравьте коллег</div></a>
+      </div>` : ''}
+      <div class="grid g-main mt-16">
+        <div class="stack">
+          <div class="card"><div class="card-head"><h3>Мои заявки</h3><a class="link" href="#/requests">Все ${icon('chevron-right', 'i-sm')}</a></div>
+            <div class="list mt-8">${d.reqs.length ? d.reqs.slice(0, 4).map((r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${relTime(dt(r.updated_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${statusBadge(r.status)}</a>`).join('') : empty('inbox', 'Заявок пока нет', isPending ? 'Подача заявок станет доступна после вступления' : 'Подайте первую заявку — это займёт пару минут')}</div></div>
+          <div class="card"><div class="card-head"><h3>Объявления</h3><a class="link" href="#/announcements">Все ${icon('chevron-right', 'i-sm')}</a></div>
+            <div class="list mt-8">${d.anns.slice(0, 4).map((a) => `<a class="list-item" href="#/announcements"><span class="ico-box ${a.pinned ? 'accent' : ''}">${icon(a.pinned ? 'pin' : 'megaphone')}</span><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.scope_name)} · ${relTime(dt(a.created_at))}</div></div>${icon('chevron-right', 'subtle')}</a>`).join('') || empty('megaphone', 'Объявлений нет', 'Новости Профкома появятся здесь')}</div></div>
+        </div>
+        <div class="stack">
+          ${ticketCard(u)}
+          <div class="card"><div class="card-head"><h3>Ближайшие события</h3><a class="link" href="#/events">Все ${icon('chevron-right', 'i-sm')}</a></div>
+            <div class="list mt-8">${upcoming.slice(0, 3).map((e) => { const x = dt(e.starts_at); return `<div class="list-item"><div class="date-box"><span class="d">${x.getDate()}</span><span class="m">${MONTHS[x.getMonth()]}</span></div><div class="grow"><div class="t">${esc(e.title)}</div><div class="s">${WEEKDAYS[x.getDay()]}, ${fmtTime(x)} · ${esc(e.place)}</div></div>${u.member_status === 'active' ? `<button class="btn btn-sm ${e.going ? '' : 'btn-primary'}" data-rsvp="${e.id}">${e.going ? icon('check', 'i-sm') + 'Иду' : 'Пойду'}</button>` : ''}</div>`; }).join('') || empty('calendar', 'Событий нет', 'Скоро здесь появятся новые')}</div></div>
+          ${d.bdays && d.bdays.upcoming.length ? `<div class="card"><div class="card-head"><h3>Скоро дни рождения</h3><a class="link" href="#/birthdays">Все ${icon('chevron-right', 'i-sm')}</a></div><div class="list mt-8">${d.bdays.upcoming.slice(0, 4).map((b) => `<div class="list-item">${avatar({ id: b.id, full_name: b.full_name }, 'sm')}<div class="grow"><div class="t">${esc(b.full_name)}</div><div class="s">${b.day} ${A.MONTHS_FULL[b.month - 1]}</div></div><span class="tag">${b.days_until === 0 ? 'сегодня' : b.days_until === 1 ? 'завтра' : 'через ' + b.days_until + ' дн.'}</span></div>`).join('')}</div></div>` : ''}
+        </div>
+      </div>`;
+    },
+    mount(root, ctx, d) {
+      $$('[data-rsvp]', root).forEach((b) => b.addEventListener('click', () => rsvp(b.dataset.rsvp)));
+      $$('[data-approve]', root).forEach((b) => b.addEventListener('click', async () => { try { await API.post(`/members/${b.dataset.approve}/approve`, {}); toast('Участник принят в Профсоюз'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } }));
+    },
+  };
+  function ticketCard(u) {
+    if (u.member_status !== 'active') return `<div class="card card-pad"><div class="row" style="gap:12px"><span class="ico-box amber">${icon('clock')}</span><div><b>${esc(MEMBER_STATUS[u.member_status])}</b><div class="subtle" style="font-size:12.5px">${u.ticket_number ? 'Профбилет ' + esc(u.ticket_number) + ' (неактивен)' : 'Профбилет будет выдан после приёма'}</div></div></div></div>`;
+    return `<div class="ticket"><div class="row-between"><span class="ticket-label">Профсоюзный билет</span>${icon('logo')}</div>
+      <div class="ticket-no num">${esc(u.ticket_number || '—')}</div>
+      <div class="ticket-name">${esc(fullName(u))}</div>
+      <div class="row-between ticket-meta"><div><div>Организация</div><b>${esc(u.organization ? (u.organization.short_name || u.organization.name) : '—')}</b></div><div style="text-align:right"><div>В Профсоюзе с</div><b>${dateRu(u.union_joined_at || u.joined_current_at)}</b></div></div></div>`;
+  }
+  A.ui.ticketCard = ticketCard;
+  function adminBlock(d) {
+    const an = d.an; const act = an.members.active || 0; const pend = an.members.pending || 0;
+    return `<div class="grid g-4 mt-16">
+      <div class="card stat"><div class="stat-label"><span class="stat-icon">${icon('users')}</span>Членов профсоюза</div><div class="stat-value">${act}</div><div class="stat-foot">${an.organizations} ${plural(an.organizations, 'организация', 'организации', 'организаций')} в зоне</div></div>
+      <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--amber-soft);color:var(--amber)">${icon('user-plus')}</span>Ждут вступления</div><div class="stat-value">${pend}</div><div class="stat-foot"><a href="#/members?status=pending" class="link-sm">Рассмотреть</a></div></div>
+      <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--blue-soft);color:var(--blue)">${icon('inbox')}</span>Заявки в работе</div><div class="stat-value">${an.open_requests}</div><div class="stat-foot"><a href="#/requests?scope=org" class="link-sm">Открыть очередь</a></div></div>
+      <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--rose-soft);color:var(--rose)">${icon('heart')}</span>Матпомощь в ${new Date().getFullYear()}</div><div class="stat-value">${A.compact(an.aid_paid.sum)} ₸</div><div class="stat-foot">${an.aid_paid.count} ${plural(an.aid_paid.count, 'выплата', 'выплаты', 'выплат')}</div></div>
+    </div>
+    ${d.pending && d.pending.items.length ? `<div class="card mt-16"><div class="card-head"><h3>Заявления на вступление</h3><a class="link" href="#/members?status=pending">Все ${icon('chevron-right', 'i-sm')}</a></div><div class="list mt-8">${d.pending.items.map((m) => `<div class="list-item">${avatar(m, 'sm')}<div class="grow"><div class="t">${esc(m.full_name)}</div><div class="s">${esc(m.position || '')} · ${esc(m.organization || '')}${m.previous_member ? ' · ранее состоял(а)' : ''}</div></div><a class="btn btn-sm" href="#/members?open=${m.id}">Открыть</a><button class="btn btn-sm btn-success" data-approve="${m.id}">${icon('check', 'i-sm')}Принять</button></div>`).join('')}</div></div>` : ''}`;
+  }
+  async function rsvp(id) { try { const r = await API.post(`/events/${id}/rsvp`, {}); toast(r.going ? 'Вы зарегистрированы' : 'Регистрация отменена', r.going ? 'check-circle' : 'x'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } }
+
+  /* ================================================================
+     Мой профиль
+     ================================================================ */
+  pages.profile = {
+    title: 'Мой профиль',
+    load: () => API.get('/profile'),
+    render(ctx, d) {
+      const p = d.profile; const u = d.user;
+      const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+      return `${head('Мой профиль', 'Личные данные, членство в Профсоюзе и безопасность')}
+      <div class="grid g-main">
+        <div class="stack">
+          <div class="card profile-head">${avatar(p, 'xl')}<div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(p.full_name)}</h2><div class="muted">${esc(p.position || '—')}</div><div class="row wrap mt-8" style="gap:6px">${statusBadge(p.member_status, MEMBER_STATUS)}${u.roles.filter((r) => r.code !== 'member').map((r) => `<span class="tag">${esc(r.name)} · ${esc(r.scope_name || '')}</span>`).join('')}</div></div></div>
+          <div class="card"><div class="card-head"><h3>Личные данные</h3><button class="btn btn-sm" data-edit>${icon('edit', 'i-sm')}Изменить</button></div>
+            <div class="card-body"><dl class="kv">
+              ${row('Фамилия', esc(p.last_name))}${row('Имя', esc(p.first_name))}${row('Отчество', esc(p.middle_name || '—'))}
+              ${row('Дата рождения', dateRu(p.birth_date))}${row('Электронная почта', esc(p.email))}${row('Телефон', `<span class="num">${esc(p.phone)}</span>`)}
+            </dl></div></div>
+          <div class="card"><div class="card-head"><h3>Место работы</h3></div>
+            <div class="card-body"><dl class="kv">
+              ${row('Организация образования', esc(p.organization_full || '—'))}${row('Вид организации', esc(u.organization ? u.organization.type_name : '—'))}${row('Населённый пункт', esc(p.territory || '—'))}
+              ${row('Должность', esc(p.position || '—'))}${row('Персонал по реестру', p.registry_category ? `<span class="badge plain">${esc(p.registry_category)}</span>` : '—')}
+            </dl><p class="hint mt-16">ФИО, дату рождения и организацию изменяет Профком по документам. Контакты и должность вы можете изменить сами.</p></div></div>
+          <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body"><form class="form-grid" data-pw novalidate>
+            <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
+            <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"></div>
+            <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
+          </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p></div></div>
+        </div>
+        <div class="stack">
+          ${ticketCard(u)}
+          <div class="card"><div class="card-head"><h3>Членство</h3></div><div class="card-body"><dl class="kv" style="grid-template-columns:auto 1fr">
+            ${row('Статус', statusBadge(p.member_status, MEMBER_STATUS))}${row('Первое вступление', dateRu(p.union_joined_at))}${row('Стаж', esc(stazh(p.union_joined_at || p.joined_current_at)))}
+            ${row('В этой ППО с', dateRu(p.joined_current_at))}${row('Взносы', p.dues_deduction ? '<span class="badge approved">Удерживаются 1%</span>' : '<span class="badge pending">Не оформлены</span>')}
+          </dl>
+          ${p.member_status === 'active' && !p.dues_deduction ? `<a class="btn btn-sm btn-block mt-16" href="#/requests/new?type=dues">${icon('percent')}Оформить удержание взносов</a>` : ''}
+          ${p.member_status === 'left' ? `<button class="btn btn-primary btn-block mt-16" data-rejoin>${icon('user-plus')}Вступить повторно</button>` : ''}
+          </div></div>
+          <div class="card card-pad stack" style="gap:10px"><b>Заявления по утверждённым формам</b>
+            <button class="btn btn-block" style="justify-content:flex-start" data-doc="join">${icon('file')}Заявление о вступлении в Профсоюз</button>
+            <button class="btn btn-block" style="justify-content:flex-start" data-doc="dues">${icon('percent')}Заявление на удержание взносов</button></div>
+          ${d.history && d.history.length ? `<div class="card"><div class="card-head"><h3>История членства</h3></div><div class="card-body"><div class="timeline">${d.history.map((h) => `<div class="tl-item"><span class="tl-dot ${h.event === 'joined' ? 'approved' : h.event === 'left' || h.event === 'rejected' ? 'rejected' : 'pending'}">${icon(h.event === 'joined' ? 'check' : h.event === 'left' ? 'logout' : 'plus')}</span><div><div class="t">${esc({ applied: 'Заявление', joined: 'Принят(а)', left: 'Выбыл(а)', rejected: 'Отклонено', transferred: 'Перевод' }[h.event] || h.event)}</div><div class="s">${dateRu(h.created_at)}</div>${h.note ? `<div class="c">${esc(h.note)}</div>` : ''}</div></div>`).join('')}</div></div></div>` : ''}
+        </div>
+      </div>`;
+    },
+    mount(root, ctx, d) {
+      $('[data-edit]', root).addEventListener('click', () => editProfile(d.profile));
+      $('[data-pw]', root).addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await API.post('/auth/password/change', { current: f.current.value, password: f.password.value }); f.reset(); toast('Пароль изменён'); } catch (err) { showErrors(f, err); } });
+      $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => b.dataset.doc === 'join' ? docJoin(d.profile) : docDues(d.profile)));
+      $('[data-rejoin]', root)?.addEventListener('click', () => rejoin(d.profile));
+    },
+  };
+  function editProfile(p) {
+    openModal({ title: 'Изменить данные', desc: 'Изменения сохраняются на сервере', wide: true,
+      body: `<form class="form-grid" data-f novalidate>
+        <div class="field"><label>Электронная почта</label><input class="input" type="email" name="email" value="${esc(p.email)}"></div>
+        <div class="field"><label>Телефон</label><input class="input" name="phone" value="${esc(p.phone)}"></div>
+        <div class="field"><label>Отчество</label><input class="input" name="middle_name" value="${esc(p.middle_name || '')}"></div>
+        <div class="field full"><label>Должность</label><div data-pos></div><span class="hint" data-cat>Персонал по реестру: <b>${esc(p.registry_category || '—')}</b></span></div>
+        <div class="callout full">${icon('lock')}<div><div class="t">ФИО, дата рождения, организация</div><p>Эти данные изменяет Профком на основании документов.</p></div></div></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Сохранить</button>`,
+      onMount: (m, close) => {
+        positionCombo($('[data-pos]', m), p.position_id, (x) => { $('[data-cat]', m).innerHTML = `Персонал по реестру: <b>${x ? esc(category(x.category_id).name_ru) : '—'}</b>`; });
+        $('[data-save]', m).addEventListener('click', async () => {
+          const f = Object.fromEntries(new FormData($('[data-f]', m)));
+          try { await API.patch('/profile', { email: f.email, phone: f.phone, middle_name: f.middle_name, position_id: f.position_id || p.position_id }); await A.reloadMe(); close(); toast('Данные сохранены'); refresh(); }
+          catch (e) { showErrors($('[data-f]', m), e); }
+        });
+      } });
+  }
+  function rejoin(p) {
+    openModal({ title: 'Повторное вступление', desc: 'Профбилет сохранится прежним', body: `<div class="field"><label>Организация образования</label><div data-org></div></div>`, foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>Отправить заявление</button>`,
+      onMount: (m, close) => {
+        const c = combo($('[data-org]', m), { name: 'organization_id', placeholder: 'Название организации…', label: (o) => o.name, fetch: async (q) => (await API.get('/ref/organizations', { q })).items, value: null });
+        $('[data-ok]', m).addEventListener('click', async () => { const o = c.get(); if (!o) { toast('Выберите организацию', 'alert'); return; } try { await API.post('/profile/rejoin', { organization_id: o.id }); await A.reloadMe(); close(); toast('Заявление отправлено в Профком'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
+      } });
+  }
+
+  /* ---------- Документы по утверждённым формам (Заявление рус.doc, Положение о матпомощи) ---------- */
+  const orgName = (p) => p.organization_full || (me().organization && me().organization.name) || '';
+  function docJoin(p) {
+    downloadWord('Заявление о вступлении — ' + p.last_name, [
+      { right: `В Профсоюзный комитет Первичной организации профсоюза<br><u>${esc(orgName(p))}</u><br><small>(наименование организации образования)</small>` },
+      { right: `от <u>${esc(p.full_name)}</u><br><small>(ФИО)</small><br><u>${esc(p.position || '')}</u><br><small>(должность)</small>` },
+      { title: 'Заявление' },
+      { p: `Прошу принять меня в Общественное объединение «Профессиональный союз работников образования города Астаны».` },
+      { p: 'Устав Профсоюза признаю и обязуюсь выполнять.' },
+      { sign: `${esc(p.full_name)} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.` },
+    ]);
+    toast('Заявление сформировано по утверждённой форме', 'download');
+  }
+  function docDues(p) {
+    downloadWord('Заявление на удержание взносов — ' + p.last_name, [
+      { right: `Директору<br><u>${esc(orgName(p))}</u><br><small>(наименование организации образования)</small><br>_______________________<br><small>(ФИО)</small>` },
+      { right: `от <u>${esc(p.full_name)}</u><br><small>(ФИО)</small><br><u>${esc(p.position || '')}</u><br><small>(должность)</small>` },
+      { title: 'Заявление' },
+      { p: `Прошу ежемесячно удерживать из моей заработной платы членские профсоюзные взносы в размере 1% и перечислять их в безналичной форме на расчетный счет ${UNION}.` },
+      { sign: `${esc(p.full_name)} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.` },
+    ]);
+    toast('Заявление сформировано по утверждённой форме', 'download');
+  }
+  /** Приложение № 2 к Положению: заявление члена Профсоюза. */
+  function docAidApplication(r, chairName) {
+    const t = aidType(r.aid_type);
+    downloadWord('Заявление на благотворительную помощь №' + r.id, [
+      { right: `Председателю<br>первичной организации ${esc(UNION)}<br><u>${esc(r.organization || '')}</u><br><small>(наименование организации образования)</small><br><u>${esc(chairName || '_______________________')}</u><br><small>(ФИО)</small>` },
+      { right: `от члена Профсоюза,<br><u>${esc(r.position || '')}</u><br><small>(должность)</small><br><u>${esc(r.applicant)}</u><br><small>(ФИО)</small>` },
+      { title: 'Заявление' },
+      { p: `Прошу Вас оказать благотворительную помощь в связи с (со) ${t.label.toLowerCase()}.` },
+      { raw: `<p>Приложение:</p>${['копия документа, удостоверяющую личность', 'копия профсоюзного билета'].concat(t.docs.filter((x) => !/удостоверение личности/i.test(x)).map((x) => 'копия: ' + x.toLowerCase())).map((x) => `<p>- ${esc(x)};</p>`).join('')}` },
+      { sign: `${esc(r.applicant)} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.` },
+    ]);
+  }
+  /** Приложение № 1 к Положению: ходатайство председателя ППО. */
+  function docAidPetition(r) {
+    const t = aidType(r.aid_type); const u = me();
+    downloadWord('Ходатайство на благотворительную помощь №' + r.id, [
+      { right: `Председателю<br>${esc(UNION)}` },
+      { right: `от председателя первичной организации Профсоюза<br><u>${esc(r.organization || '')}</u><br><small>(наименование организации образования)</small><br><u>${esc(fullName(u))}</u><br><small>(ФИО)</small>` },
+      { title: 'Ходатайство' },
+      { p: `Прошу Вас оказать благотворительную помощь члену Профсоюза, ${r.position ? r.position.toLowerCase() + ', ' : ''}${r.applicant}, в связи с (со) ${t.label.toLowerCase()}.` },
+      { p: 'Основание – заявление члена Профсоюза.' },
+      { sign: `${esc(fullName(u))} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.<br>М.П.` },
+    ]);
+  }
+  A.ui.docs = { docJoin, docDues };
+
+  /* ================================================================
+     Объявления
+     ================================================================ */
+  const annState = { tag: 'Все', q: '' };
+  pages.announcements = {
+    title: 'Объявления',
+    load: () => API.get('/announcements'),
+    render(ctx, d) {
+      const tags = ['Все', ...new Set(d.items.map((a) => a.tag))]; const q = annState.q.toLowerCase();
+      const list = d.items.filter((a) => (annState.tag === 'Все' || a.tag === annState.tag) && (!q || (a.title + ' ' + a.body).toLowerCase().includes(q)));
+      return `${head('Объявления', 'Новости и решения Профкома, городского и республиканского профсоюза', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Новое объявление</button>` : '')}
+      <div class="row-between wrap" style="margin-bottom:16px"><div class="chips">${tags.map((t) => `<button class="chip ${annState.tag === t ? 'active' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="input-icon" style="width:260px;max-width:100%">${icon('search')}<input class="input" data-q placeholder="Поиск по объявлениям" value="${esc(annState.q)}"></div></div>
+      <div class="stack">${list.map((a) => `<article class="card ann ${a.pinned ? 'pinned' : ''}">
+        <div class="row-between"><div class="row wrap" style="gap:8px">${a.pinned ? `<span class="pin">${icon('pin', 'i-sm')}Закреплено</span>` : ''}<span class="tag">${esc(a.tag)}</span><span class="tag tag-scope">${esc(a.scope_name)}</span><span class="subtle" style="font-size:12.5px">${fmtDate(dt(a.created_at))}</span></div>${a.can_edit ? `<button class="icon-btn" data-menu="${a.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div>
+        <h3>${esc(a.title)}</h3><p class="body">${esc(a.body)}</p><div class="subtle" style="font-size:12.5px">${esc(a.author)}</div></article>`).join('') || `<div class="card">${empty('megaphone', 'Ничего не найдено', 'Измените фильтр или поисковый запрос')}</div>`}</div>`;
+    },
+    mount(root, ctx, d) {
+      $$('[data-tag]', root).forEach((b) => b.addEventListener('click', () => { annState.tag = b.dataset.tag; refresh(); }));
+      const qi = $('[data-q]', root); qi.addEventListener('input', A.debounce(() => { annState.q = qi.value; refresh().then(() => { const n = $('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250));
+      $('[data-new]', root)?.addEventListener('click', () => editAnnouncement());
+      $$('[data-menu]', root).forEach((b) => b.addEventListener('click', () => {
+        const a = d.items.find((x) => x.id === +b.dataset.menu);
+        openMenu(b, [
+          { label: a.pinned ? 'Открепить' : 'Закрепить', icon: 'pin', action: async () => { await API.patch('/announcements/' + a.id, { ...a, pinned: !a.pinned }); refresh(); } },
+          { label: 'Редактировать', icon: 'edit', action: () => editAnnouncement(a) }, '-',
+          { label: 'Удалить', icon: 'trash', danger: true, action: async () => { if (await confirmDialog({ title: 'Удалить объявление?', text: `«${a.title}» будет удалено.`, okText: 'Удалить', danger: true })) { await API.del('/announcements/' + a.id); toast('Объявление удалено'); refresh(); } } },
+        ]);
+      }));
+    },
+  };
+  /** Выбор зоны публикации: своя ППО / территория / республика — только доступные по ролям. */
+  function scopeOptions(perm) {
+    const u = me(); const opts = [];
+    u.roles.forEach((r) => { if (r.code === 'member' || r.code === 'finance') return; if (r.scope_type === 'organization') opts.push(['organization', r.scope_id, r.scope_name]); if (r.scope_type === 'territory') opts.push(['territory', r.scope_id, r.scope_name]); if (r.scope_type === 'global') opts.push(['global', '', 'Вся республика']); });
+    return opts;
+  }
+  const scopeSelect = () => { const o = scopeOptions(); return o.length > 1 ? `<div class="field"><label>Кому адресовано</label><select class="select" name="scope">${o.map(([t, id, n]) => `<option value="${t}:${id}">${esc(n)}</option>`).join('')}</select></div>` : (o[0] ? `<input type="hidden" name="scope" value="${o[0][0]}:${o[0][1]}">` : ''); };
+  const scopeBody = (v) => { const [scope_type, scope_id] = String(v || 'organization:').split(':'); return { scope_type, scope_id: scope_id || null }; };
+  function editAnnouncement(a) {
+    const tags = ['Собрания', 'Социальная поддержка', 'Документы', 'Оздоровление', 'Спорт', 'Поздравления', 'Общее'];
+    openModal({ title: a ? 'Редактировать объявление' : 'Новое объявление', desc: a ? '' : 'Члены профсоюза получат уведомление', wide: true,
+      body: `<form class="stack" data-f novalidate><div class="field"><label>Заголовок</label><input class="input" name="title" value="${esc(a?.title || '')}"></div>
+        <div class="field"><label>Текст</label><textarea class="textarea" name="body" style="min-height:140px">${esc(a?.body || '')}</textarea></div>
+        <div class="form-grid"><div class="field"><label>Рубрика</label><select class="select" name="tag">${tags.map((t) => `<option ${a?.tag === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${a ? '' : scopeSelect()}
+        <label class="check"><input type="checkbox" name="pinned" ${a?.pinned ? 'checked' : ''}> Закрепить вверху</label></div></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${a ? 'Сохранить' : 'Опубликовать'}</button>`,
+      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => {
+        const form = $('[data-f]', m); const f = Object.fromEntries(new FormData(form));
+        const body = { title: f.title, body: f.body, tag: f.tag, pinned: !!f.pinned, ...(a ? {} : scopeBody(f.scope)) };
+        try { a ? await API.patch('/announcements/' + a.id, body) : await API.post('/announcements', body); close(); toast(a ? 'Изменения сохранены' : 'Объявление опубликовано'); refresh(); } catch (e) { showErrors(form, e); }
+      }) });
+  }
+  A.ui.scopeSelect = scopeSelect; A.ui.scopeBody = scopeBody;
+
+  /* ================================================================
+     Мероприятия
+     ================================================================ */
+  const evState = { tab: 'upcoming' };
+  pages.events = {
+    title: 'Мероприятия',
+    load: () => API.get('/events'),
+    render(ctx, d) {
+      const u = me(); const now = new Date();
+      const up = d.items.filter((e) => dt(e.starts_at) > now).sort((a, b) => dt(a.starts_at) - dt(b.starts_at));
+      const past = d.items.filter((e) => dt(e.starts_at) <= now);
+      const list = evState.tab === 'upcoming' ? up : past;
+      return `${head('Мероприятия', 'План Профкома: собрания, обучение, праздники и спартакиада', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Создать</button>` : '')}
+      <div class="segmented" style="margin-bottom:18px"><button class="${evState.tab === 'upcoming' ? 'active' : ''}" data-tab="upcoming">Предстоящие <span class="cnt">${up.length}</span></button><button class="${evState.tab === 'past' ? 'active' : ''}" data-tab="past">Прошедшие <span class="cnt">${past.length}</span></button></div>
+      ${list.length ? `<div class="grid g-3">${list.map((e) => { const x = dt(e.starts_at); const pct = Math.min(100, Math.round((e.registered / e.capacity) * 100)); const isPast = x <= now; return `<article class="card event-card">
+        <div class="row-between" style="align-items:flex-start"><div class="date-box"><span class="d">${x.getDate()}</span><span class="m">${MONTHS[x.getMonth()]}</span></div><div class="row" style="gap:6px"><span class="tag">${esc(e.category)}</span>${e.can_edit ? `<button class="icon-btn" data-menu="${e.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div></div>
+        <div><h3>${esc(e.title)}</h3>${e.description ? `<p class="muted mt-8" style="font-size:13px">${esc(e.description)}</p>` : ''}</div>
+        <div class="event-meta"><span>${icon('clock', 'i-sm')}${WEEKDAYS[x.getDay()]}, ${fmtDate(x)}, ${fmtTime(x)}</span><span>${icon('map-pin', 'i-sm')}${esc(e.place)}</span><span>${icon('users', 'i-sm')}${esc(e.scope_name)}</span></div>
+        <div><div class="row-between subtle" style="font-size:12.5px;margin-bottom:6px"><span>${e.registered} из ${e.capacity} мест</span><span>${pct}%</span></div><div class="progress"><span style="width:${pct}%;${pct >= 90 ? 'background:var(--amber)' : ''}"></span></div></div>
+        <div class="row" style="margin-top:auto;justify-content:flex-end">${isPast ? (e.going ? '<span class="badge approved">Вы были</span>' : '') : u.member_status === 'active' ? `<button class="btn btn-sm ${e.going ? '' : 'btn-primary'}" data-rsvp="${e.id}">${e.going ? icon('check', 'i-sm') + 'Вы идёте' : 'Зарегистрироваться'}</button>` : ''}</div>
+      </article>`; }).join('')}</div>` : `<div class="card">${empty('calendar', 'Мероприятий нет', evState.tab === 'upcoming' ? 'Новые события появятся здесь' : 'Архив пуст')}</div>`}`;
+    },
+    mount(root, ctx, d) {
+      $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { evState.tab = b.dataset.tab; refresh(); }));
+      $$('[data-rsvp]', root).forEach((b) => b.addEventListener('click', () => rsvp(b.dataset.rsvp)));
+      $('[data-new]', root)?.addEventListener('click', createEvent);
+      $$('[data-menu]', root).forEach((b) => b.addEventListener('click', () => { const e = d.items.find((x) => x.id === +b.dataset.menu); openMenu(b, [
+        { label: 'Участники', icon: 'users', action: () => participants(e) },
+        { label: 'Удалить', icon: 'trash', danger: true, action: async () => { if (await confirmDialog({ title: 'Удалить мероприятие?', text: e.title, okText: 'Удалить', danger: true })) { await API.del('/events/' + e.id); refresh(); } } },
+      ]); }));
+    },
+  };
+  async function participants(e) {
+    const r = await API.get(`/events/${e.id}/participants`);
+    openDrawer({ title: `<b>${esc(e.title)}</b>`, body: `<div class="section-title">Зарегистрированы · ${r.items.length}</div><div class="list card">${r.items.map((p) => `<div class="list-item">${avatar({ id: p.id, full_name: p.last_name + ' ' + p.first_name }, 'sm')}<div class="grow"><div class="t">${esc(p.last_name + ' ' + p.first_name + ' ' + (p.middle_name || ''))}</div><div class="s">${esc(p.position || '')} · ${esc(p.organization || '')}</div></div></div>`).join('') || empty('users', 'Пока никого', 'Регистрация открыта')}</div>`,
+      foot: `<button class="btn" data-x>${icon('download')}Экспорт CSV</button>`, onMount: (d) => $('[data-x]', d).addEventListener('click', () => downloadText(`участники_${e.id}.csv`, 'ФИО;Должность;Организация\n' + r.items.map((p) => [p.last_name + ' ' + p.first_name + ' ' + (p.middle_name || ''), p.position, p.organization].map(csvCell).join(';')).join('\n'))) });
+  }
+  function createEvent() {
+    const cats = ['Собрание', 'Обучение', 'Праздник', 'Спартакиада', 'Культура', 'Оздоровление'];
+    const def = new Date(Date.now() + 7 * 864e5); def.setHours(15, 0, 0, 0);
+    const local = new Date(def.getTime() - def.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+    openModal({ title: 'Новое мероприятие', desc: 'Члены профсоюза получат уведомление', wide: true,
+      body: `<form class="stack" data-f novalidate><div class="field"><label>Название</label><input class="input" name="title"></div>
+        <div class="form-grid"><div class="field"><label>Дата и время</label><input class="input" type="datetime-local" name="starts_at" value="${local}"></div><div class="field"><label>Категория</label><select class="select" name="category">${cats.map((c) => `<option>${c}</option>`).join('')}</select></div>
+        <div class="field"><label>Место</label><input class="input" name="place"></div><div class="field"><label>Количество мест</label><input class="input" type="number" name="capacity" value="50" min="1"></div>${scopeSelect()}</div>
+        <div class="field"><label>Описание</label><textarea class="textarea" name="description"></textarea></div></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Создать</button>`,
+      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => { const form = $('[data-f]', m); const f = Object.fromEntries(new FormData(form)); try { await API.post('/events', { ...f, starts_at: (f.starts_at || '').replace('T', ' ') + ':00', ...scopeBody(f.scope) }); close(); toast('Мероприятие создано'); refresh(); } catch (e) { showErrors(form, e); } }) });
+  }
+
+  /* ================================================================
+     Предложения
+     ================================================================ */
+  const PR_STATUS = { new: 'Новое', review: 'Рассматривается', done: 'Реализовано' };
+  const prState = { sort: 'top' };
+  pages.proposals = {
+    title: 'Предложения',
+    load: () => API.get('/proposals'),
+    render(ctx, d) {
+      const list = d.items.slice().sort((a, b) => prState.sort === 'top' ? b.votes - a.votes : dt(b.created_at) - dt(a.created_at));
+      const active = me().member_status === 'active';
+      return `${head('Предложения', 'Идеи по улучшению работы коллектива. Голосуйте за важное — Профком видит рейтинг.')}
+      <div class="grid g-main"><div class="stack">
+        <div class="segmented"><button class="${prState.sort === 'top' ? 'active' : ''}" data-sort="top">Популярные</button><button class="${prState.sort === 'new' ? 'active' : ''}" data-sort="new">Новые</button></div>
+        ${list.map((p) => `<article class="card card-pad row" style="align-items:flex-start;gap:16px"><button class="vote ${p.voted ? 'voted' : ''}" data-vote="${p.id}" ${active ? '' : 'disabled'}>${icon('arrow-up', 'i-sm')}<span>${p.votes}</span></button>
+          <div style="flex:1;min-width:0"><div class="row-between wrap" style="gap:8px"><span class="subtle" style="font-size:12.5px">${p.anon ? 'Анонимно' : esc(p.author)} · ${relTime(dt(p.created_at))}</span><span class="row" style="gap:6px">${statusBadge(p.status === 'done' ? 'approved' : p.status === 'review' ? 'review' : 'new', { approved: 'Реализовано', review: 'Рассматривается', new: 'Новое' })}${d.can_reply ? `<button class="btn btn-sm btn-ghost" data-reply="${p.id}">${icon('message', 'i-sm')}Ответить</button>` : ''}</span></div>
+          <p style="margin-top:8px">${esc(p.text)}</p>${p.reply ? `<div class="reply"><b>Профком:</b> ${esc(p.reply)}</div>` : ''}</div></article>`).join('') || `<div class="card">${empty('lightbulb', 'Предложений пока нет', 'Будьте первым!')}</div>`}
+      </div><div>${active ? `<div class="card card-pad stack" id="composer" style="position:sticky;top:76px;gap:14px"><div><h3 style="font-size:15px">Новое предложение</h3><p class="subtle" style="font-size:12.5px;margin-top:2px">Всё, что сделает работу лучше</p></div>
+        <textarea class="textarea" data-text maxlength="1500" placeholder="Например: организовать зону отдыха в учительской…" style="min-height:120px"></textarea>
+        <div class="row-between"><label class="row" style="gap:8px;font-size:13px;cursor:pointer"><span class="switch"><input type="checkbox" data-anon><span></span></span>Анонимно</label><span class="subtle num" style="font-size:12px" data-count>0 / 1500</span></div>
+        <button class="btn btn-primary btn-block" data-send>${icon('send')}Отправить</button><p class="hint">При анонимной отправке автор не виден никому, включая Профком.</p></div>` : ''}</div></div>`;
+    },
+    mount(root, ctx, d) {
+      $$('[data-sort]', root).forEach((b) => b.addEventListener('click', () => { prState.sort = b.dataset.sort; refresh(); }));
+      $$('[data-vote]', root).forEach((b) => b.addEventListener('click', async () => { try { await API.post(`/proposals/${b.dataset.vote}/vote`, {}); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } }));
+      $$('[data-reply]', root).forEach((b) => b.addEventListener('click', () => replyProposal(d.items.find((x) => x.id === +b.dataset.reply))));
+      const ta = $('[data-text]', root);
+      if (ta) {
+        ta.addEventListener('input', () => { $('[data-count]', root).textContent = `${ta.value.length} / 1500`; });
+        $('[data-send]', root).addEventListener('click', async () => { try { await API.post('/proposals', { text: ta.value, anon: $('[data-anon]', root).checked }); prState.sort = 'new'; toast('Спасибо! Предложение отправлено'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
+        if (ctx.query.compose) { setHashSilently('#/proposals'); setTimeout(() => ta.focus(), 80); }
+      }
+    },
+  };
+  function replyProposal(p) {
+    openModal({ title: 'Ответ на предложение', desc: p.text.length > 120 ? p.text.slice(0, 120) + '…' : p.text,
+      body: `<div class="field"><label>Статус</label><select class="select" name="status">${Object.entries(PR_STATUS).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div class="field"><label>Ответ Профкома</label><textarea class="textarea" name="reply">${esc(p.reply || '')}</textarea></div>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Сохранить</button>`,
+      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => { try { await API.post(`/proposals/${p.id}/reply`, { status: $('[name=status]', m).value, reply: $('[name=reply]', m).value }); close(); toast('Ответ опубликован'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } }) });
+  }
+
+  /* ================================================================
+     Заявки
+     ================================================================ */
+  const rqState = { scope: 'mine', status: 'all', q: '' };
+  pages.requests = {
+    title: () => can('requests.review') ? 'Заявки' : 'Мои заявки',
+    async load(ctx) {
+      if (ctx.query.scope) rqState.scope = ctx.query.scope;
+      if (!can('requests.review')) rqState.scope = 'mine';
+      return API.get('/requests', { scope: rqState.scope === 'org' ? 'org' : undefined, status: rqState.status === 'all' ? undefined : rqState.status });
+    },
+    render(ctx, d) {
+      const u = me(); const org = rqState.scope === 'org';
+      const q = rqState.q.toLowerCase();
+      const list = d.items.filter((r) => !q || (r.applicant + ' ' + reqTitle(r) + ' ' + r.id).toLowerCase().includes(q));
+      return `${head(org ? 'Заявки членов профсоюза' : 'Мои заявки', org ? 'Рассмотрение заявок на материальную помощь и заявлений' : 'Материальная помощь, заявления и их статусы', u.member_status === 'active' ? `<a class="btn btn-primary" href="#/requests/new">${icon('plus')}Новая заявка</a>` : '')}
+      ${can('requests.review') ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}
+      <div class="card"><div class="toolbar"><div class="segmented">${[['all', 'Все'], ['open', 'В работе'], ['done', 'Одобрены'], ['rejected', 'Отклонены']].map(([k, l]) => `<button class="${rqState.status === k ? 'active' : ''}" data-status="${k}">${l}</button>`).join('')}</div><span style="flex:1"></span>${org ? `<div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО или номер" value="${esc(rqState.q)}"></div>` : ''}${org ? `<button class="btn btn-sm" data-export>${icon('download', 'i-sm')}CSV</button>` : ''}</div>
+        <div class="list">${list.map((r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${statusBadge(r.status)}</a>`).join('') || empty('inbox', 'Здесь пусто', 'Заявок с таким статусом нет')}</div></div>`;
+    },
+    mount(root, ctx, d) {
+      $$('[data-scope]', root).forEach((b) => b.addEventListener('click', () => { rqState.scope = b.dataset.scope; setHashSilently('#/requests'); refresh(); }));
+      $$('[data-status]', root).forEach((b) => b.addEventListener('click', () => { rqState.status = b.dataset.status; refresh(); }));
+      const qi = $('[data-q]', root); qi && qi.addEventListener('input', A.debounce(() => { rqState.q = qi.value; refresh().then(() => { const n = $('[data-q]'); n && (n.focus(), n.setSelectionRange(n.value.length, n.value.length)); }); }, 250));
+      $('[data-export]', root)?.addEventListener('click', () => downloadText('заявки.csv', 'Номер;Заявитель;Организация;Тип;Вид помощи;Сумма;Статус;Подана\n' + d.items.map((r) => [r.id, r.applicant, r.organization, REQ_TYPES[r.type], r.aid_label || '', r.amount || '', STATUS[r.status], dateRu(r.created_at)].map(csvCell).join(';')).join('\n')));
+    },
+  };
+  pages['requests/:id'] = {
+    title: (ctx) => 'Заявка №' + ctx.parts[1], parent: ['requests', 'Заявки'],
+    load: (ctx) => API.get('/requests/' + ctx.parts[1]),
+    render(ctx, d) {
+      const r = d.request; const u = me(); const t = r.aid_type ? aidType(r.aid_type) : null;
+      const tl = { pending: 'plus', review: 'eye', approved: 'check', paid: 'wallet', rejected: 'x' };
+      const canAct = r.can_review && r.user_id !== u.id;
+      return `<div class="page-head"><div><div class="row wrap" style="gap:8px;margin-bottom:8px"><span class="subtle num">№${r.id}</span>${statusBadge(r.status)}</div><h1>${esc(reqTitle(r))}</h1><p>${esc(REQ_TYPES[r.type])}</p></div>
+        <div class="page-actions">${r.type === 'aid' ? `<button class="btn" data-doc="app">${icon('download')}Заявление (Прил. 2)</button>${canAct ? `<button class="btn" data-doc="pet">${icon('download')}Ходатайство (Прил. 1)</button>` : ''}` : ''}</div></div>
+      <div class="grid g-main"><div class="stack">
+        ${r.amount ? `<div class="card card-pad row-between"><span class="muted">Размер помощи по Положению</span><div style="text-align:right"><b class="num" style="font-size:22px;letter-spacing:-.02em">${money(r.amount)}</b>${t && t.amount_note ? `<div class="subtle" style="font-size:12px">${esc(t.amount_note)}</div>` : ''}</div></div>` : ''}
+        <div class="card"><div class="card-head"><h3>Сведения</h3></div><div class="card-body"><dl class="kv"><dt>Заявитель</dt><dd>${esc(r.applicant)}</dd><dt>Должность</dt><dd>${esc(r.position || '—')}</dd><dt>Организация</dt><dd>${esc(r.organization || '—')}</dd><dt>Подана</dt><dd>${dateRu(r.created_at)}</dd>${r.reason ? `<dt>Обоснование</dt><dd>${esc(r.reason)}</dd>` : ''}</dl></div></div>
+        ${r.files.length ? `<div class="card"><div class="card-head"><h3>Приложенные документы</h3></div><div class="list mt-8">${r.files.map((f) => `<div class="list-item clickable" data-file="${f.id}" data-name="${esc(f.original_name)}"><span class="doc-icon" style="width:32px;height:38px;font-size:8px">${/pdf/i.test(f.mime) ? 'PDF' : 'IMG'}</span><div class="grow"><div class="t">${esc(f.doc_label)}</div><div class="s">${esc(f.original_name)}</div></div>${icon('eye', 'subtle')}</div>`).join('')}</div></div>` : ''}
+        ${canAct && !['paid', 'rejected'].includes(r.status) && !(r.status === 'approved' && r.type !== 'aid') ? `<div class="card card-pad stack"><b>Решение</b><div class="field"><label>Комментарий заявителю</label><textarea class="textarea" data-comment style="min-height:72px" placeholder="Необязателен при одобрении, обязателен при отказе"></textarea></div>
+          <div class="row wrap" style="justify-content:flex-end">${r.status === 'pending' ? `<button class="btn" data-st="review">${icon('eye')}Взять в работу</button>` : ''}${['pending', 'review'].includes(r.status) ? `<button class="btn btn-danger" data-st="rejected">Отклонить</button><button class="btn btn-success" data-st="approved">${icon('check')}Одобрить</button>` : ''}${r.status === 'approved' && r.type === 'aid' ? `<button class="btn btn-primary" data-st="paid">${icon('wallet')}Отметить выплату</button>` : ''}</div></div>` : ''}
+        ${r.user_id === u.id && r.status === 'pending' ? `<div class="row" style="justify-content:flex-end"><button class="btn btn-danger" data-withdraw>Отозвать заявку</button></div>` : ''}
+      </div><div class="card"><div class="card-head"><h3>История</h3></div><div class="card-body"><div class="timeline">${r.history.slice().reverse().map((h) => `<div class="tl-item"><span class="tl-dot ${h.status}">${icon(tl[h.status] || 'check')}</span><div><div class="t">${esc(STATUS[h.status])}</div><div class="s">${dateRu(h.created_at)}${h.last_name ? ' · ' + esc(h.first_name + ' ' + h.last_name) : ''}</div>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ''}</div></div>`).join('')}</div></div></div></div>`;
+    },
+    mount(root, ctx, d) {
+      const r = d.request;
+      $$('[data-file]', root).forEach((el) => el.addEventListener('click', () => viewPdf(el.dataset.name, { apiPath: `/requests/${r.id}/files/${el.dataset.file}` })));
+      $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => { if (b.dataset.doc === 'app') { const ch = (me().organization && me().organization.committee || [])[0]; docAidApplication(r, ch && ch.name); } else docAidPetition(r); toast('Документ сформирован по форме Положения', 'download'); }));
+      $$('[data-st]', root).forEach((b) => b.addEventListener('click', async () => {
+        const comment = $('[data-comment]', root).value.trim();
+        try { await API.post(`/requests/${r.id}/status`, { status: b.dataset.st, comment }); toast('Статус обновлён: ' + STATUS[b.dataset.st]); refresh(); } catch (e) { toast(errMsg(e), 'alert'); }
+      }));
+      $('[data-withdraw]', root)?.addEventListener('click', async () => { if (!(await confirmDialog({ title: 'Отозвать заявку?', text: 'Заявка будет закрыта.', okText: 'Отозвать', danger: true }))) return; try { await API.post(`/requests/${r.id}/status`, { status: 'rejected' }); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
+    },
+  };
+
+  /* ---------- Новая заявка ---------- */
+  let wiz = null;
+  pages['requests/new'] = {
+    title: 'Новая заявка', parent: ['requests', 'Заявки'],
+    render(ctx) {
+      const u = me();
+      if (u.member_status !== 'active') return `${head('Новая заявка', '')}<div class="card">${empty('clock', 'Подача заявок недоступна', 'Заявки могут подавать действующие члены Профсоюза', '<a class="btn" href="#/dashboard">На главную</a>')}</div>`;
+      if (!wiz || ctx.query.type || wiz.done) wiz = { step: ctx.query.type ? 2 : 1, type: ctx.query.type || '', aid: '', reason: '', files: {}, agree: false };
+      return wizardHTML();
+    },
+    mount(root) { bindWizard(root); },
+  };
+  function wizardHTML() {
+    const u = me(); const w = wiz; const R = ref();
+    const types = [['aid', 'heart', 'Материальная (благотворительная) помощь', 'По Положению от 19.12.2025: лечение, онкология, смерть близких, ЧС'], ['dues', 'percent', 'Удержание членских взносов', 'Заявление директору об удержании 1% из заработной платы'], ['leave', 'logout', 'Выход из Профсоюза', 'Заявление об исключении по собственному желанию']].filter(([k]) => !(k === 'dues' && u.dues_deduction));
+    const t = w.aid ? aidType(w.aid) : null;
+    let body = '';
+    if (w.step === 1) body = `<div class="options">${types.map(([k, ic, ti, ds]) => `<button class="option ${w.type === k ? 'selected' : ''}" data-type="${k}"><span class="o-icon">${icon(ic)}</span><span><div class="o-title">${ti}</div><div class="o-desc">${ds}</div></span></button>`).join('')}</div>`;
+    else if (w.step === 2 && w.type === 'aid') body = `<div class="callout">${icon('info')}<div><p style="color:var(--text)">${esc(R.aid_rule)}</p></div></div>
+      <div class="field"><span class="label">Вид помощи</span><div class="options">${R.aid_types.map((x) => `<button class="option ${w.aid === x.id ? 'selected' : ''}" data-aid="${x.id}"><span style="flex:1"><div class="o-title">${esc(x.label)}</div><div class="o-desc">${esc(x.amount_note)}</div></span></button>`).join('')}</div></div>
+      ${t ? `<div class="field"><span class="label">Подтверждающие документы <span class="subtle">(обязательно, PDF/JPG/PNG)</span></span><div class="stack" style="gap:8px">${t.docs.map((label, i) => `<label class="upload ${w.files[i] ? 'done' : ''}">${icon(w.files[i] ? 'check-circle' : 'upload')}<span class="grow"><b>${esc(label)}</b><span class="subtle">${w.files[i] ? esc(w.files[i].name) : 'Выберите файл'}</span></span><input type="file" accept=".pdf,.jpg,.jpeg,.png" data-file="${i}" hidden></label>`).join('')}</div></div>
+      <div class="field"><label for="w-reason">Комментарий <span class="subtle">(необязательно)</span></label><textarea id="w-reason" class="textarea" data-w="reason" placeholder="Кратко опишите ситуацию">${esc(w.reason)}</textarea></div>` : ''}`;
+    else if (w.step === 2 && w.type === 'dues') body = `<div class="callout">${icon('info')}<div><div class="t">Как это работает</div><p>Заявление адресовано директору организации образования. После подписи бухгалтерия начнёт ежемесячно удерживать 1% из заработной платы и перечислять на счёт Профсоюза. Бумажный экземпляр можно скачать в профиле.</p></div></div>`;
+    else if (w.step === 2) body = `<div class="callout amber">${icon('alert')}<div><div class="t">Вы потеряете профсоюзные гарантии</div><p>Благотворительная помощь, правовая защита и льготы по коллективному договору перестанут действовать. Профбилет сохранится за вами на случай повторного вступления.</p></div></div><div class="field"><label>Причина (необязательно)</label><textarea class="textarea" data-w="reason">${esc(w.reason)}</textarea></div>`;
+    else body = `<dl class="kv card card-pad" style="background:var(--surface-2)"><dt>Тип</dt><dd>${esc(REQ_TYPES[w.type])}</dd>${t ? `<dt>Вид помощи</dt><dd>${esc(t.label)}</dd><dt>Размер</dt><dd>${esc(t.amount_note)}</dd><dt>Документы</dt><dd>${t.docs.map((l, i) => esc(l) + ': ' + esc(w.files[i].name)).join('<br>')}</dd>` : ''}<dt>Заявитель</dt><dd>${esc(fullName(u))}, ${esc(u.position ? u.position.name : '')}</dd></dl>
+      <label class="check"><input type="checkbox" data-agree ${w.agree ? 'checked' : ''}> Подтверждаю достоверность сведений и согласие на обработку персональных данных</label>`;
+    return `${head('Новая заявка', 'Заполните форму – Профком получит её сразу')}
+      <div class="grid g-main"><div class="card">
+        <div class="card-pad" style="border-bottom:1px solid var(--border)"><div class="stepper">${['Тип', 'Детали', 'Проверка'].map((s, i) => `${i ? '<span class="step-sep"></span>' : ''}<span class="step ${w.step === i + 1 ? 'active' : w.step > i + 1 ? 'done' : ''}"><span class="n">${w.step > i + 1 ? icon('check', 'i-sm') : i + 1}</span><span class="lbl">${s}</span></span>`).join('')}</div></div>
+        <div class="card-pad stack">${body}</div>
+        <div class="row-between" style="padding:14px 20px;border-top:1px solid var(--border);background:var(--surface-2);border-radius:0 0 14px 14px">${w.step > 1 ? `<button class="btn" data-back>${icon('chevron-left')}Назад</button>` : '<a class="btn btn-ghost" href="#/requests">Отмена</a>'}${w.step < 3 ? `<button class="btn btn-primary" data-next>Далее${icon('chevron-right')}</button>` : `<button class="btn btn-primary" data-submit>${icon('send')}Отправить заявку</button>`}</div>
+      </div><div class="stack">
+        <div class="card card-pad stack" style="gap:12px"><div class="row" style="gap:10px"><span class="ico-box accent">${icon('clock')}</span><div><b>Срок выплаты</b><div class="subtle" style="font-size:12.5px">10 рабочих дней после рассмотрения ходатайства</div></div></div><div class="row" style="gap:10px"><span class="ico-box blue">${icon('bell')}</span><div><b>Уведомления</b><div class="subtle" style="font-size:12.5px">о каждом изменении статуса</div></div></div><div class="row" style="gap:10px"><span class="ico-box amber">${icon('file')}</span><div><b>Заявление по форме</b><div class="subtle" style="font-size:12.5px">Приложение № 2 формируется автоматически</div></div></div></div>
+        <div class="callout">${icon('alert')}<div><p>Ходатайство подаётся не позднее трёх месяцев с момента наступления случая (п. 10 Положения).</p></div></div>
+      </div></div>`;
+  }
+  function bindWizard(root) {
+    const w = wiz; if (!w || !$('.stepper', root)) return;
+    const re = () => { $('.page', root).innerHTML = wizardHTML(); bindWizard(root); };
+    $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => { w.type = b.dataset.type; re(); }));
+    $$('[data-aid]', root).forEach((b) => b.addEventListener('click', () => { w.aid = b.dataset.aid; w.files = {}; re(); }));
+    $$('[data-w]', root).forEach((el) => el.addEventListener('input', () => { w[el.dataset.w] = el.value; }));
+    $$('[data-file]', root).forEach((el) => el.addEventListener('change', () => { const f = el.files[0]; if (!f) return; if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) { toast('Допустимы PDF, JPG и PNG', 'alert'); return; } if (f.size > 10 * 1024 * 1024) { toast('Файл больше 10 МБ', 'alert'); return; } w.files[+el.dataset.file] = f; re(); }));
+    $('[data-agree]', root)?.addEventListener('change', (e) => { w.agree = e.target.checked; });
+    $('[data-back]', root)?.addEventListener('click', () => { w.step--; re(); });
+    $('[data-next]', root)?.addEventListener('click', () => {
+      if (w.step === 1 && !w.type) { toast('Выберите тип заявки', 'alert'); return; }
+      if (w.step === 2 && w.type === 'aid') { if (!w.aid) { toast('Выберите вид помощи', 'alert'); return; } const miss = aidType(w.aid).docs.find((l, i) => !w.files[i]); if (miss) { toast('Приложите документ: ' + miss, 'alert'); return; } }
+      w.step++; re();
+    });
+    $('[data-submit]', root)?.addEventListener('click', async (e) => {
+      if (!w.agree) { toast('Подтвердите достоверность сведений', 'alert'); return; }
+      const fd = new FormData(); fd.append('type', w.type); fd.append('reason', w.reason || '');
+      if (w.type === 'aid') { fd.append('aid_type', w.aid); Object.entries(w.files).forEach(([i, f]) => fd.append(`files[${i}]`, f, f.name)); }
+      busy(e.currentTarget, true);
+      try { const r = await API.post('/requests', fd); w.done = true; toast('Заявка отправлена в Профком'); location.hash = '#/requests/' + r.id; } catch (err) { toast(errMsg(err), 'alert'); busy(e.currentTarget, false); }
+    });
+  }
+
+  /* ================================================================
+     Документы
+     ================================================================ */
+  const DOC_TEXT = {
+    regulation: 'Положение о первичной профсоюзной организации утверждено Постановлением Исполкома Казахстанского отраслевого профсоюза работников образования и науки № 1 п. 9 от 14 ноября 2014 г. Положение определяет создание, цели, задачи, принципы деятельности, права и обязанности, полномочия председателя и коллегиальных органов ППО, порядок уплаты членских взносов, использования средств.',
+    kd: ['Согласно п.п. 79) п. 1 ст. 1 Трудового кодекса РК, коллективный договор – правовой акт в форме письменного соглашения, заключаемого между работниками в лице их представителей и работодателем, регулирующий социально-трудовые отношения в организации.',
+      'Согласно ст. 97 КоАП РК, уклонение от участия в переговорах по заключению, изменению или дополнению коллективного договора, соглашения или нарушение сроков проведения указанных переговоров, необеспечение работы соответствующей комиссии в определённые сторонами сроки – влекут штраф на лиц, уполномоченных на ведение переговоров, в размере 400 МРП.',
+      'Необоснованный отказ от заключения коллективного договора, соглашения – влечёт штраф на лиц, уполномоченных заключить коллективный договор, соглашение, в размере 400 МРП.',
+      'Невыполнение или нарушение обязательства по коллективному договору, соглашению – влечёт штраф на лиц, виновных в невыполнении обязательств по коллективному договору, соглашению, в размере 400 МРП.',
+      'Непредоставление информации, необходимой для проведения коллективных переговоров и осуществления контроля за выполнением коллективных договоров, соглашений – влечёт штраф на лиц, виновных в непредоставлении информации, в размере 80 МРП.'],
+    aid: ['Члены Профсоюза с непрерывным стажем членства в Профсоюзе не менее последнего 1 года, своевременно уплачивающие членские взносы, имеют право на материальную помощь не более одного раза в год (кроме смерти близких родственников) по месту основной работы.',
+      'При длительном лечении члена Профсоюза с непрерывной продолжительностью не менее одного месяца, подтверждённом листом временной нетрудоспособности, – 89 000 тенге (с учётом ИПН).', 'При онкологическом заболевании члена Профсоюза – 111 111 тенге (с учётом ИПН).',
+      'В случае смерти члена Профсоюза (одному из близких родственников) – 60 000 тенге.', 'В случае смерти близких родственников члена Профсоюза (супруг, супруга, родители, дети) – 60 000 тенге.',
+      'Потеря имущества члена Профсоюза вследствие ЧС природного характера, бытового пожара – 111 111 тенге (с учётом ИПН).'],
+  };
+  pages.documents = {
+    title: 'Документы',
+    load: () => API.get('/documents'),
+    render(ctx, d) {
+      const by = (c) => d.items.filter((x) => x.category === c);
+      const docRow = (x) => `<div class="doc-row"><span class="doc-icon">PDF</span><div class="grow"><div class="t">${esc(x.title)}${x.lang === 'kz' ? ' <span class="tag">қаз</span>' : x.category === 'aid_rules' ? ' <span class="tag">рус</span>' : ''}</div><div class="s">${esc(x.scope_name)}${x.signed_at ? ' · подписан ' + dateRu(x.signed_at) : ''}${x.reg_number ? ' · рег. № ' + esc(x.reg_number) + ' от ' + dateRu(x.reg_date) : ''}${x.file_name ? ' · ' + esc(x.file_name) : ''}</div></div><button class="btn btn-sm" data-view="${x.id}">${icon('eye', 'i-sm')}Открыть</button>${x.can_edit && !x.public_url ? `<button class="icon-btn" data-del="${x.id}" aria-label="Удалить">${icon('trash')}</button>` : ''}</div>`;
+      return `${head('Документы', 'Положения, коллективный договор, правила и образцы')}
+      <div class="stack">
+        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box accent">${icon('shield')}</span><div><h3>Положение о первичной профсоюзной организации</h3><p class="muted">${esc(DOC_TEXT.regulation)}</p></div></div>
+          <div class="doc-list">${by('regulation').map(docRow).join('') || `<div class="callout amber">${icon('info')}<div><div class="t">Текст Положения ещё не загружен в систему</div><p>Официальный документ размещён на сайте Профсоюза. Загрузить PDF может городской или республиканский администратор.</p></div></div>`}
+          <div class="row wrap"><a class="btn btn-sm" href="${OFFICIAL_ACTS}" target="_blank" rel="noopener">${icon('arrow-up-right', 'i-sm')}Правовые акты на bilimkasipodaq.kz</a>${can('content.manage') && me().roles.some((r) => ['city_admin', 'republic_admin'].includes(r.code)) ? `<button class="btn btn-sm" data-upload="regulation">${icon('upload', 'i-sm')}Загрузить PDF</button>` : ''}</div></div></section>
+
+        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box blue">${icon('file')}</span><div><h3>Коллективный договор</h3>${DOC_TEXT.kd.map((p, i) => `<p class="${i ? 'subtle' : 'muted'}" style="${i ? 'font-size:13px' : ''}">${esc(p)}</p>`).join('')}</div></div>
+          <div class="doc-list">${by('collective_agreement').map(docRow).join('') || `<p class="muted">Коллективный договор вашей ППО ещё не загружен.</p>`}${d.can_upload ? `<div><button class="btn btn-sm btn-primary" data-upload="collective_agreement">${icon('upload', 'i-sm')}Загрузить коллективный договор (PDF)</button></div>` : ''}</div></section>
+
+        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box rose">${icon('heart')}</span><div><h3>Правила оказания материальной помощи членам профсоюза</h3><p class="muted">Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 7 п. 7 от «19» декабря 2025 г.</p>
+          <details class="mt-8"><summary class="link-sm">Содержание</summary><ul class="doc-ul">${DOC_TEXT.aid.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details></div></div>
+          <div class="doc-list">${by('aid_rules').map(docRow).join('')}</div></section>
+
+        <section class="card doc-section"><div class="doc-section-head"><span class="ico-box amber">${icon('edit')}</span><div><h3>Документы Профкома</h3><p class="muted">Протоколы и постановления коллегиальных органов, план работы — формируются автоматически по образцам. Выберите шаблон, заполните поля — получите готовый документ Word.</p></div></div>
+          <div class="tpl-grid">
+            <button class="tpl" data-tpl="create">${icon('users')}<b>Протокол собрания о создании ППО</b><span>Повестка из 6 вопросов, состав профкома и КРК</span></button>
+            <button class="tpl" data-tpl="report">${icon('history')}<b>Протокол отчётно-выборного собрания</b><span>С постановлением собрания</span></button>
+            <button class="tpl" data-tpl="meeting">${icon('file')}<b>Протокол заседания профкома</b><span>Повестка и решения по вопросам</span></button>
+            <button class="tpl" data-tpl="plan">${icon('calendar')}<b>План работы Профкома</b><span>Таблица мероприятий на год</span></button>
+            <button class="tpl" data-tpl="join">${icon('user-plus')}<b>Заявление о вступлении</b><span>Утверждённая форма</span></button>
+            <button class="tpl" data-tpl="dues">${icon('percent')}<b>Заявление на перечисление взносов</b><span>Утверждённая форма</span></button>
+          </div>
+          ${by('committee').length || d.can_upload ? `<div class="doc-list mt-16">${by('committee').map(docRow).join('')}${d.can_upload ? `<div><button class="btn btn-sm" data-upload="committee">${icon('upload', 'i-sm')}Загрузить подписанный документ (PDF)</button></div>` : ''}</div>` : ''}</section>
+      </div>`;
+    },
+    mount(root, ctx, d) {
+      $$('[data-view]', root).forEach((b) => b.addEventListener('click', () => { const x = d.items.find((y) => y.id === +b.dataset.view); viewPdf(x.title + '.pdf', x.public_url ? { url: x.public_url } : { apiPath: `/documents/${x.id}/file` }); }));
+      $$('[data-del]', root).forEach((b) => b.addEventListener('click', async () => { if (await confirmDialog({ title: 'Удалить документ?', text: 'Файл будет удалён из системы.', okText: 'Удалить', danger: true })) { try { await API.del('/documents/' + b.dataset.del); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } } }));
+      $$('[data-upload]', root).forEach((b) => b.addEventListener('click', () => uploadDoc(b.dataset.upload, d.organization_id)));
+      $$('[data-tpl]', root).forEach((b) => b.addEventListener('click', () => A.templates[b.dataset.tpl]()));
+    },
+  };
+  function uploadDoc(category, orgId) {
+    const kd = category === 'collective_agreement'; const top = category === 'regulation';
+    const title = { collective_agreement: 'Коллективный договор', regulation: 'Положение о первичной профсоюзной организации', committee: '' }[category];
+    openModal({ title: kd ? 'Загрузка коллективного договора' : top ? 'Загрузка Положения о ППО' : 'Загрузка документа Профкома', desc: 'Только PDF, до 10 МБ', wide: true,
+      body: `<form class="form-grid" data-f novalidate><div class="field full"><label>Название</label><input class="input" name="title" value="${esc(title)}"></div>
+        ${kd ? `<div class="field"><label>Дата подписания</label><input class="input" type="date" name="signed_at"></div><div class="field"><label>№ регистрации в местной инспекции труда</label><input class="input" name="reg_number"></div><div class="field"><label>Дата регистрации</label><input class="input" type="date" name="reg_date"></div>` : ''}
+        <div class="field"><label>Язык</label><select class="select" name="lang"><option value="ru">Русский</option><option value="kz">Қазақша</option></select></div>
+        ${top ? `<div class="field"><label>Для кого</label><select class="select" name="scope">${me().roles.filter((r) => ['city_admin', 'republic_admin'].includes(r.code)).map((r) => `<option value="${r.scope_type}:${r.scope_id || ''}">${esc(r.scope_name)}</option>`).join('')}</select></div>` : `<input type="hidden" name="scope" value="organization:${orgId}">`}
+        <div class="field full"><label>Файл PDF</label><input class="input" type="file" name="file" accept="application/pdf,.pdf" style="padding-top:7px"></div></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${icon('upload')}Загрузить</button>`,
+      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async (e) => {
+        const form = $('[data-f]', m); const fd = new FormData(form); const sc = scopeBody(fd.get('scope')); fd.delete('scope');
+        fd.append('category', category); fd.append('scope_type', sc.scope_type); if (sc.scope_id) fd.append('scope_id', sc.scope_id);
+        busy(e.currentTarget, true);
+        try { await API.post('/documents', fd); close(); toast('Документ загружен'); refresh(); } catch (err) { showErrors(form, err); busy(e.currentTarget, false); }
+      }) });
+  }
+})();

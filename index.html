@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Kasipodak — платформа профсоюза</title>
-  <meta name="description" content="Цифровая платформа первичной профсоюзной организации: заявки, документы, мероприятия, предложения.">
+  <title>Kasipodak — информационная система профсоюза</title>
+  <meta name="description" content="Информационная система Профсоюза работников образования: регистрация членов, заявки на материальную помощь, структура ППО, финансы.">
   <meta name="theme-color" content="#1D6F5F">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231D6F5F'/%3E%3Cpath d='M16 6 9 9.5v5.2c0 4.4 3 7.6 7 8.8 4-1.2 7-4.4 7-8.8V9.5z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='m12.8 15.4 2.2 2.2 4-4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,9 +16,13 @@
 <body>
   <div id="root"></div>
   <noscript>Для работы платформы включите JavaScript.</noscript>
-  <script src="assets/data.js"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/reference.js"></script>
+  <script src="assets/api.js"></script>
+  <script src="assets/demo-server.js"></script>
   <script src="assets/core.js"></script>
-  <script src="assets/pages.js"></script>
+  <script src="assets/pages-main.js"></script>
+  <script src="assets/pages-admin.js"></script>
   <script>App.boot();</script>
 </body>
 </html>

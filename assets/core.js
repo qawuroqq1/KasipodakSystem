@@ -1,10 +1,9 @@
 /* ==========================================================================
-   Kasipodak Platform — ядро: утилиты, иконки, оболочка, роутер, оверлеи,
-   глобальный поиск, уведомления, графики
+   KasipodakSystem — ядро интерфейса: иконки, утилиты, оболочка, роутер,
+   оверлеи, глобальный поиск, уведомления, графики, документы Word
    ========================================================================== */
 (function () {
   'use strict';
-  const { Store, AID_TYPES, REQUEST_TYPES } = window.KP;
 
   /* ------------------------------ Icons ------------------------------ */
   const P = {
@@ -70,6 +69,7 @@
   };
   const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
 
+
   /* ------------------------------ Utils ------------------------------ */
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -94,7 +94,7 @@
   };
   const money = (n) => (Math.round(n) || 0).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
   const compact = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тыс' : String(n);
-  const initials = (name) => { const p = String(name).split(' '); return ((p[1] || '')[0] || '') + ((p[0] || '')[0] || ''); };
+  const initials = (name) => { const p = String(name || '?').trim().split(/\s+/); return (((p[1] || '')[0] || '') + ((p[0] || '')[0] || '')).toUpperCase(); };
   const shortName = (name) => { const p = String(name).split(' '); return p.length >= 2 ? `${p[1]} ${p[0]}` : name; };
   const firstName = (name) => String(name).split(' ')[1] || name;
   const debounce = (fn, ms = 150) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -105,28 +105,9 @@
   const STATUS = {
     pending: 'Новая', review: 'На рассмотрении', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отклонена',
   };
-  const MEMBER_STATUS = { active: 'Активен', pending: 'Ожидает', left: 'Выбыл' };
+  const MEMBER_STATUS = { active: 'Действующий', pending: 'Ожидает', left: 'Выбыл', rejected: 'Отклонён' };
   const statusBadge = (s, map = STATUS) => `<span class="badge ${s}">${esc(map[s] || s)}</span>`;
-  const aidType = (id) => AID_TYPES.find((t) => t.id === id) || { label: '—', limit: 0 };
 
-  /* ------------------------------ Session ------------------------------ */
-  const me = () => { const s = Store.session(); return s ? Store.db.members.find((m) => m.id === s.userId) : null; };
-  const isAdmin = () => me()?.role === 'admin';
-  const user = (id) => Store.db.members.find((m) => m.id === id);
-  const avatar = (u, cls = '') => u ? `<span class="avatar ${cls}" style="background:${u.color}" title="${esc(u.name)}">${esc(initials(u.name))}</span>` : `<span class="avatar ${cls}" style="background:var(--text-3)">?</span>`;
-
-  /* ------------------------------ Notifications ------------------------------ */
-  const visibleNotifs = () => {
-    const u = me(); if (!u) return [];
-    return Store.db.notifications
-      .filter((n) => n.to === u.id || n.to === 'all' || (n.to === 'admins' && u.role === 'admin'))
-      .sort((a, b) => new Date(b.date) - new Date(a.date));
-  };
-  const isRead = (n) => (n.readBy || []).includes(me()?.id);
-  const unreadCount = () => visibleNotifs().filter((n) => !isRead(n)).length;
-  const notify = (db, to, text, link, icon = 'bell') => {
-    db.notifications.push({ id: Store.uid('n'), to, text, link, icon, date: new Date().toISOString(), readBy: [] });
-  };
 
   /* ------------------------------ Toast ------------------------------ */
   function toast(text, ico = 'check-circle') {
@@ -332,19 +313,50 @@
     tipEl.style.left = e.clientX + 'px'; tipEl.style.top = e.clientY + 'px';
   });
 
-  /* ------------------------------ Word export ------------------------------ */
-  function downloadDoc(filename, title, paragraphs, { to = '', from = '' } = {}) {
-    const org = Store.db.org;
-    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>body{font-family:'Times New Roman';font-size:14pt;line-height:1.5}.r{margin-left:50%}.c{text-align:center;font-weight:bold;margin:28pt 0 14pt}p{margin:0 0 8pt;text-align:justify}.sign{margin-top:36pt}</style></head><body>
-<div class="r">${to || `Председателю ${esc(org.short)}<br>${esc(org.chair.name)}`}</div>
-<div class="r" style="margin-top:8pt">${from}</div>
-<div class="c">${esc(title)}</div>
-${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
-<p class="sign">«____» ______________ 20__ г. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Подпись: _______________</p>
-</body></html>`;
+
+  Object.assign(P, {
+    cake: '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1M2 21h20M7 8v3M12 8v3M17 8v3M7 4h.01M12 4h.01M17 4h.01"/>',
+    tree: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-3h14v3"/>',
+    key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+    history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
+    coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    id: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h4M14 14h4"/>',
+    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
+  });
+
+  /* ------------------------------ Состояние сессии ------------------------------ */
+  const state = { user: null, ref: null, unread: 0, notifs: [], lastNotifId: 0 };
+  const me = () => state.user;
+  const can = (p) => !!state.user && state.user.permissions.includes(p);
+  const fullName = (u) => [u.last_name, u.first_name, u.middle_name].filter(Boolean).join(' ');
+  const COLORS = ['#1D6F5F', '#5B6CD9', '#C98A2B', '#C2566B', '#3D8BB8', '#7A5BC7', '#4F8A3C', '#B5603A'];
+  const colorFor = (id) => COLORS[Math.abs(+id || 0) % COLORS.length];
+  const avatar = (u, cls = '') => { const name = u ? (u.full_name || (u.last_name ? fullName(u) : u.name) || '') : ''; return `<span class="avatar ${cls}" style="background:${u ? colorFor(u.id) : 'var(--text-3)'}" title="${esc(name)}">${esc(initials(name))}</span>`; };
+  const roleLabel = (u) => { const r = (u.roles || []).filter((x) => x.code !== 'member').sort((a, b) => b.level - a.level)[0]; return r ? r.name : (u.member_status === 'pending' ? 'Кандидат' : 'Член Профсоюза'); };
+  const ref = () => state.ref;
+  const position = (id) => (state.ref ? state.ref.positions.find((p) => p.id === +id) : null);
+  const category = (id) => (state.ref ? state.ref.position_categories.find((c) => c.id === +id) : null);
+  const aidType = (id) => (state.ref ? state.ref.aid_types.find((t) => t.id === id) : null) || { label: '—', amount: 0, docs: [] };
+  async function loadRef() { if (!state.ref) state.ref = await API.get('/ref'); return state.ref; }
+  /** Сколько полных лет / месяцев прошло с даты. */
+  const since = (iso) => { if (!iso) return null; const a = new Date(iso), b = new Date(); let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); if (b.getDate() < a.getDate()) m--; return { years: Math.floor(m / 12), months: m % 12, total: m }; };
+  const stazh = (iso) => { const s = since(iso); if (!s) return '—'; if (s.total < 1) return 'менее месяца'; const y = s.years ? `${s.years} ${plural(s.years, 'год', 'года', 'лет')}` : ''; const m = s.months ? `${s.months} ${plural(s.months, 'месяц', 'месяца', 'месяцев')}` : ''; return [y, m].filter(Boolean).join(' '); };
+  const dateRu = (iso) => iso ? new Date(String(iso).replace(' ', 'T')).toLocaleDateString('ru-RU') : '—';
+  const errMsg = (e) => (e && e.message) || 'Ошибка';
+
+  /* ------------------------------ Word: документы по утверждённым формам ------------------------------ */
+  /** Собирает .doc (HTML для Word). blocks: [{right:html}|{title}|{p}|{sign}|{raw}] */
+  function downloadWord(filename, blocks) {
+    const body = blocks.map((b) => b.right !== undefined ? `<div class="r">${b.right}</div>`
+      : b.title !== undefined ? `<div class="c">${esc(b.title)}</div>`
+      : b.p !== undefined ? `<p>${esc(b.p)}</p>`
+      : b.center !== undefined ? `<p class="cc">${esc(b.center)}</p>`
+      : b.sign !== undefined ? `<p class="sign">${b.sign}</p>` : (b.raw || '')).join('\n');
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(filename)}</title>
+<style>@page{size:A4;margin:2cm 1.5cm 2cm 3cm}body{font-family:'Times New Roman';font-size:14pt;line-height:1.4}.r{margin-left:45%;margin-bottom:6pt}.c{text-align:center;font-weight:bold;margin:22pt 0 12pt}.cc{text-align:center}p{margin:0 0 8pt;text-align:justify}.sign{margin-top:30pt}.u{display:inline-block;min-width:180pt;border-bottom:1px solid #000}small{font-size:10pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt;font-size:12pt;vertical-align:top}</style></head><body>${body}</body></html>`;
     const blob = new Blob(['﻿', html], { type: 'application/msword' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename + '.doc';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename.replace(/[\\/:*?"<>|]+/g, '_') + '.doc';
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   function downloadText(filename, text, type = 'text/csv') {
@@ -352,47 +364,58 @@ ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
+  const csvCell = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
-  /* ------------------------------ Router ------------------------------ */
+  /** Просмотр PDF внутри сайта, без обязательного скачивания. */
+  async function viewPdf(title, { url, apiPath }) {
+    let src = url;
+    try { if (apiPath) src = await API.blobUrl(apiPath); } catch (e) { toast(errMsg(e), 'alert'); return; }
+    const isImg = /\.(png|jpe?g)$/i.test(title);
+    openModal({ title, wide: true, body: isImg ? `<img src="${esc(src)}" alt="" style="max-width:100%;border-radius:8px">` : `<iframe class="pdf-frame" src="${esc(src)}" title="${esc(title)}"></iframe>`,
+      foot: `<a class="btn" href="${esc(src)}" download="${esc(title)}">${icon('download')}Скачать</a><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">${icon('arrow-up-right')}Открыть в новой вкладке</a><button class="btn btn-primary" data-close>Закрыть</button>` });
+    const m = $$('.modal').pop(); if (m) m.classList.add('modal-pdf');
+  }
+
+  /* ------------------------------ Роутер ------------------------------ */
   function parseHash() {
     const h = location.hash.replace(/^#\/?/, '') || 'dashboard';
     const [path, qs] = h.split('?');
     const parts = path.split('/').filter(Boolean);
-    const query = Object.fromEntries(new URLSearchParams(qs || ''));
-    return { parts, query, name: parts[0] || 'dashboard' };
+    return { parts, query: Object.fromEntries(new URLSearchParams(qs || '')), name: parts[0] || 'dashboard' };
   }
   const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+  const setHashSilently = (h) => history.replaceState(null, '', h);
 
-  /* ------------------------------ Navigation model ------------------------------ */
+  /* ------------------------------ Модель навигации (по правам) ------------------------------ */
   function navModel() {
-    const db = Store.db; const u = me(); const admin = u.role === 'admin';
-    const pendingReq = db.requests.filter((r) => ['pending', 'review'].includes(r.status)).length;
-    const myActive = db.requests.filter((r) => r.userId === u.id && ['pending', 'review'].includes(r.status)).length;
-    const upcoming = db.events.filter((e) => new Date(e.date) > new Date()).length;
-    const newProps = db.proposals.filter((p) => p.status === 'new').length;
-    const pendingMembers = db.members.filter((m) => m.status === 'pending').length;
-    const groups = [
-      { label: 'Рабочее пространство', items: [
-        { id: 'dashboard', label: 'Обзор', icon: 'dashboard' },
-        { id: 'announcements', label: 'Объявления', icon: 'megaphone' },
-        { id: 'events', label: 'Мероприятия', icon: 'calendar', count: upcoming },
-        { id: 'requests', label: admin ? 'Заявки' : 'Мои заявки', icon: 'inbox', count: admin ? pendingReq : myActive, hot: admin && pendingReq > 0 },
-        { id: 'documents', label: 'Документы', icon: 'file' },
-        { id: 'proposals', label: 'Предложения', icon: 'lightbulb', count: admin ? newProps : 0 },
-      ] },
+    const u = state.user;
+    const cabinet = [
+      { id: 'profile', label: 'Мой профиль', icon: 'user' },
+      { id: 'dashboard', label: 'Обзор', icon: 'dashboard' },
+      { id: 'announcements', label: 'Объявления', icon: 'megaphone' },
+      { id: 'events', label: 'Мероприятия', icon: 'calendar' },
+      { id: 'requests', label: can('requests.review') ? 'Заявки' : 'Мои заявки', icon: 'inbox' },
+      { id: 'documents', label: 'Документы', icon: 'file' },
+      { id: 'proposals', label: 'Предложения', icon: 'lightbulb' },
     ];
-    if (admin) groups.push({ label: 'Управление', items: [
-      { id: 'members', label: 'Участники', icon: 'users', count: pendingMembers, hot: pendingMembers > 0 },
-      { id: 'analytics', label: 'Аналитика', icon: 'chart' },
-      { id: 'settings', label: 'Организация', icon: 'settings' },
-    ] });
+    if (can('birthdays.view') && (u.member_status === 'active' || can('members.view'))) cabinet.push({ id: 'birthdays', label: 'Дни рождения', icon: 'cake' });
+    const manage = [];
+    if (can('members.view')) manage.push({ id: 'members', label: 'Члены профсоюза', icon: 'users' });
+    if (can('structure.view')) manage.push({ id: 'structure', label: 'Структура', icon: 'tree' });
+    if (can('finance.view')) manage.push({ id: 'finance', label: 'Финансы', icon: 'coins' });
+    if (can('analytics.view')) manage.push({ id: 'analytics', label: 'Аналитика', icon: 'chart' });
+    if (can('roles.assign')) manage.push({ id: 'admins', label: 'Администраторы', icon: 'key' });
+    if (can('audit.view')) manage.push({ id: 'audit', label: 'Журнал действий', icon: 'history' });
+    const groups = [{ label: 'Личный кабинет', items: cabinet, logout: true }];
+    if (manage.length) groups.push({ label: 'Управление', items: manage });
     return groups;
   }
 
-  /* ------------------------------ Shell ------------------------------ */
+  /* ------------------------------ Оболочка ------------------------------ */
   const pages = {};
   const App = {};
   let currentRoute = null;
+  let renderSeq = 0;
 
   function shellHTML() {
     return `
@@ -406,6 +429,7 @@ ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
           <button class="icon-btn" data-act="theme" aria-label="Тема" title="Сменить тему">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
           <button class="icon-btn" data-act="notifs" id="bell" aria-label="Уведомления">${icon('bell')}</button>
         </header>
+        ${API.demo ? `<div class="demo-bar">${icon('info', 'i-sm')}<span><b>Демо-режим.</b> Данные вымышлены и хранятся только в этом браузере. Рабочая версия подключается к серверу — см. README.</span><button class="btn btn-sm btn-ghost" data-act="demo-reset">Сбросить демо</button></div>` : ''}
         <main class="content" id="content"></main>
       </div>
       <nav class="mobile-nav" id="mobile-nav"></nav>
@@ -413,71 +437,123 @@ ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
   }
 
   function renderSidebar() {
-    const u = me(); const route = parseHash().name;
-    const org = Store.db.org;
+    const u = state.user; const route = parseHash().name;
+    const orgName = u.organization ? (u.organization.short_name || u.organization.name) : '';
     $('#sidebar').innerHTML = `
       <a class="brand" href="#/dashboard">
         <span class="brand-mark">${icon('logo')}</span>
-        <span><div class="brand-name">Kasipodak</div><div class="brand-org">${esc(org.short)}</div></span>
+        <span><div class="brand-name">Kasipodak</div><div class="brand-org">${esc(orgName)}</div></span>
       </a>
       <nav class="nav">
-        ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span>${it.count ? `<span class="nav-count ${it.hot ? 'hot' : ''}">${it.count}</span>` : ''}</a>`).join('')}`).join('')}
+        ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`).join('')}${g.logout ? `<a class="nav-item nav-logout" href="#" data-act="logout">${icon('logout')}<span>Выйти</span></a>` : ''}`).join('')}
       </nav>
       <div class="sidebar-foot">
-        <a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с профкомом</span></a>
-        <button class="user-chip" data-act="user-menu">${avatar(u)}<div class="meta"><div class="name">${esc(shortName(u.name))}</div><div class="role">${u.role === 'admin' ? 'Администратор' : u.status === 'pending' ? 'Кандидат' : 'Участник'}</div></div>${icon('chevrons', 'i-sm subtle')}</button>
+        <a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>
+        <a class="user-chip" href="#/profile">${avatar(u)}<div class="meta"><div class="name">${esc(u.first_name + ' ' + u.last_name)}</div><div class="role">${esc(roleLabel(u))}</div></div></a>
       </div>`;
   }
 
   function renderMobileNav() {
-    const route = parseHash().name; const admin = isAdmin();
-    const unread = unreadCount();
-    const items = admin
-      ? [['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox'], ['members', 'Участники', 'users']]
-      : [['dashboard', 'Обзор', 'dashboard'], ['events', 'События', 'calendar'], ['requests', 'Заявки', 'inbox']];
+    const route = parseHash().name;
+    const items = can('members.view')
+      ? [['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox'], ['members', 'Члены', 'users']]
+      : [['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox'], ['profile', 'Профиль', 'user']];
     $('#mobile-nav').innerHTML = items.map(([id, l, ic]) => `<a href="#/${id}" class="${route === id ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')
-      + `<button data-act="notifs">${icon('bell')}<span>Уведомления</span>${unread ? `<span class="mn-badge">${unread}</span>` : ''}</button>`
+      + `<button data-act="notifs">${icon('bell')}<span>Уведомления</span>${state.unread ? `<span class="mn-badge">${state.unread}</span>` : ''}</button>`
       + `<button data-act="open-sidebar">${icon('menu')}<span>Меню</span></button>`;
   }
 
   function renderBell(pulse) {
     const b = $('#bell'); if (!b) return;
-    const n = unreadCount();
-    b.innerHTML = icon('bell') + (n ? `<span class="dot ${pulse ? 'pulse' : ''}"></span>` : '');
+    b.innerHTML = icon('bell') + (state.unread ? `<span class="dot ${pulse ? 'pulse' : ''}"></span>` : '');
   }
 
-  function renderCrumbs(page, ctx) {
-    const title = typeof page.title === 'function' ? page.title(ctx) : page.title;
+  function renderCrumbs(page, ctx, data) {
+    const title = typeof page.title === 'function' ? page.title(ctx, data) : page.title;
     const parent = page.parent;
-    $('#crumbs').innerHTML = (parent ? `<a href="#/${parent[0]}" class="hide-xs">${esc(parent[1])}</a>${icon('chevron-right', 'i-sm hide-xs')}` : '') + `<b>${esc(title)}</b>`;
+    $('#crumbs').innerHTML = (parent ? `<a href="#/${parent[0]}" class="hide-xs">${esc(parent[1])}</a>${icon('chevron-right', 'i-sm hide-xs')}` : '') + `<b>${esc(title || '')}</b>`;
     document.title = `${title} · Kasipodak`;
   }
 
-  /* ------------------------------ Render ------------------------------ */
-  function render(opts = {}) {
+  const skeleton = () => `<div class="page-head"><div><div class="skeleton" style="width:220px;height:26px"></div><div class="skeleton mt-8" style="width:320px;height:14px"></div></div></div>
+    <div class="grid g-3">${'<div class="card card-pad"><div class="skeleton" style="height:18px;width:60%"></div><div class="skeleton mt-16" style="height:28px;width:40%"></div></div>'.repeat(3)}</div>
+    <div class="card card-pad mt-16"><div class="skeleton" style="height:180px"></div></div>`;
+  const errorView = (e) => `<div class="card mt-24"><div class="empty"><span class="ico-box rose">${icon('alert', 'i-lg')}</span><h4>${e.status === 403 ? 'Нет доступа' : e.status === 404 ? 'Не найдено' : 'Не удалось загрузить данные'}</h4><p>${esc(errMsg(e))}</p><div class="mt-8"><button class="btn" data-act="retry">${icon('refresh')}Повторить</button></div></div></div>`;
+
+  /* ------------------------------ Рендер ------------------------------ */
+  async function render(opts = {}) {
     const root = $('#root');
-    const u = me();
-    if (!u) { closeAllOverlays(); document.body.classList.remove('in-app'); root.innerHTML = ''; pages.login.mount(root); return; }
-    if (!$('.app', root)) root.innerHTML = shellHTML();
     const ctx = parseHash();
-    let page = pages[ctx.name + (ctx.parts[1] === 'new' ? '/new' : ctx.parts[1] ? '/:id' : '')] || pages[ctx.name];
-    if (!page || (page.admin && u.role !== 'admin')) { page = pages.dashboard; }
-    const routeKey = ctx.parts.slice(0, ctx.parts[1] === 'new' || pages[ctx.name + '/:id'] ? 2 : 1).join('/');
+    if (!state.user) {
+      closeAllOverlays();
+      const pub = pages['public:' + ctx.name] || pages['public:login'];
+      root.innerHTML = '';
+      await loadRef().catch(() => null);
+      pub.mount(root, ctx);
+      return;
+    }
+    if (!$('.app', root)) root.innerHTML = shellHTML();
+    let page = pages[ctx.name + (ctx.parts[1] === 'new' ? '/new' : ctx.parts[1] && pages[ctx.name + '/:id'] ? '/:id' : '')] || pages[ctx.name];
+    if (!page || (page.perm && !can(page.perm))) page = pages.dashboard;
+    const routeKey = ctx.name + (page === pages[ctx.name + '/:id'] ? '/' + ctx.parts[1] : '');
     const sameRoute = routeKey === currentRoute;
     currentRoute = routeKey;
-    renderSidebar(); renderMobileNav(); renderBell(opts.pulse); renderCrumbs(page, ctx);
+    renderSidebar(); renderMobileNav(); renderBell(opts.pulse);
     $('#sidebar').classList.remove('open'); $('.sidebar-scrim')?.remove();
     const content = $('#content');
-    if (opts.soft && page.stable) return; // не трогаем страницы с формами при фоновых обновлениях
+    const seq = ++renderSeq;
     const scroll = window.scrollY;
+    if (!sameRoute) { content.innerHTML = `<div class="page">${skeleton()}</div>`; window.scrollTo(0, 0); }
+    renderCrumbs(page, ctx, null);
+    let data = null;
+    try { data = page.load ? await page.load(ctx) : null; }
+    catch (e) { if (seq !== renderSeq) return; if (e.status === 401) { state.user = null; return render(); } content.innerHTML = `<div class="page">${errorView(e)}</div>`; return; }
+    if (seq !== renderSeq) return; // пользователь уже ушёл на другую страницу
     chartSpecs.clear();
-    content.innerHTML = `<div class="page">${page.render(ctx)}</div>`;
-    if (sameRoute) { content.firstElementChild.style.animation = 'none'; window.scrollTo(0, scroll); } else window.scrollTo(0, 0);
-    page.mount && page.mount(content, ctx);
+    renderCrumbs(page, ctx, data);
+    content.innerHTML = `<div class="page">${page.render(ctx, data)}</div>`;
+    if (sameRoute) { content.firstElementChild.style.animation = 'none'; window.scrollTo(0, scroll); }
+    page.mount && page.mount(content, ctx, data);
     drawCharts(content);
   }
+  /** Перезагрузить данные текущей страницы без мигания. */
+  const refresh = () => render({ soft: true });
 
-  /* ------------------------------ Global events ------------------------------ */
+  /* ------------------------------ Уведомления ------------------------------ */
+  async function loadNotifications(first) {
+    if (!state.user) return;
+    try {
+      const r = await API.get('/notifications');
+      const maxId = r.items.reduce((m, n) => Math.max(m, +n.id), 0);
+      const fresh = first ? [] : r.items.filter((n) => +n.id > state.lastNotifId && !n.read_at);
+      state.notifs = r.items; state.unread = r.unread; state.lastNotifId = Math.max(state.lastNotifId, maxId);
+      fresh.slice(0, 2).forEach((n) => toast(n.text, n.icon || 'bell'));
+      renderBell(fresh.length > 0); if ($('#mobile-nav')) renderMobileNav();
+    } catch (e) { /* сеть: попробуем позже */ }
+  }
+  setInterval(() => { if (document.visibilityState === 'visible') loadNotifications(false); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNotifications(false); });
+
+  function notifHTML() {
+    const list = state.notifs.slice(0, 30);
+    return `<div class="notif-head"><b>Уведомления</b><button class="btn btn-ghost btn-sm" data-act="read-all">Прочитать все</button></div>
+      <div class="notif-list">${list.length ? list.map((n) => `<div class="notif ${n.read_at ? '' : 'unread'}" data-notif="${n.id}" data-link="${esc(n.link || '')}"><span class="ico-box ${n.read_at ? '' : 'accent'}">${icon(n.icon || 'bell')}</span><div><div class="txt">${esc(n.text)}</div><div class="time">${relTime(String(n.created_at).replace(' ', 'T'))}</div></div></div>`).join('') : `<div class="empty"><span class="ico-box">${icon('bell')}</span><h4>Пока тихо</h4><p>Здесь появятся статусы заявок и новости</p></div>`}</div>`;
+  }
+  function bindNotif(root, close) {
+    root.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-act="read-all"]')) { e.stopPropagation(); await API.post('/notifications/read', {}).catch(() => null); state.notifs.forEach((n) => { n.read_at = n.read_at || 'now'; }); state.unread = 0; root.querySelectorAll('.notif.unread').forEach((n) => n.classList.remove('unread')); renderBell(); renderMobileNav(); return; }
+      const it = e.target.closest('[data-notif]'); if (!it) return;
+      API.post('/notifications/read', { id: +it.dataset.notif }).then(() => loadNotifications(false)).catch(() => null);
+      close(); if (it.dataset.link) go(it.dataset.link);
+    });
+  }
+  function openNotifications(anchor) {
+    loadNotifications(false);
+    if (isMobile()) openDrawer({ title: '<b>Уведомления</b>', body: '', onMount: (d, close) => { const b = d.querySelector('.drawer-body'); b.style.padding = '0'; b.innerHTML = notifHTML(); bindNotif(b, close); } });
+    else openPopover(anchor, `<div class="notif-panel">${notifHTML()}</div>`, { onMount: (p) => bindNotif(p, closePopover) });
+  }
+
+  /* ------------------------------ Глобальные действия ------------------------------ */
   function toggleTheme() {
     const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = t;
@@ -485,116 +561,68 @@ ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
     const btn = $('[data-act="theme"]'); if (btn) btn.innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
     drawCharts();
   }
-
   function openSidebar() {
     const sb = $('#sidebar'); sb.classList.add('open');
     const scrim = document.createElement('div'); scrim.className = 'sidebar-scrim';
     scrim.addEventListener('click', () => { sb.classList.remove('open'); scrim.remove(); });
     document.body.appendChild(scrim);
   }
-
-  function notifHTML() {
-    const list = visibleNotifs().slice(0, 30);
-    return `<div class="notif-head"><b>Уведомления</b><button class="btn btn-ghost btn-sm" data-act="read-all">Прочитать все</button></div>
-      <div class="notif-list">${list.length ? list.map((n) => `<div class="notif ${isRead(n) ? '' : 'unread'}" data-notif="${n.id}"><span class="ico-box ${isRead(n) ? '' : 'accent'}">${icon(n.icon || 'bell')}</span><div><div class="txt">${esc(n.text)}</div><div class="time">${relTime(n.date)}</div></div></div>`).join('') : `<div class="empty"><span class="ico-box">${icon('bell')}</span><h4>Пока тихо</h4><p>Здесь появятся статусы заявок и новости</p></div>`}</div>`;
+  async function logout() {
+    try { await API.post('/auth/logout', {}); } catch (e) { /* токен уже недействителен */ }
+    API.token.set(null); state.user = null; state.notifs = []; state.unread = 0; currentRoute = null;
+    location.hash = '#/login'; render();
   }
-  function bindNotif(root, close) {
-    root.addEventListener('click', (e) => {
-      const ra = e.target.closest('[data-act="read-all"]');
-      if (ra) { e.stopPropagation(); const id = me().id; Store.commit((db) => db.notifications.forEach((n) => { n.readBy = n.readBy || []; if (!n.readBy.includes(id)) n.readBy.push(id); })); root.querySelectorAll('.notif.unread').forEach((n) => n.classList.remove('unread')); root.querySelectorAll('.notif .ico-box').forEach((b) => b.classList.remove('accent')); return; }
-      const it = e.target.closest('[data-notif]'); if (!it) return;
-      const n = Store.db.notifications.find((x) => x.id === it.dataset.notif);
-      const id = me().id;
-      Store.commit((db) => { const nn = db.notifications.find((x) => x.id === n.id); nn.readBy = nn.readBy || []; if (!nn.readBy.includes(id)) nn.readBy.push(id); });
-      close();
-      if (n.link) go(n.link);
-    });
-  }
-  function openNotifications(anchor) {
-    if (isMobile()) {
-      openDrawer({ title: '<b>Уведомления</b>', body: '', onMount: (d, close) => { const b = d.querySelector('.drawer-body'); b.style.padding = '0'; b.innerHTML = notifHTML().replace('<div class="notif-head"><b>Уведомления</b>', '<div class="notif-head"><span class="muted">Последние события</span>'); bindNotif(b, close); } });
-    } else {
-      const pop = openPopover(anchor, `<div class="notif-panel">${notifHTML()}</div>`, { onMount: (p) => bindNotif(p, closePopover) });
-      void pop;
-    }
-  }
-
-  function openUserMenu(anchor) {
-    openMenu(anchor, [
-      { label: 'Мой профиль', icon: 'user', action: () => go('#/profile') },
-      { label: document.documentElement.dataset.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема', icon: document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', action: toggleTheme },
-      { label: isAdmin() ? 'Войти как участник (демо)' : 'Войти как администратор (демо)', icon: 'refresh', action: () => { Store.setSession({ userId: isAdmin() ? 'u_member' : 'u_admin' }); closeAllOverlays(); location.hash = '#/dashboard'; render(); toast('Роль переключена'); } },
-      '-',
-      { label: 'Выйти', icon: 'logout', danger: true, action: () => { Store.setSession(null); location.hash = ''; render(); } },
-    ]);
-  }
-
   function openContact() {
-    const c = Store.db.org.chair;
-    const wa = 'https://wa.me/' + c.phone.replace(/\D/g, '');
+    const u = state.user; const committee = (u.organization && u.organization.committee) || [];
+    const c = (window.KS_CONFIG && window.KS_CONFIG.contact) || {};
     openModal({
-      title: 'Связаться с профкомом',
-      desc: 'Председатель отвечает в рабочие дни с 9:00 до 18:00',
-      body: `<div class="row" style="gap:14px">${avatar({ name: c.name, color: '#1D6F5F' }, 'lg')}<div><div style="font-weight:600;font-size:15px">${esc(c.name)}</div><div class="muted">${esc(c.role)}</div><div class="num muted">${esc(c.phone)}</div></div></div>
-        <div class="grid g-2 keep-1"><a class="btn btn-lg" href="tel:${esc(c.phone.replace(/\s/g, ''))}">${icon('phone')}Позвонить</a><a class="btn btn-lg btn-primary" target="_blank" rel="noopener" href="${esc(wa)}">${icon('message')}Написать в WhatsApp</a></div>
+      title: 'Связаться с Профкомом', desc: u.organization ? (u.organization.short_name || u.organization.name) : '',
+      body: `${committee.length ? committee.map((p) => `<div class="row" style="gap:12px">${avatar({ id: p.id, full_name: p.name })}<div style="flex:1"><b>${esc(p.name)}</b><div class="subtle" style="font-size:12.5px">${esc(p.role)}</div></div>${p.phone ? `<a class="btn btn-sm" href="tel:${esc(p.phone)}">${icon('phone', 'i-sm')}${esc(p.phone)}</a><a class="btn btn-sm btn-primary" target="_blank" rel="noopener" href="https://wa.me/${esc(p.phone.replace(/\D/g, ''))}">${icon('message', 'i-sm')}WhatsApp</a>` : ''}</div>`).join('') : `<p class="muted">В вашей ППО пока не назначен председатель в системе.</p>`}
+        ${c.name ? `<div class="callout">${icon('building')}<div><div class="t">${esc(c.name)}</div><p>${[c.phone, c.email].filter(Boolean).map(esc).join(' · ')}${c.site ? ` · <a href="${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site.replace(/^https?:\/\//, ''))}</a>` : ''}</p></div></div>` : ''}
         <div class="callout">${icon('lightbulb')}<div><div class="t">Есть идея или вопрос?</div><p>Оставьте предложение — можно анонимно. Профком ответит прямо на платформе.</p></div></div>`,
-      foot: `<button class="btn" data-close>Закрыть</button><a class="btn" href="#/proposals" data-close>Оставить предложение</a>`,
+      foot: `<button class="btn" data-close>Закрыть</button><a class="btn btn-primary" href="#/proposals" data-close>Оставить предложение</a>`,
     });
   }
 
-  /* ------------------------------ Command palette ------------------------------ */
+  /* ------------------------------ Глобальный поиск ------------------------------ */
   function openPalette() {
     if ($('.palette')) return;
     const ov = document.createElement('div'); ov.className = 'overlay';
     const p = document.createElement('div'); p.className = 'palette';
-    p.innerHTML = `<div class="palette-input">${icon('search', 'i-lg subtle')}<input placeholder="Найти участника, заявку, документ, раздел…" aria-label="Поиск"><span class="kbd">Esc</span></div><div class="palette-results"></div><div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> навигация</span><span><span class="kbd">Enter</span> открыть</span></div>`;
+    p.innerHTML = `<div class="palette-input">${icon('search', 'i-lg subtle')}<input placeholder="${can('members.view') ? 'Найти человека, организацию, раздел…' : 'Найти раздел или действие…'}" aria-label="Поиск"><span class="kbd">Esc</span></div><div class="palette-results"></div><div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> навигация</span><span><span class="kbd">Enter</span> открыть</span></div>`;
     document.body.append(ov, p);
     const close = pushOverlay([ov, p]);
     ov.addEventListener('click', close);
     const input = $('input', p); const res = $('.palette-results', p);
-    let items = []; let active = 0;
+    let items = []; let active = 0; let seq = 0;
     const hl = (text, q) => { if (!q) return esc(text); const i = text.toLowerCase().indexOf(q); return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
-    const build = () => {
-      const q = input.value.trim().toLowerCase();
-      const db = Store.db; const admin = isAdmin(); const u = me();
-      const groups = [];
-      const pagesList = navModel().flatMap((g) => g.items).concat([{ id: 'profile', label: 'Мой профиль', icon: 'user' }, { id: 'requests/new', label: 'Создать заявку', icon: 'plus' }]);
-      const pg = pagesList.filter((x) => !q || x.label.toLowerCase().includes(q)).map((x) => ({ t: x.label, s: 'Раздел', icon: x.icon, go: '#/' + x.id }));
-      if (pg.length) groups.push(['Разделы', pg.slice(0, q ? 6 : 8)]);
-      if (q) {
-        if (admin) {
-          const ms = db.members.filter((m) => m.name.toLowerCase().includes(q) || m.position.toLowerCase().includes(q) || m.phone.replace(/\s/g, '').includes(q.replace(/\s/g, ''))).slice(0, 6).map((m) => ({ t: m.name, s: m.position, av: m, go: '#/members?open=' + m.id }));
-          if (ms.length) groups.push(['Участники', ms]);
-        }
-        const rs = db.requests.filter((r) => (admin || r.userId === u.id) && (r.id.toLowerCase().includes(q) || (REQUEST_TYPES[r.type].label + ' ' + (r.aidType ? aidType(r.aidType).label : '') + ' ' + (user(r.userId)?.name || '')).toLowerCase().includes(q))).slice(0, 5).map((r) => ({ t: `${REQUEST_TYPES[r.type].label}${r.aidType ? ' · ' + aidType(r.aidType).label : ''}`, s: `#${r.id.toUpperCase()} · ${STATUS[r.status]}`, icon: 'inbox', go: '#/requests/' + r.id }));
-        if (rs.length) groups.push(['Заявки', rs]);
-        const ds = db.documents.filter((d) => (d.title + ' ' + d.desc).toLowerCase().includes(q)).slice(0, 4).map((d) => ({ t: d.title, s: d.category, icon: 'file', go: '#/documents/' + d.id }));
-        if (ds.length) groups.push(['Документы', ds]);
-        const an = db.announcements.filter((a) => (a.title + ' ' + a.body).toLowerCase().includes(q)).slice(0, 4).map((a) => ({ t: a.title, s: a.tag, icon: 'megaphone', go: '#/announcements?q=' + encodeURIComponent(a.title) }));
-        if (an.length) groups.push(['Объявления', an]);
-        const ev = db.events.filter((e) => (e.title + ' ' + e.place).toLowerCase().includes(q)).slice(0, 4).map((e) => ({ t: e.title, s: fmtShort(e.date), icon: 'calendar', go: '#/events?open=' + e.id }));
-        if (ev.length) groups.push(['Мероприятия', ev]);
-      } else {
-        groups.push(['Действия', [
-          { t: 'Подать заявку на материальную помощь', s: 'Заявки', icon: 'heart', go: '#/requests/new?type=aid' },
-          { t: 'Оставить предложение', s: 'Предложения', icon: 'lightbulb', go: '#/proposals?compose=1' },
-          { t: 'Переключить тему', s: 'Интерфейс', icon: 'moon', fn: toggleTheme },
-        ]]);
-      }
-      items = groups.flatMap((g) => g[1]); active = 0;
-      let idx = 0;
+    const draw = (groups, q) => {
+      items = groups.flatMap((g) => g[1]); active = 0; let idx = 0;
       res.innerHTML = groups.length ? groups.map(([g, list]) => `<div class="palette-group">${g}</div>` + list.map((it) => `<div class="palette-item ${idx === 0 ? 'active' : ''}" data-idx="${idx++}">${it.av ? avatar(it.av, 'sm') : `<span class="ico-box" style="width:26px;height:26px;border-radius:7px">${icon(it.icon, 'i-sm')}</span>`}<span class="t">${hl(it.t, q)}</span><span class="s">${esc(it.s)}</span></div>`).join('')).join('') : `<div class="empty"><span class="ico-box">${icon('search')}</span><h4>Ничего не найдено</h4><p>Попробуйте другой запрос</p></div>`;
+    };
+    const build = async () => {
+      const q = input.value.trim().toLowerCase(); const my = ++seq;
+      const pagesList = navModel().flatMap((g) => g.items).concat([{ id: 'requests/new', label: 'Новая заявка', icon: 'plus' }]);
+      const groups = [];
+      const pg = pagesList.filter((x) => !q || x.label.toLowerCase().includes(q)).map((x) => ({ t: x.label, s: 'Раздел', icon: x.icon, go: '#/' + x.id }));
+      if (pg.length) groups.push(['Разделы', pg.slice(0, q ? 6 : 10)]);
+      if (!q) groups.push(['Действия', [{ t: 'Подать заявку на матпомощь', s: 'Заявки', icon: 'heart', go: '#/requests/new?type=aid' }, { t: 'Оставить предложение', s: 'Предложения', icon: 'lightbulb', go: '#/proposals?compose=1' }, { t: 'Переключить тему', s: 'Интерфейс', icon: 'moon', fn: toggleTheme }]]);
+      draw(groups, q);
+      if (q.length >= 2 && (can('members.view') || can('structure.view'))) {
+        try {
+          const [m, o] = await Promise.all([can('members.view') ? API.get('/members', { q, per_page: 6 }) : { items: [] }, API.get('/organizations', { q })]);
+          if (my !== seq) return;
+          if (m.items.length) groups.push(['Члены профсоюза', m.items.map((x) => ({ t: x.full_name, s: x.organization || '', av: x, go: '#/members?open=' + x.id }))]);
+          if (o.items.length) groups.push(['Организации', o.items.slice(0, 6).map((x) => ({ t: x.name, s: x.territory_name || '', icon: 'building', go: '#/structure?org=' + x.id }))]);
+          draw(groups, q);
+        } catch (e) { /* без результатов */ }
+      }
     };
     const setActive = (i) => { const els = $$('.palette-item', res); if (!els.length) return; active = (i + els.length) % els.length; els.forEach((e) => e.classList.toggle('active', +e.dataset.idx === active)); els[active].scrollIntoView({ block: 'nearest' }); };
     const run = (i) => { const it = items[i]; if (!it) return; close(); if (it.fn) it.fn(); else go(it.go); };
-    input.addEventListener('input', build);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
-      else if (e.key === 'Enter') { e.preventDefault(); run(active); }
-    });
+    input.addEventListener('input', debounce(build, 180));
+    input.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); } else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); } else if (e.key === 'Enter') { e.preventDefault(); run(active); } });
     res.addEventListener('click', (e) => { const it = e.target.closest('[data-idx]'); if (it) run(+it.dataset.idx); });
-    res.addEventListener('mousemove', (e) => { const it = e.target.closest('[data-idx]'); if (it && +it.dataset.idx !== active) setActive(+it.dataset.idx); });
     build(); setTimeout(() => input.focus(), 30);
   }
 
@@ -605,47 +633,45 @@ ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
     else if (act === 'theme') toggleTheme();
     else if (act === 'notifs') { e.preventDefault(); openNotifications(a); }
     else if (act === 'open-sidebar') openSidebar();
-    else if (act === 'user-menu') openUserMenu(a);
+    else if (act === 'logout') { e.preventDefault(); logout(); }
     else if (act === 'contact') { e.preventDefault(); openContact(); }
+    else if (act === 'retry') refresh();
+    else if (act === 'demo-reset') { confirmDialog({ title: 'Сбросить демо-данные?', text: 'Все изменения в демо-режиме будут удалены, вы выйдете из системы.', okText: 'Сбросить', danger: true }).then((ok) => { if (ok) { window.KSDemo.reset(); API.token.set(null); state.user = null; location.hash = '#/login'; render(); } }); }
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { if (me()) { e.preventDefault(); if ($('.palette')) closeTopOverlay(); else openPalette(); } }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { if (state.user) { e.preventDefault(); if ($('.palette')) closeTopOverlay(); else openPalette(); } }
     else if (e.key === 'Escape') { if (popClose) closePopover(); else closeTopOverlay(); }
-    else if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && me() && !overlayStack.length) { e.preventDefault(); openPalette(); }
   });
   window.addEventListener('scroll', () => { const t = $('#topbar'); if (t) t.classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
   window.addEventListener('hashchange', () => { closePopover(); closeAllOverlays(); render(); });
 
-  /* ------------------------------ Realtime ------------------------------ */
-  Store.subscribe((evt) => {
-    if (!me()) { if (!evt.local) render(); return; }
-    let pulse = false;
-    if (!evt.local && evt.prev) {
-      const prevIds = new Set((evt.prev.notifications || []).map((n) => n.id));
-      const fresh = visibleNotifs().filter((n) => !prevIds.has(n.id));
-      fresh.slice(0, 2).forEach((n) => toast(n.text, n.icon || 'bell'));
-      pulse = fresh.length > 0;
-    }
-    render({ soft: true, pulse });
-  });
-
-  /* ------------------------------ Boot ------------------------------ */
-  function boot() {
-    Store.load();
-    // нормализация уведомлений к модели readBy
-    Store.db.notifications.forEach((n) => { if (!n.readBy) { n.readBy = n.read ? Store.db.members.map((m) => m.id) : []; delete n.read; } });
-    Store.persist();
+  /* ------------------------------ Запуск ------------------------------ */
+  async function setUser(user, token) {
+    if (token) API.token.set(token);
+    state.user = user; state.lastNotifId = 0;
+    await loadRef().catch(() => null);
+    loadNotifications(true);
+  }
+  async function boot() {
     let theme = null; try { theme = localStorage.getItem('kp.theme'); } catch (e) {}
     if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
+    $('#root').innerHTML = `<div class="boot">${icon('logo', 'i-lg')}</div>`;
+    if (API.token.get()) {
+      try { const r = await API.get('/auth/me'); await setUser(r.user); } catch (e) { if (e.status !== 401) toast(errMsg(e), 'alert'); API.token.set(null); }
+    }
+    if (state.user && /^#\/(login|register|forgot|reset)/.test(location.hash)) location.hash = '#/dashboard';
     render();
   }
+  /** Обновить данные текущего пользователя (после правки профиля, смены ролей). */
+  async function reloadMe() { const r = await API.get('/auth/me'); state.user = r.user; return r.user; }
 
   Object.assign(App, {
     icon, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
-    STATUS, MEMBER_STATUS, statusBadge, aidType, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS,
-    me, isAdmin, user, avatar, notify, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
-    chart, sparkline, drawCharts, downloadDoc, downloadText, go, render, parseHash, pages, openContact, toggleTheme, boot,
+    STATUS, MEMBER_STATUS, statusBadge, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
+    state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
+    chart, sparkline, drawCharts, downloadWord, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
+    boot, setUser, reloadMe, logout, loadNotifications,
   });
   window.App = App;
 })();

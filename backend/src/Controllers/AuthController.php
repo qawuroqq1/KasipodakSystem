@@ -145,6 +145,13 @@ final class AuthController
     {
         $org = $u['organization_id'] ? Db::one('SELECT o.id, o.name, o.short_name, o.type_id, o.territory_id, ot.name AS type_name, t.name AS territory_name
             FROM organizations o JOIN organization_types ot ON ot.id = o.type_id JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$u['organization_id']]) : null;
+        if ($org) {
+            // Председатель / администраторы ППО — для кнопки «Связаться с Профкомом»
+            $org['committee'] = array_map(static fn($c) => ['id' => (int) $c['user_id'], 'name' => trim("{$c['last_name']} {$c['first_name']} {$c['middle_name']}"), 'role' => $c['role'], 'phone' => $c['phone']],
+                Db::all("SELECT ur.user_id, p.last_name, p.first_name, p.middle_name, u.phone, r.name AS role FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                    JOIN user_profiles p ON p.user_id = ur.user_id JOIN users u ON u.id = ur.user_id
+                    WHERE ur.scope_type = 'organization' AND ur.scope_id = ? AND r.code = 'ppo_admin' AND u.is_blocked = 0", [$org['id']]));
+        }
         $pos = $u['position_id'] ? Db::one('SELECT p.id, p.name, c.id AS category_id, c.name_ru AS category FROM positions p JOIN position_categories c ON c.id = p.category_id WHERE p.id = ?', [$u['position_id']]) : null;
         $perms = [];
         foreach ($u['roles'] as $r) $perms = array_merge($perms, $r['permissions']);
