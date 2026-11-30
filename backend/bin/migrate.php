@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Применяет миграции и заполняет справочники.
+ *   php bin/migrate.php          — применить новые миграции и обновить справочники
+ *   php bin/migrate.php --status — показать применённые миграции
+ * Повторный запуск безопасен: справочники обновляются по id, данные пользователей не трогаются.
+ */
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+use KS\Core\Db;
+
+if (PHP_SAPI !== 'cli') exit("CLI only\n");
+
+$pdo = Db::pdo();
+$sqlite = Db::driver() === 'sqlite';
+
+function ks_sql_for_driver(string $sql, bool $sqlite): string
+{
+    if (!$sqlite) return $sql;
+    $sql = preg_replace('/\)\s*ENGINE=InnoDB[^;]*;/i', ');', $sql);
+    $sql = preg_replace('/INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY/i', 'INTEGER PRIMARY KEY AUTOINCREMENT', $sql);
+    return str_ireplace(' UNSIGNED', '', $sql);
+}
+
+$hasTable = static function (string $t) use ($sqlite): bool {
+    return (bool) ($sqlite
+        ? Db::value("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", [$t])
+        : Db::value('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t]));
+};
+
+$applied = $hasTable('schema_migrations') ? array_column(Db::all('SELECT version FROM schema_migrations'), 'version') : [];
+if (in_array('--status', $argv, true)) { echo "Применены: " . implode(', ', $applied ?: ['—']) . "\n"; exit; }
+
+foreach (glob(dirname(__DIR__) . '/database/migrations/*.sql') as $file) {
+    $version = basename($file, '.sql');
+    if (in_array($version, $applied, true)) continue;
+    echo "→ миграция $version\n";
+    $sql = ks_sql_for_driver(file_get_contents($file), $sqlite);
+    $sql = preg_replace('/--[^\n]*/', '', $sql); // комментарии (в т.ч. в конце строк) убираем до разбиения по «;»
+    foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) $pdo->exec($stmt);
+    Db::insert('schema_migrations', ['version' => $version, 'applied_at' => Db::now()]);
+}
+
+/* ------------------------------------------------------------ Роли и права */
+$permissions = [
+    'members.view' => 'Просмотр членов профсоюза', 'members.manage' => 'Управление членами (приём, исключение, правка)',
+    'members.import' => 'Массовый импорт членов', 'structure.view' => 'Просмотр структуры профсоюза',
+    'structure.manage' => 'Управление территориальной структурой', 'organizations.manage' => 'Добавление и правка организаций образования',
+    'roles.assign' => 'Назначение ролей нижестоящим администраторам', 'birthdays.view' => 'Просмотр дней рождения',
+    'finance.view' => 'Просмотр финансов', 'finance.manage' => 'Внесение и правка финансовых операций',
+    'requests.review' => 'Рассмотрение заявок на матпомощь и заявлений', 'content.manage' => 'Публикация объявлений, мероприятий, документов',
+    'content.view' => 'Просмотр материалов ППО', 'analytics.view' => 'Аналитика численности', 'audit.view' => 'Журнал действий',
+];
+$roles = [
+    'member' => ['Член профсоюза', 0, 'organization', ['content.view', 'birthdays.view']],
+    'finance' => ['Финансовый пользователь', 1, 'any', ['finance.view', 'finance.manage']],
+    'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view']],
+    'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view']],
+    'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view']],
+];
+foreach ($permissions as $code => $name) {
+    if (Db::value('SELECT id FROM permissions WHERE code = ?', [$code])) Db::update('permissions', ['name' => $name], 'code = ?', [$code]);
+    else Db::insert('permissions', ['code' => $code, 'name' => $name]);
+}
+foreach ($roles as $code => [$name, $level, $scope, $perms]) {
+    $rid = Db::value('SELECT id FROM roles WHERE code = ?', [$code]);
+    if ($rid) Db::update('roles', ['name' => $name, 'level' => $level, 'scope_type' => $scope], 'id = ?', [$rid]);
+    else $rid = Db::insert('roles', ['code' => $code, 'name' => $name, 'level' => $level, 'scope_type' => $scope, 'is_system' => 1]);
+    Db::run('DELETE FROM role_permissions WHERE role_id = ?', [$rid]);
+    foreach ($perms as $p) Db::insert('role_permissions', ['role_id' => (int) $rid, 'permission_id' => (int) Db::value('SELECT id FROM permissions WHERE code = ?', [$p])]);
+}
+echo "✓ роли и права\n";
+
+/* ------------------------------------------------------------ Справочники из документов профсоюза */
+$ref = json_decode(file_get_contents(dirname(__DIR__) . '/database/seeds/reference.json'), true);
+$upsert = static function (string $table, array $row): void {
+    if (Db::value("SELECT id FROM $table WHERE id = ?", [$row['id']])) { $id = $row['id']; unset($row['id']); Db::update($table, $row, 'id = ?', [$id]); }
+    else Db::insert($table, $row);
+};
+foreach ($ref['position_categories'] as $c) $upsert('position_categories', ['id' => $c['id'], 'code' => $c['code'], 'name_ru' => $c['name_ru'], 'name_kz' => $c['name_kz']]);
+$posIds = [];
+foreach ($ref['positions'] as $p) { $upsert('positions', ['id' => $p['id'], 'name' => $p['name'], 'category_id' => $p['category_id'], 'group_label' => $p['group'], 'is_active' => 1]); $posIds[] = $p['id']; }
+Db::run('UPDATE positions SET is_active = 0 WHERE id NOT IN (' . Db::in($posIds) . ')', $posIds);
+foreach ($ref['organization_types'] as $i => $t) $upsert('organization_types', ['id' => $t['id'], 'name' => $t['name'], 'sort' => $i]);
+echo '✓ должности: ' . count($ref['positions']) . ', виды организаций: ' . count($ref['organization_types']) . "\n";
+
+// Территории добавляются только при первой установке (дальше ими управляет республиканский уровень)
+if (!Db::value('SELECT COUNT(*) FROM territories')) {
+    $paths = [];
+    foreach ($ref['territories'] as $t) {
+        $path = ($t['parent_id'] ? $paths[$t['parent_id']] : '/') . $t['id'] . '/';
+        $paths[$t['id']] = $path;
+        Db::insert('territories', ['id' => $t['id'], 'parent_id' => $t['parent_id'], 'level' => $t['level'], 'kind' => $t['kind'], 'name' => $t['name'], 'path' => $path, 'created_at' => Db::now()]);
+    }
+    if (!$sqlite) $pdo->exec('ALTER TABLE territories AUTO_INCREMENT = 1000');
+    echo '✓ административно-территориальная структура: ' . count($ref['territories']) . "\n";
+}
+
+$finCats = [
+    ['income', 'Членские профсоюзные взносы'], ['income', 'Средства вышестоящей организации'], ['income', 'Спонсорская и благотворительная помощь'], ['income', 'Прочие поступления'],
+    ['expense', 'Материальная (благотворительная) помощь'], ['expense', 'Культурно-массовые мероприятия'], ['expense', 'Спортивные мероприятия, спартакиада'],
+    ['expense', 'Оздоровление'], ['expense', 'Поздравления и подарки'], ['expense', 'Обучение профактива'], ['expense', 'Отчисления вышестоящей организации'],
+    ['expense', 'Канцелярские и хозяйственные расходы'], ['expense', 'Прочие расходы'],
+];
+foreach ($finCats as [$type, $name]) if (!Db::value('SELECT id FROM financial_categories WHERE type = ? AND name = ?', [$type, $name])) Db::insert('financial_categories', ['type' => $type, 'name' => $name, 'is_system' => 1]);
+echo "✓ категории финансов\n";
+
+// Официальные документы: Правила (Положение) о матпомощи — PDF лежат в статике фронтенда (assets/docs)
+$docs = [
+    ['aid_rules', 'ru', 'Положение об оказании благотворительной помощи членам профсоюза', 'assets/docs/polozhenie-matpomoshch-ru.pdf',
+        'Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 7 п. 7 от «19» декабря 2025 г. Вступает в силу с 1 января 2026 г.'],
+    ['aid_rules', 'kz', 'Кәсіподақ мүшелеріне қайырымдылық көмек көрсету туралы ереже', 'assets/docs/polozhenie-matpomoshch-kz.pdf',
+        'Астана қаласы білім беру қызметкерлері кәсіподағы Атқару комитетінің отырысында бекітілген, 2025 жылғы 19 желтоқсандағы № 7 қаулы, 7-тармақ.'],
+];
+foreach ($docs as [$cat, $lang, $title, $url, $desc]) {
+    if (!Db::value('SELECT id FROM documents WHERE public_url = ?', [$url])) Db::insert('documents', ['scope_type' => 'global', 'scope_id' => null, 'category' => $cat, 'title' => $title, 'description' => $desc, 'lang' => $lang, 'public_url' => $url, 'created_at' => Db::now()]);
+}
+echo "✓ официальные документы\n";
+echo "Готово.\n";

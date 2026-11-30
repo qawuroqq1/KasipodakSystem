@@ -1,0 +1,1987 @@
+{
+ "position_categories": [
+  {
+   "id": 1,
+   "code": "A",
+   "name_ru": "Управленческий персонал",
+   "name_kz": "Басқарушы персонал"
+  },
+  {
+   "id": 2,
+   "code": "B",
+   "name_ru": "Основной персонал",
+   "name_kz": "Негізгі персонал"
+  },
+  {
+   "id": 3,
+   "code": "C",
+   "name_ru": "Административный персонал",
+   "name_kz": "Әкімшілік персонал"
+  },
+  {
+   "id": 4,
+   "code": "D",
+   "name_ru": "Вспомогательный персонал",
+   "name_kz": "Қосалқы персонал"
+  },
+  {
+   "id": 5,
+   "code": "E",
+   "name_ru": "Квалифицированные рабочие",
+   "name_kz": "Білікті жұмысшылар"
+  },
+  {
+   "id": 6,
+   "code": "F",
+   "name_ru": "Неквалифицированные рабочие",
+   "name_kz": "Білікті емес жұмысшылар"
+  }
+ ],
+ "positions": [
+  {
+   "id": 1,
+   "name": "Директор",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 2,
+   "name": "Заместитель директора",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 3,
+   "name": "Заместитель директора по АХЧ",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 4,
+   "name": "Заведующий",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 5,
+   "name": "Заместитель заведующего",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 6,
+   "name": "Главный ученый секретарь",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 7,
+   "name": "Ученый секретарь",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 8,
+   "name": "Академик-секретарь",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 9,
+   "name": "Декан факультета",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 10,
+   "name": "Заместитель декана",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 11,
+   "name": "Главный бухгалтер",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 12,
+   "name": "Заместитель главного бухгалтера",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 13,
+   "name": "Главный экономист",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 14,
+   "name": "Главный инженер",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 15,
+   "name": "Главный тренер",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 16,
+   "name": "Главный механик",
+   "category_id": 1,
+   "group": null
+  },
+  {
+   "id": 17,
+   "name": "Главный научный сотрудник",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 18,
+   "name": "Профессор",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 19,
+   "name": "Ведущий научный сотрудник",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 20,
+   "name": "Главный эксперт",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 21,
+   "name": "Доцент (ассоциированный профессор)",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 22,
+   "name": "Старший научный сотрудник",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 23,
+   "name": "Ведущий эксперт",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 24,
+   "name": "Старший методист",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 25,
+   "name": "Старший преподаватель ВУЗа",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 26,
+   "name": "Советник генерального директора (директора)",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 27,
+   "name": "Старший консультант",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 28,
+   "name": "Старший эксперт",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 29,
+   "name": "Научный сотрудник",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 30,
+   "name": "Методист",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 31,
+   "name": "Преподаватель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 32,
+   "name": "Младший научный сотрудник",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 33,
+   "name": "Консультант",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 34,
+   "name": "Ассистент",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 35,
+   "name": "Эксперт",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 36,
+   "name": "Мастер-преподаватель производственного обучения",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 37,
+   "name": "Мастер производственного обучения",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 38,
+   "name": "Учителя всех специальностей",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 39,
+   "name": "Преподаватель-организатор НВП",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 40,
+   "name": "Преподаватель-организатор технологической подготовки",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 41,
+   "name": "Старший преподаватель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 42,
+   "name": "Социальный педагог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 43,
+   "name": "Педагог-ассистент",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 44,
+   "name": "Педагог дополнительного образования",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 45,
+   "name": "Педагог-психолог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 46,
+   "name": "Психолог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 47,
+   "name": "Специальный педагог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 48,
+   "name": "Учитель-дефектолог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 49,
+   "name": "Дефектолог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 50,
+   "name": "Учитель-логопед",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 51,
+   "name": "Логопед",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 52,
+   "name": "Олигофренопедагог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 53,
+   "name": "Сурдопедагог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 54,
+   "name": "Тифлопедагог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 55,
+   "name": "Педагог-организатор",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 56,
+   "name": "Учитель НВП",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 57,
+   "name": "Учитель технологической подготовки",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 58,
+   "name": "Воспитатель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 59,
+   "name": "Старший воспитатель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 60,
+   "name": "Воспитатель общежития",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 61,
+   "name": "Мать-воспитатель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 62,
+   "name": "Тренер-преподаватель по спорту",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 63,
+   "name": "Сарший тренер-преподаватель по спорту",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 64,
+   "name": "Старший вожатый",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 65,
+   "name": "Вожатый",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 66,
+   "name": "Инспектор по делам молодежи",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 67,
+   "name": "Переводчик-дактилолог",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 68,
+   "name": "Сурдопереводчик",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 69,
+   "name": "Культорганизатор",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 70,
+   "name": "Инструктор по труду",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 71,
+   "name": "Инструктор по физической культуре",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 72,
+   "name": "Инструктор-методист",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 73,
+   "name": "Инструктор по плаванию",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 74,
+   "name": "Инструктор по туризму",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 75,
+   "name": "Старший мастер",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 76,
+   "name": "Музыкальный руководитель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 77,
+   "name": "Аккомпаниатор",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 78,
+   "name": "Концертмейстер",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 79,
+   "name": "Хореограф",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 80,
+   "name": "Художественный руководитель",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 81,
+   "name": "Педагог-профориентатор",
+   "category_id": 2,
+   "group": "Педагоги"
+  },
+  {
+   "id": 82,
+   "name": "Врачи всех специальностей",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 83,
+   "name": "Старшая(ий) медицинская(ий) сестра (брат)",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 84,
+   "name": "Медицинская(ий) сестра (брат)",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 85,
+   "name": "Зубной врач (дантист)",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 86,
+   "name": "Помощник врача-стоматолога (ассистент стоматолога)",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 87,
+   "name": "Инструктор по лечебной физкультуре",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 88,
+   "name": "Диетическая сестра",
+   "category_id": 2,
+   "group": "Медицинский персонал"
+  },
+  {
+   "id": 89,
+   "name": "Специалист по социальной работе",
+   "category_id": 2,
+   "group": "Прочие сферы"
+  },
+  {
+   "id": 90,
+   "name": "Консультант по социальной работе",
+   "category_id": 2,
+   "group": "Прочие сферы"
+  },
+  {
+   "id": 91,
+   "name": "Заведующий архивом",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 92,
+   "name": "Заведующий библиотекой",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 93,
+   "name": "Заведующий стадионом",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 94,
+   "name": "Заведующий производством",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 95,
+   "name": "Заведующий бассейном",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 96,
+   "name": "Заведующий лагерем",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 97,
+   "name": "Заведующий базой",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 98,
+   "name": "Заведующий банно-прачечным комплексом",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 99,
+   "name": "Заведующий интернатом",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 100,
+   "name": "Заведующий общежитием",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 101,
+   "name": "Заведующий мастерской",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 102,
+   "name": "Заведующий учебно-производственной мастерской",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 103,
+   "name": "Заведующий ремонтно-технической мастерской",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 104,
+   "name": "Заведующий музеем",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 105,
+   "name": "Заведующий спортивного сооружения",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 106,
+   "name": "Заведующий столовой",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 107,
+   "name": "Заведующий штаба",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 108,
+   "name": "Администратор дистанционного обучения",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 109,
+   "name": "Помощник руководителя",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 110,
+   "name": "Пресс-секретарь",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 111,
+   "name": "Агроном",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 112,
+   "name": "Агрохимик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 113,
+   "name": "Аранжировщик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 114,
+   "name": "Археограф",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 115,
+   "name": "Архивист",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 116,
+   "name": "Архитектор",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 117,
+   "name": "Балетмейстер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 118,
+   "name": "Библиограф",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 119,
+   "name": "Библиотекарь",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 120,
+   "name": "Биохимик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 121,
+   "name": "Бухгалтер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 122,
+   "name": "Ветеринарный врач",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 123,
+   "name": "Дизайнер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 124,
+   "name": "Дирижер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 125,
+   "name": "Зоотехник",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 126,
+   "name": "Инженер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 127,
+   "name": "Инспектор",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 128,
+   "name": "Инспектор по делопроизводству",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 129,
+   "name": "Искусствовед",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 130,
+   "name": "Корреспондент",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 131,
+   "name": "Конструктор",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 132,
+   "name": "Культорганизатор",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 133,
+   "name": "Лесничий",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 134,
+   "name": "Мастер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 135,
+   "name": "Менеджер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 136,
+   "name": "Менеджер по государственным закупкам",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 137,
+   "name": "Механик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 138,
+   "name": "Микробиолог",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 139,
+   "name": "Музыковед",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 140,
+   "name": "Переводчик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 141,
+   "name": "Программист",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 142,
+   "name": "Редактор",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 143,
+   "name": "Селекционер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 144,
+   "name": "Социолог",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 145,
+   "name": "Социолог-аналитик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 146,
+   "name": "Статистик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 147,
+   "name": "Специалист по воинскому учету и бронированию",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 148,
+   "name": "Энергетик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 149,
+   "name": "Экономист",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 150,
+   "name": "Экскурсовод",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 151,
+   "name": "Юрист",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 152,
+   "name": "Юрисконсульт",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 153,
+   "name": "Хранитель фондов",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 154,
+   "name": "Организатор дистанционного образования",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 155,
+   "name": "Техник",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 156,
+   "name": "Технолог",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 157,
+   "name": "Химик-аналитик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 158,
+   "name": "Хормейстер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 159,
+   "name": "Художественный руководитель",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 160,
+   "name": "Художник",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 161,
+   "name": "Эколог",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 162,
+   "name": "Настройщик-ремонтировщик музыкальных инструментов",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 163,
+   "name": "Хореограф",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 164,
+   "name": "Системный администратор",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 165,
+   "name": "Шеф-повар",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 166,
+   "name": "Заведующий бюро",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 167,
+   "name": "Заведующий гаражом",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 168,
+   "name": "Заведующий делопроизводством",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 169,
+   "name": "Заведующий камерой хранения",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 170,
+   "name": "Заведующий канцелярией",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 171,
+   "name": "Заведующий котельной",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 172,
+   "name": "Заведующий прачечной",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 173,
+   "name": "Заведующий складом",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 174,
+   "name": "Заведующий хозяйством",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 175,
+   "name": "Заведующий частью",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 176,
+   "name": "Костюмер",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 177,
+   "name": "Киномеханик",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 178,
+   "name": "Работник сцены",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 179,
+   "name": "Прочие",
+   "category_id": 3,
+   "group": null
+  },
+  {
+   "id": 180,
+   "name": "Архивариус",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 181,
+   "name": "Ассистент",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 182,
+   "name": "Контролер",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 183,
+   "name": "Индивидуальный помощник",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 184,
+   "name": "Диспетчер",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 185,
+   "name": "Механик по обслуживанию",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 186,
+   "name": "Счетовод",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 187,
+   "name": "Делопроизводитель",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 188,
+   "name": "Кассир",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 189,
+   "name": "Дежурный администратор",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 190,
+   "name": "Комендант",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 191,
+   "name": "Оператор копировально-множительных машин",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 192,
+   "name": "Оператор световой аппаратуры",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 193,
+   "name": "Оператор систем связи",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 194,
+   "name": "Оператор службы безопасности",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 195,
+   "name": "Оператор видеозаписи",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 196,
+   "name": "Оператор звукозаписи",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 197,
+   "name": "Оператор телетайпа",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 198,
+   "name": "Оператор телефакса",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 199,
+   "name": "Оператор телекса",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 200,
+   "name": "Оператор радио",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 201,
+   "name": "Оператор компьютерной техники (программ)",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 202,
+   "name": "Оператор электронно-вычислительных машин",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 203,
+   "name": "Оператор по обслуживанию компьютерных устройств",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 204,
+   "name": "Оператор диспетчерской службы",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 205,
+   "name": "Охранник",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 206,
+   "name": "Помощник медицинской сестры",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 207,
+   "name": "Музейный смотритель",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 208,
+   "name": "Секретарь учебной части",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 209,
+   "name": "Паспортист",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 210,
+   "name": "Дежурный бюро пропусков",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 211,
+   "name": "Статистик",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 212,
+   "name": "Стенографист",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 213,
+   "name": "Секретарь-стенографист",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 214,
+   "name": "Суфлер",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 215,
+   "name": "Табельщик",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 216,
+   "name": "Помощник воспитателя",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 217,
+   "name": "Регистратор",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 218,
+   "name": "Фельдъегерь",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 219,
+   "name": "Экспедитор",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 220,
+   "name": "Хранитель экспонатов",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 221,
+   "name": "Секретарь",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 222,
+   "name": "Прочие",
+   "category_id": 4,
+   "group": null
+  },
+  {
+   "id": 223,
+   "name": "Повар",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 224,
+   "name": "Водитель",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 225,
+   "name": "Электрик",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 226,
+   "name": "Слесарь-сантехник",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 227,
+   "name": "Швея",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 228,
+   "name": "Оператор стиральных машин",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 229,
+   "name": "Парикмахер",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 230,
+   "name": "Прочие",
+   "category_id": 5,
+   "group": null
+  },
+  {
+   "id": 231,
+   "name": "Гардеробщик",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 232,
+   "name": "Дворник",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 233,
+   "name": "Кладовщик",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 234,
+   "name": "Рабочий по обслуживанию здания",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 235,
+   "name": "Сторож",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 236,
+   "name": "Уборщик служебных помещений",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 237,
+   "name": "Кастелянша",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 238,
+   "name": "Кухонный рабочий",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 239,
+   "name": "Помощник повара",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 240,
+   "name": "Садовник",
+   "category_id": 6,
+   "group": null
+  },
+  {
+   "id": 241,
+   "name": "Прочие",
+   "category_id": 6,
+   "group": null
+  }
+ ],
+ "organization_types": [
+  {
+   "id": 1,
+   "name": "Дошкольные организации"
+  },
+  {
+   "id": 2,
+   "name": "Организации среднего образования (школы)"
+  },
+  {
+   "id": 3,
+   "name": "Специализированные организации образования"
+  },
+  {
+   "id": 4,
+   "name": "Организации технического и профессионального, послесреднего образования"
+  },
+  {
+   "id": 5,
+   "name": "Организации образования для детей-сирот и детей, оставшихся без попечения родителей"
+  },
+  {
+   "id": 6,
+   "name": "Организации дополнительного образования для детей"
+  },
+  {
+   "id": 7,
+   "name": "Организации дополнительного образования для взрослых"
+  },
+  {
+   "id": 8,
+   "name": "Специальные организации образования"
+  },
+  {
+   "id": 9,
+   "name": "Высшие учебные заведения"
+  },
+  {
+   "id": 10,
+   "name": "Иные организации"
+  }
+ ],
+ "territories": [
+  {
+   "id": 1,
+   "parent_id": null,
+   "level": "region",
+   "name": "Астана",
+   "kind": "city_republican"
+  },
+  {
+   "id": 2,
+   "parent_id": 1,
+   "level": "city",
+   "name": "г. Астана",
+   "kind": "city_republican"
+  },
+  {
+   "id": 3,
+   "parent_id": 2,
+   "level": "district",
+   "name": "район Алматы",
+   "kind": "district"
+  },
+  {
+   "id": 4,
+   "parent_id": 2,
+   "level": "district",
+   "name": "район Байконыр",
+   "kind": "district"
+  },
+  {
+   "id": 5,
+   "parent_id": 2,
+   "level": "district",
+   "name": "район Есиль",
+   "kind": "district"
+  },
+  {
+   "id": 6,
+   "parent_id": 2,
+   "level": "district",
+   "name": "район Нура",
+   "kind": "district"
+  },
+  {
+   "id": 7,
+   "parent_id": 2,
+   "level": "district",
+   "name": "район Сарыарка",
+   "kind": "district"
+  },
+  {
+   "id": 8,
+   "parent_id": null,
+   "level": "region",
+   "name": "Алматы",
+   "kind": "city_republican"
+  },
+  {
+   "id": 9,
+   "parent_id": 8,
+   "level": "city",
+   "name": "г. Алматы",
+   "kind": "city_republican"
+  },
+  {
+   "id": 10,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Алатауский район",
+   "kind": "district"
+  },
+  {
+   "id": 11,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Алмалинский район",
+   "kind": "district"
+  },
+  {
+   "id": 12,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Ауэзовский район",
+   "kind": "district"
+  },
+  {
+   "id": 13,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Бостандыкский район",
+   "kind": "district"
+  },
+  {
+   "id": 14,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Жетысуский район",
+   "kind": "district"
+  },
+  {
+   "id": 15,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Медеуский район",
+   "kind": "district"
+  },
+  {
+   "id": 16,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Наурызбайский район",
+   "kind": "district"
+  },
+  {
+   "id": 17,
+   "parent_id": 9,
+   "level": "district",
+   "name": "Турксибский район",
+   "kind": "district"
+  },
+  {
+   "id": 18,
+   "parent_id": null,
+   "level": "region",
+   "name": "Шымкент",
+   "kind": "city_republican"
+  },
+  {
+   "id": 19,
+   "parent_id": 18,
+   "level": "city",
+   "name": "г. Шымкент",
+   "kind": "city_republican"
+  },
+  {
+   "id": 20,
+   "parent_id": 19,
+   "level": "district",
+   "name": "Абайский район",
+   "kind": "district"
+  },
+  {
+   "id": 21,
+   "parent_id": 19,
+   "level": "district",
+   "name": "Аль-Фарабийский район",
+   "kind": "district"
+  },
+  {
+   "id": 22,
+   "parent_id": 19,
+   "level": "district",
+   "name": "Енбекшинский район",
+   "kind": "district"
+  },
+  {
+   "id": 23,
+   "parent_id": 19,
+   "level": "district",
+   "name": "Каратауский район",
+   "kind": "district"
+  },
+  {
+   "id": 24,
+   "parent_id": 19,
+   "level": "district",
+   "name": "район Туран",
+   "kind": "district"
+  },
+  {
+   "id": 25,
+   "parent_id": null,
+   "level": "region",
+   "name": "Абайская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 26,
+   "parent_id": 25,
+   "level": "city",
+   "name": "г. Семей",
+   "kind": "city_regional"
+  },
+  {
+   "id": 27,
+   "parent_id": null,
+   "level": "region",
+   "name": "Акмолинская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 28,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Кокшетау",
+   "kind": "city_regional"
+  },
+  {
+   "id": 29,
+   "parent_id": null,
+   "level": "region",
+   "name": "Актюбинская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 30,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Актобе",
+   "kind": "city_regional"
+  },
+  {
+   "id": 31,
+   "parent_id": null,
+   "level": "region",
+   "name": "Алматинская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 32,
+   "parent_id": 31,
+   "level": "city",
+   "name": "г. Конаев",
+   "kind": "city_regional"
+  },
+  {
+   "id": 33,
+   "parent_id": null,
+   "level": "region",
+   "name": "Атырауская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 34,
+   "parent_id": 33,
+   "level": "city",
+   "name": "г. Атырау",
+   "kind": "city_regional"
+  },
+  {
+   "id": 35,
+   "parent_id": null,
+   "level": "region",
+   "name": "Восточно-Казахстанская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 36,
+   "parent_id": 35,
+   "level": "city",
+   "name": "г. Усть-Каменогорск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 37,
+   "parent_id": null,
+   "level": "region",
+   "name": "Жамбылская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 38,
+   "parent_id": 37,
+   "level": "city",
+   "name": "г. Тараз",
+   "kind": "city_regional"
+  },
+  {
+   "id": 39,
+   "parent_id": null,
+   "level": "region",
+   "name": "Жетысуская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 40,
+   "parent_id": 39,
+   "level": "city",
+   "name": "г. Талдыкорган",
+   "kind": "city_regional"
+  },
+  {
+   "id": 41,
+   "parent_id": null,
+   "level": "region",
+   "name": "Западно-Казахстанская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 42,
+   "parent_id": 41,
+   "level": "city",
+   "name": "г. Уральск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 43,
+   "parent_id": null,
+   "level": "region",
+   "name": "Карагандинская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 44,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Караганда",
+   "kind": "city_regional"
+  },
+  {
+   "id": 45,
+   "parent_id": null,
+   "level": "region",
+   "name": "Костанайская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 46,
+   "parent_id": 45,
+   "level": "city",
+   "name": "г. Костанай",
+   "kind": "city_regional"
+  },
+  {
+   "id": 47,
+   "parent_id": null,
+   "level": "region",
+   "name": "Кызылординская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 48,
+   "parent_id": 47,
+   "level": "city",
+   "name": "г. Кызылорда",
+   "kind": "city_regional"
+  },
+  {
+   "id": 49,
+   "parent_id": null,
+   "level": "region",
+   "name": "Мангистауская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 50,
+   "parent_id": 49,
+   "level": "city",
+   "name": "г. Актау",
+   "kind": "city_regional"
+  },
+  {
+   "id": 51,
+   "parent_id": null,
+   "level": "region",
+   "name": "Павлодарская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 52,
+   "parent_id": 51,
+   "level": "city",
+   "name": "г. Павлодар",
+   "kind": "city_regional"
+  },
+  {
+   "id": 53,
+   "parent_id": null,
+   "level": "region",
+   "name": "Северо-Казахстанская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 54,
+   "parent_id": 53,
+   "level": "city",
+   "name": "г. Петропавловск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 55,
+   "parent_id": null,
+   "level": "region",
+   "name": "Туркестанская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 56,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Туркестан",
+   "kind": "city_regional"
+  },
+  {
+   "id": 57,
+   "parent_id": null,
+   "level": "region",
+   "name": "Улытауская область",
+   "kind": "oblast"
+  },
+  {
+   "id": 58,
+   "parent_id": 57,
+   "level": "city",
+   "name": "г. Жезказган",
+   "kind": "city_regional"
+  }
+ ],
+ "aid_types": [
+  {
+   "id": "treatment",
+   "label": "Непрерывное длительное лечение не менее месяца",
+   "amount": 89000,
+   "amount_note": "89 000 ₸ с учётом ИПН",
+   "docs": [
+    "Удостоверение личности",
+    "Лист о временной нетрудоспособности",
+    "Справка банка о наличии 20-значного счёта члена Профсоюза"
+   ]
+  },
+  {
+   "id": "oncology",
+   "label": "Онкологическое заболевание",
+   "amount": 111111,
+   "amount_note": "111 111 ₸ с учётом ИПН",
+   "docs": [
+    "Удостоверение личности",
+    "Лист о временной нетрудоспособности или заключение медицинского учреждения",
+    "Справка банка о наличии 20-значного счёта члена Профсоюза"
+   ]
+  },
+  {
+   "id": "death_relative",
+   "label": "Смерть близкого родственника (супруг, супруга, родители, дети)",
+   "amount": 60000,
+   "amount_note": "60 000 ₸",
+   "docs": [
+    "Удостоверение личности",
+    "Свидетельство о смерти",
+    "Документ, подтверждающий родство (свидетельство о заключении брака, о рождении)",
+    "Справка банка о наличии 20-значного счёта члена Профсоюза"
+   ]
+  },
+  {
+   "id": "emergency",
+   "label": "Потеря имущества при ЧС (природный характер, бытовой пожар)",
+   "amount": 111111,
+   "amount_note": "111 111 ₸ с учётом ИПН",
+   "docs": [
+    "Удостоверение личности",
+    "Акт уполномоченных органов о ЧС",
+    "Правоустанавливающий документ на имущество",
+    "Справка банка о наличии 20-значного счёта члена Профсоюза"
+   ]
+  }
+ ],
+ "aid_rule": "Члены Профсоюза с непрерывным стажем членства в Профсоюзе не менее последнего 1 года, своевременно уплачивающие членские взносы, имеют право на материальную помощь не более одного раза в год (кроме смерти близких родственников) по месту основной работы."
+}

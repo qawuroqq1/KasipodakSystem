@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""
+Интеграционные тесты API KasipodakSystem.
+Запуск: backend/tests/run.sh — поднимает PHP-сервер на SQLite, применяет миграции и прогоняет сценарии.
+"""
+import json, os, re, sys, uuid, urllib.parse, urllib.request, urllib.error
+
+BASE = os.environ.get('KS_API', 'http://127.0.0.1:8099/api')
+MAIL_LOG = os.environ.get('KS_MAIL_LOG')
+passed = failed = 0
+
+def call(method, path, body=None, token=None, files=None, expect=None):
+    url = BASE + urllib.parse.quote(path, safe='/?=&:%')
+    headers = {}
+    data = None
+    if token: headers['Authorization'] = 'Bearer ' + token
+    if files is not None:
+        boundary = uuid.uuid4().hex
+        parts = []
+        for k, v in (body or {}).items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        for field, (name, content, mime) in files.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + content + b'\r\n')
+        data = b''.join(parts) + f'--{boundary}--\r\n'.encode()
+        headers['Content-Type'] = 'multipart/form-data; boundary=' + boundary
+    elif body is not None:
+        data = json.dumps(body).encode(); headers['Content-Type'] = 'application/json'
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req) as r:
+            raw = r.read(); status = r.status; ctype = r.headers.get('Content-Type', '')
+    except urllib.error.HTTPError as e:
+        raw = e.read(); status = e.code; ctype = e.headers.get('Content-Type', '')
+    res = json.loads(raw) if 'json' in ctype and raw else raw
+    if expect is not None and status != expect:
+        raise AssertionError(f'{method} {path}: ожидался {expect}, получен {status}: {res}')
+    return status, res
+
+def check(name, fn):
+    global passed, failed
+    try:
+        fn(); passed += 1; print('  ✓', name)
+    except Exception as e:
+        failed += 1; print('  ✗', name, '—', e)
+
+PDF = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
+S = {}
+
+def login(login_, pw='Secret123'):
+    return call('POST', '/auth/login', {'login': login_, 'password': pw}, expect=200)[1]['token']
+
+def reg(email, phone, org, last, first, birth='1990-03-15', pos=None, **extra):
+    ref = S['ref']
+    pos = pos or next(p['id'] for p in ref['positions'] if p['name'] == 'Учителя всех специальностей')
+    otype = S['org_types'][org]
+    body = dict(last_name=last, first_name=first, middle_name='Тестовна', birth_date=birth, email=email, phone=phone, password='Secret123',
+                organization_id=org, organization_type_id=otype, position_id=pos, consent=True, **extra)
+    return call('POST', '/auth/register', body, expect=200)[1]
+
+print('KasipodakSystem API tests →', BASE)
+
+def t_health(): call('GET', '/health', expect=200)
+check('сервер отвечает', t_health)
+
+def t_ref():
+    s, r = call('GET', '/ref', expect=200)
+    assert len(r['positions']) == 241 and len(r['organization_types']) == 10 and len(r['aid_types']) == 4
+    S['ref'] = r
+check('справочники: 241 должность, 10 видов организаций, 4 вида помощи', t_ref)
+
+def t_setup():
+    S['rep'] = login('rep@test.kz')
+    terr = call('GET', '/ref/territories', expect=200)[1]['items']
+    astana = next(t for t in terr if t['name'] == 'Астана'); almaty = next(t for t in terr if t['name'] == 'Алматы')
+    ast_city = call('GET', f'/ref/territories?parent_id={astana["id"]}', expect=200)[1]['items'][0]
+    alm_city = call('GET', f'/ref/territories?parent_id={almaty["id"]}', expect=200)[1]['items'][0]
+    esil = next(t for t in call('GET', f'/ref/territories?parent_id={ast_city["id"]}')[1]['items'] if 'Есиль' in t['name'])
+    S.update(ast_city=ast_city['id'], alm_city=alm_city['id'], esil=esil['id'])
+    school = 2  # Организации среднего образования (школы)
+    S['A'] = call('POST', '/organizations', {'name': 'Тестовая школа А', 'type_id': school, 'territory_id': esil['id'], 'bin': '111111111111'}, S['rep'], expect=200)[1]['id']
+    S['B'] = call('POST', '/organizations', {'name': 'Тестовая школа Б', 'type_id': school, 'territory_id': ast_city['id']}, S['rep'], expect=200)[1]['id']
+    S['C'] = call('POST', '/organizations', {'name': 'Тестовая школа Алматы', 'type_id': school, 'territory_id': alm_city['id']}, S['rep'], expect=200)[1]['id']
+    S['K'] = call('POST', '/organizations', {'name': 'Тестовый детский сад', 'type_id': 1, 'territory_id': esil['id']}, S['rep'], expect=200)[1]['id']
+    S['org_types'] = {S['A']: school, S['B']: school, S['C']: school, S['K']: 1}
+check('республика создаёт организации в Астане и Алматы', t_setup)
+
+def t_reg_validation():
+    pos = S['ref']['positions'][0]['id']
+    base = dict(last_name='Иванова', first_name='Анна', birth_date='1991-01-01', email='x@test.kz', phone='+77011112233', password='Secret123',
+                organization_id=S['A'], organization_type_id=2, position_id=pos, consent=True)
+    assert call('POST', '/auth/register', {**base, 'birth_date': ''})[0] == 422
+    assert call('POST', '/auth/register', {**base, 'position_id': 'Учитель'})[0] == 422
+    assert call('POST', '/auth/register', {**base, 'position_id': 99999})[0] == 422
+    assert call('POST', '/auth/register', {**base, 'organization_type_id': 1})[0] == 422   # вид не совпадает с организацией
+    assert call('POST', '/auth/register', {**base, 'password': '12345678'})[0] == 422
+    assert call('POST', '/auth/register', {**base, 'consent': False})[0] == 422
+    assert call('POST', '/auth/register', {**base, 'organization_id': 99999})[0] == 422
+check('регистрация: дата рождения, должность и вид организации только из справочников, пароль, согласие', t_reg_validation)
+
+def t_register():
+    r = reg('city@test.kz', '+77010000002', S['A'], 'Городская', 'Админ')
+    S['city_id'] = r['user']['id']
+    assert r['user']['member_status'] == 'pending' and r['user']['position']['category'] == 'Основной персонал'
+    S['m1'] = reg('m1@test.kz', '+77010000011', S['A'], 'Ахметова', 'Айгуль', birth='1988-%02d-10' % 1)['user']['id']
+    S['m2'] = reg('m2@test.kz', '+77010000012', S['B'], 'Борисова', 'Дана')['user']['id']
+    S['m3'] = reg('m3@test.kz', '+77010000013', S['C'], 'Алматинская', 'Сауле')['user']['id']
+    S['m4'] = reg('m4@test.kz', '+77010000014', S['A'], 'Касымова', 'Жанар', previous_member=True, previous_ticket='ПБ-9999999', union_joined_at='2015-09-01')['user']['id']
+    assert call('POST', '/auth/register', {'email': 'm1@test.kz'})[0] == 422
+    s, _ = call('POST', '/auth/register', dict(last_name='Дубль', first_name='Тест', birth_date='1990-01-01', email='m1@test.kz', phone='+77019999999', password='Secret123', organization_id=S['A'], organization_type_id=2, position_id=1, consent=True))
+    assert s == 409
+check('регистрация ЧП: статус «ожидает», «Персонал по реестру» из категории должности, дубль email → 409', t_register)
+
+def t_approve_and_roles():
+    rep = S['rep']
+    for uid in (S['city_id'],):
+        call('POST', f'/members/{uid}/approve', {}, rep, expect=200)
+    call('POST', '/role-assignments', {'user_id': S['city_id'], 'role': 'city_admin', 'scope_type': 'territory', 'scope_id': S['ast_city']}, rep, expect=200)
+    S['city'] = login('city@test.kz')
+check('республика принимает и назначает городской профсоюз (Астана)', t_approve_and_roles)
+
+def t_city_scope():
+    c = S['city']
+    call('POST', f'/members/{S["m1"]}/approve', {}, c, expect=200)
+    call('POST', f'/members/{S["m2"]}/approve', {}, c, expect=200)
+    r = call('POST', f'/members/{S["m4"]}/approve', {'use_previous_ticket': True}, c, expect=200)[1]
+    assert r['ticket_number'] == 'ПБ-9999999', r
+    assert call('POST', f'/members/{S["m3"]}/approve', {}, c)[0] == 404       # Алматы — вне зоны
+    assert call('GET', f'/members/{S["m3"]}', token=c)[0] == 404
+    items = call('GET', '/members?per_page=100', token=c, expect=200)[1]['items']
+    orgs = {i['organization_id'] for i in items}
+    assert S['C'] not in orgs and S['A'] in orgs, orgs
+    root = call('GET', '/structure', token=c, expect=200)[1]
+    assert [n['id'] for n in root['children']] == [S['ast_city']], root['children']
+    assert call('GET', f'/structure?territory_id={S["alm_city"]}', token=c)[0] == 404
+    assert call('POST', '/organizations', {'name': 'Чужая школа', 'type_id': 2, 'territory_id': S['alm_city']}, c)[0] == 403
+    call('POST', '/organizations', {'name': 'Новая школа Астаны', 'type_id': 2, 'territory_id': S['esil']}, c, expect=200)
+    assert call('POST', '/role-assignments', {'user_id': S['m1'], 'role': 'city_admin', 'scope_type': 'territory', 'scope_id': S['ast_city']}, c)[0] == 403
+check('город видит и управляет только Астаной (проверка на сервере, Алматы → 404/403)', t_city_scope)
+
+def t_republic():
+    rep = S['rep']
+    root = call('GET', '/structure', token=rep, expect=200)[1]
+    assert len(root['children']) == 20, len(root['children'])
+    ast = next(n for n in root['children'] if n['name'] == 'Астана')
+    assert ast['organizations'] >= 3 and ast['members'] >= 3, ast
+    call('POST', f'/members/{S["m3"]}/approve', {}, rep, expect=200)
+    an = call('GET', '/analytics', token=rep, expect=200)[1]
+    assert an['members'].get('active', 0) >= 5 and an['organizations'] >= 5, an
+    t = call('POST', '/territories', {'name': 'г. Косшы', 'parent_id': next(n['id'] for n in root['children'] if n['name'] == 'Акмолинская область'), 'level': 'city', 'kind': 'city_regional'}, rep, expect=200)[1]['id']
+    call('DELETE', f'/territories/{t}', token=rep, expect=200)
+check('республика: 17 областей + 3 города, счётчики по регионам, аналитика, управление структурой', t_republic)
+
+def t_ppo_admin():
+    c = S['city']
+    call('POST', '/role-assignments', {'user_id': S['m1'], 'role': 'ppo_admin', 'scope_type': 'organization', 'scope_id': S['A']}, c, expect=200)
+    S['ppo'] = login('m1@test.kz')
+    items = call('GET', '/members?per_page=100', token=S['ppo'], expect=200)[1]['items']
+    assert {i['organization_id'] for i in items} == {S['A']}, items
+    assert call('GET', f'/members/{S["m2"]}', token=S['ppo'])[0] == 404
+    assert call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'ppo_admin', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'])[0] == 403   # равный уровень
+    assert call('POST', '/role-assignments', {'user_id': S['m2'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['B']}, S['ppo'])[0] == 403
+    call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'], expect=200)
+    assert call('POST', '/role-assignments', {'user_id': S['m1'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'])[0] == 403  # себе
+    S['fin'] = login('m4@test.kz')
+check('администратор ППО: только своя организация, нельзя повысить себя/равного, может дать финансовую роль', t_ppo_admin)
+
+def t_finance():
+    assert call('GET', '/finance/units', token=S['ppo'])[0] == 403
+    assert call('GET', '/finance/units', token=S['rep'])[0] == 403
+    assert call('GET', '/finance/units', token=S['city'])[0] == 403
+    units = call('GET', '/finance/units', token=S['fin'], expect=200)[1]['items']
+    unit = units[0]['key']; assert unit == f'organization:{S["A"]}', units
+    cats = call('GET', '/finance/categories', token=S['fin'], expect=200)[1]['items']
+    inc = next(c['id'] for c in cats if c['type'] == 'income'); exp = next(c['id'] for c in cats if c['type'] == 'expense')
+    import datetime; today = datetime.date.today().isoformat()
+    call('POST', '/finance/transactions', {'unit': unit, 'type': 'income', 'amount': 150000, 'op_date': today, 'category_id': inc, 'purpose': 'Взносы за месяц'}, S['fin'], expect=200)
+    tid = call('POST', '/finance/transactions', {'unit': unit, 'type': 'expense', 'amount': 40000, 'op_date': today, 'category_id': exp, 'purpose': 'Матпомощь'}, S['fin'], expect=200)[1]['id']
+    assert call('POST', '/finance/transactions', {'unit': unit, 'type': 'expense', 'amount': 1, 'op_date': today, 'category_id': inc, 'purpose': 'Неверная категория'}, S['fin'])[0] == 422
+    assert call('POST', '/finance/transactions', {'unit': f'organization:{S["B"]}', 'type': 'income', 'amount': 1, 'op_date': today, 'category_id': inc, 'purpose': 'Чужая касса'}, S['fin'])[0] == 403
+    assert call('GET', f'/finance/transactions?unit=organization:{S["B"]}', token=S['fin'])[0] == 403
+    assert call('GET', f'/finance/summary?unit={unit}', token=S['ppo'])[0] == 403
+    s = call('GET', f'/finance/summary?unit={unit}', token=S['fin'], expect=200)[1]
+    assert s['total'] == {'income': 150000.0, 'expense': 40000.0, 'balance': 110000.0}, s['total']
+    assert s['month']['income'] == 150000.0
+    call('PATCH', f'/finance/transactions/{tid}', {'type': 'expense', 'amount': 50000, 'op_date': today, 'category_id': exp, 'purpose': 'Матпомощь (исправлено)'}, S['fin'], expect=200)
+    assert call('GET', f'/finance/summary?unit={unit}', token=S['fin'])[1]['total']['balance'] == 100000.0
+    assert len(call('GET', f'/finance/transactions?unit={unit}&type=expense', token=S['fin'])[1]['items']) == 1
+    assert len(call('GET', f'/finance/transactions?unit={unit}&q=Взносы', token=S['fin'])[1]['items']) == 1
+    call('DELETE', f'/finance/transactions/{tid}', token=S['fin'], expect=200)
+    assert call('GET', f'/finance/summary?unit={unit}', token=S['fin'])[1]['total']['balance'] == 150000.0
+check('финансы: доступ только финансовой роли на свою кассу, расчёт остатка, правка, удаление, фильтры', t_finance)
+
+def t_birthdays():
+    import datetime
+    m = datetime.date.today().month
+    r = call('GET', f'/birthdays?month={m}', token=S['fin'], expect=200)[1]
+    r_all = call('GET', '/birthdays', token=S['fin'], expect=200)[1]['items']
+    assert {i['organization_id'] for i in r_all} == {S['A']}, r_all
+    assert all('birth_date' not in i for i in r_all)          # год рождения не раскрывается
+    city = call('GET', '/birthdays', token=S['city'], expect=200)[1]['items']
+    assert S['C'] not in {i['organization_id'] for i in city}
+    rep = call('GET', '/birthdays', token=S['rep'], expect=200)[1]['items']
+    assert S['C'] in {i['organization_id'] for i in rep}
+    assert call('GET', '/birthdays?month=13', token=S['rep'])[0] == 422
+check('дни рождения: ЧП — своя ППО, город — Астана, республика — все; год не раскрывается', t_birthdays)
+
+def t_profile():
+    t = S['fin']
+    assert call('PATCH', '/profile', {'last_name': 'Другая'}, t)[0] == 403
+    assert call('PATCH', '/profile', {'birth_date': '1999-01-01'}, t)[0] == 403
+    p = call('PATCH', '/profile', {'phone': '8 701 000 00 99', 'position_id': S['ref']['positions'][0]['id']}, t, expect=200)[1]['profile']
+    assert p['phone'] == '+77010000099' and p['registry_category'] == 'Управленческий персонал', p
+    assert call('PATCH', '/profile', {'email': 'm1@test.kz'}, t)[0] == 409
+    pr = call('GET', '/profile', token=t, expect=200)[1]['profile']
+    assert pr['birth_date'] and pr['organization_full'] == 'Тестовая школа А' and pr['ticket_number'] == 'ПБ-9999999'
+check('профиль: ФИО/дату рождения меняет только Профком, контакты и должность — сам, «Персонал по реестру» пересчитывается', t_profile)
+
+def t_requests():
+    aid = S['ref']['aid_types'][0]
+    # m2 вступил сегодня → нет стажа 1 год
+    t2 = login('m2@test.kz')
+    files = {f'files[{i}]': (f'doc{i}.pdf', PDF, 'application/pdf') for i in range(len(aid['docs']))}
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, t2, files=files)[0] == 422
+    # m4 — стаж с 2015 года
+    partial = {'files[0]': ('doc0.pdf', PDF, 'application/pdf')}
+    s, r = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['fin'], files=partial)
+    assert s == 422 and 'Приложите' in r['error'], r
+    bad = {f'files[{i}]': (f'doc{i}.exe', b'MZ\x90\x00binary', 'application/octet-stream') for i in range(len(aid['docs']))}
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['fin'], files=bad)[0] == 422
+    rid = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id'], 'reason': 'Лечение'}, S['fin'], files=files, expect=200)[1]['id']
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['fin'], files=files)[0] == 422   # не чаще раза в год
+    req = call('GET', f'/requests/{rid}', token=S['fin'], expect=200)[1]['request']
+    assert req['amount'] == aid['amount'] and len(req['files']) == len(aid['docs'])
+    s, body = call('GET', f'/requests/{rid}/files/{req["files"][0]["id"]}', token=S['ppo'])
+    assert s == 200 and body.startswith(b'%PDF')
+    assert call('GET', f'/requests/{rid}', token=t2)[0] == 404
+    assert call('POST', f'/requests/{rid}/status', {'status': 'rejected'}, S['ppo'])[0] == 422   # без причины
+    call('POST', f'/requests/{rid}/status', {'status': 'approved'}, S['ppo'], expect=200)
+    call('POST', f'/requests/{rid}/status', {'status': 'paid'}, S['ppo'], expect=200)
+    assert call('POST', f'/requests/{rid}/status', {'status': 'review'}, S['ppo'])[0] == 400
+    assert len(call('GET', '/requests?scope=org', token=S['ppo'], expect=200)[1]['items']) == 1
+    assert call('GET', '/requests?scope=org', token=t2)[0] == 403
+check('матпомощь: стаж 1 год, раз в год, обязательные документы (только PDF/JPG/PNG), рассмотрение, файлы закрыты', t_requests)
+
+def t_content():
+    call('POST', '/announcements', {'title': 'Собрание ППО', 'body': 'В пятницу в 15:00', 'tag': 'Собрания'}, S['ppo'], expect=200)
+    assert len(call('GET', '/announcements', token=S['fin'], expect=200)[1]['items']) == 1
+    t3 = login('m3@test.kz')
+    assert len(call('GET', '/announcements', token=t3, expect=200)[1]['items']) == 0
+    assert call('POST', '/announcements', {'title': 'Взлом', 'body': 'текст', 'tag': 'x'}, S['fin'])[0] == 403
+    call('POST', '/announcements', {'title': 'Городская новость', 'body': 'Для всех школ Астаны', 'tag': 'Общее', 'scope_type': 'territory', 'scope_id': S['ast_city']}, S['city'], expect=200)
+    assert len(call('GET', '/announcements', token=S['fin'])[1]['items']) == 2
+    assert len(call('GET', '/announcements', token=t3)[1]['items']) == 0
+    pid = call('POST', '/proposals', {'text': 'Предлагаю зону отдыха в учительской', 'anon': True}, S['fin'], expect=200)[1]['id']
+    items = call('GET', '/proposals', token=S['ppo'], expect=200)[1]['items']
+    assert items[0]['author'] is None and items[0]['anon']
+    call('POST', f'/proposals/{pid}/reply', {'status': 'review', 'reply': 'Рассмотрим'}, S['ppo'], expect=200)
+    fut = '2099-01-10 15:00:00'
+    eid = call('POST', '/events', {'title': 'Спартакиада', 'category': 'Спорт', 'starts_at': fut, 'place': 'Спортзал', 'capacity': 1}, S['ppo'], expect=200)[1]['id']
+    assert call('POST', f'/events/{eid}/rsvp', {}, S['fin'], expect=200)[1]['going'] is True
+    assert call('POST', f'/events/{eid}/rsvp', {}, S['ppo'])[0] == 409   # мест нет
+    assert call('POST', f'/events/{eid}/rsvp', {}, t3)[0] == 404         # чужая ППО
+check('контент: объявления ППО и города видны только своим, анонимность предложений, мероприятия с лимитом мест', t_content)
+
+def t_documents():
+    docs = call('GET', '/documents', token=S['fin'], expect=200)[1]
+    assert any(d['category'] == 'aid_rules' and d['public_url'] for d in docs['items'])
+    s, r = call('POST', '/documents', {'category': 'collective_agreement', 'title': 'Коллективный договор', 'lang': 'ru'}, S['ppo'], files={'file': ('kd.pdf', PDF, 'application/pdf')})
+    assert s == 422, r   # нет даты подписания и регистрации
+    did = call('POST', '/documents', {'category': 'collective_agreement', 'title': 'Коллективный договор 2025–2027', 'lang': 'ru', 'signed_at': '2025-01-15', 'reg_number': '12-34', 'reg_date': '2025-02-01'},
+               S['ppo'], files={'file': ('kd.pdf', PDF, 'application/pdf')}, expect=200)[1]['id']
+    s, body = call('GET', f'/documents/{did}/file', token=S['fin']); assert s == 200 and body.startswith(b'%PDF')
+    assert call('GET', f'/documents/{did}/file', token=login('m3@test.kz'))[0] == 404
+    assert call('POST', '/documents', {'category': 'regulation', 'title': 'Положение о ППО', 'lang': 'ru'}, S['ppo'], files={'file': ('p.pdf', PDF, 'application/pdf')})[0] == 403
+    call('POST', '/documents', {'category': 'regulation', 'title': 'Положение о первичной профсоюзной организации', 'lang': 'ru', 'scope_type': 'global'}, S['rep'], files={'file': ('p.pdf', PDF, 'application/pdf')}, expect=200)
+check('документы: КД с датой подписания и регистрацией, PDF закрыт для чужих, Положение о ППО грузит только верхний уровень', t_documents)
+
+def t_security():
+    # блокировка
+    call('POST', f'/members/{S["m2"]}/block', {'reason': 'Проверка'}, S['city'], expect=200)
+    assert call('POST', '/auth/login', {'login': 'm2@test.kz', 'password': 'Secret123'})[0] == 403
+    call('POST', f'/members/{S["m2"]}/unblock', {}, S['city'], expect=200)
+    assert call('POST', f'/members/{S["city_id"]}/block', {'reason': 'x'}, S['ppo'])[0] in (403, 404)
+    # неверный токен
+    assert call('GET', '/auth/me', token='x' * 43)[0] == 401
+    assert call('GET', '/members')[0] == 401
+    # блокировка после 5 неудачных попыток
+    for _ in range(5): call('POST', '/auth/login', {'login': 'm3@test.kz', 'password': 'wrong-pass1'})
+    assert call('POST', '/auth/login', {'login': 'm3@test.kz', 'password': 'Secret123'})[0] == 429
+    # выход
+    tok = login('m2@test.kz'); call('POST', '/auth/logout', {}, tok, expect=200)
+    assert call('GET', '/auth/me', token=tok)[0] == 401
+    # журнал
+    log = call('GET', '/audit', token=S['rep'], expect=200)[1]['items']
+    assert any(i['action'] == 'finance.delete' for i in log) and any(i['action'] == 'role.assign' for i in log)
+    assert call('GET', '/audit', token=S['ppo'])[0] == 403
+check('безопасность: блокировка аккаунта, неверный токен, лимит попыток входа, выход, журнал действий', t_security)
+
+def t_reset():
+    if not MAIL_LOG: raise AssertionError('KS_MAIL_LOG не задан')
+    call('POST', '/auth/password/forgot', {'email': 'm2@test.kz'}, expect=200)
+    token = re.findall(r'token=([a-f0-9]{64})', open(MAIL_LOG).read())[-1]
+    assert call('POST', '/auth/password/reset', {'token': token, 'password': 'short'})[0] == 422
+    call('POST', '/auth/password/reset', {'token': token, 'password': 'NewSecret456'}, expect=200)
+    assert call('POST', '/auth/password/reset', {'token': token, 'password': 'NewSecret789'})[0] == 400   # одноразовая ссылка
+    login('m2@test.kz', 'NewSecret456')
+    tok = login('m2@test.kz', 'NewSecret456')
+    call('POST', '/auth/password/change', {'current': 'NewSecret456', 'password': 'Third789x'}, tok, expect=200)
+    login('m2@test.kz', 'Third789x')
+check('восстановление и смена пароля', t_reset)
+
+def t_import():
+    csv = ('last_name;first_name;middle_name;birth_date;email;phone;organization_id;position\n'
+           f'Сейткали;Аружан;;1993-07-07;imp1@test.kz;+77011230001;{S["A"]};Воспитатель\n'
+           f'Неверная;Должность;;1993-07-07;imp2@test.kz;+77011230002;{S["A"]};Космонавт\n'
+           f'Чужая;Организация;;1993-07-07;imp3@test.kz;+77011230003;{S["C"]};Воспитатель\n').encode()
+    r = call('POST', '/members/import', {}, S['city'], files={'file': ('m.csv', csv, 'text/csv')}, expect=200)[1]
+    assert len(r['created']) == 1 and len(r['errors']) == 2, r
+    assert call('POST', '/members/import', {}, S['ppo'], files={'file': ('m.csv', csv, 'text/csv')})[0] == 403
+check('импорт CSV: строки вне зоны и с неизвестной должностью отклоняются', t_import)
+
+def t_exclude_rejoin():
+    call('POST', f'/members/{S["m2"]}/exclude', {'reason': 'По собственному желанию'}, S['city'], expect=200)
+    tok = login('m2@test.kz', 'Third789x')
+    me = call('GET', '/auth/me', token=tok)[1]['user']
+    assert me['member_status'] == 'left' and me['ticket_number'], me
+    call('POST', '/profile/rejoin', {'organization_id': S['A']}, tok, expect=200)
+    r = call('POST', f'/members/{S["m2"]}/approve', {}, S['ppo'], expect=200)[1]
+    assert r['ticket_number'] == me['ticket_number']
+check('выход и повторное вступление: профбилет сохраняется пожизненно', t_exclude_rejoin)
+
+print(f'\nИтого: {passed} пройдено, {failed} с ошибками')
+sys.exit(1 if failed else 0)

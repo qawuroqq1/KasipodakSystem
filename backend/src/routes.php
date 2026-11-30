@@ -1,0 +1,103 @@
+<?php
+declare(strict_types=1);
+
+/** Карта API. Все пути — относительно API_BASE_PATH (по умолчанию /api). */
+
+use KS\Controllers\{AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
+    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY};
+
+/** @var KS\Core\Router $router */
+$router->get('/health', [SY::class, 'health']);
+
+// Авторизация
+$router->post('/auth/register', [A::class, 'register']);
+$router->post('/auth/login', [A::class, 'login']);
+$router->post('/auth/logout', [A::class, 'logout']);
+$router->get('/auth/me', [A::class, 'me']);
+$router->post('/auth/password/forgot', [A::class, 'forgot']);
+$router->post('/auth/password/reset', [A::class, 'reset']);
+$router->post('/auth/password/change', [A::class, 'changePassword']);
+
+// Справочники (публичные)
+$router->get('/ref', [R::class, 'all']);
+$router->get('/ref/territories', [R::class, 'territories']);
+$router->get('/ref/organizations', [R::class, 'organizations']);
+
+// Профиль
+$router->get('/profile', [M::class, 'profile']);
+$router->patch('/profile', [M::class, 'updateProfile']);
+$router->post('/profile/rejoin', [M::class, 'rejoin']);
+
+// Члены профсоюза
+$router->get('/members', [M::class, 'index']);
+$router->post('/members', [M::class, 'create']);
+$router->post('/members/import', [M::class, 'import']);
+$router->get('/members/{id}', [M::class, 'show']);
+$router->patch('/members/{id}', [M::class, 'update']);
+$router->post('/members/{id}/approve', [M::class, 'approve']);
+$router->post('/members/{id}/reject', [M::class, 'reject']);
+$router->post('/members/{id}/exclude', [M::class, 'exclude']);
+$router->post('/members/{id}/block', [M::class, 'block']);
+$router->post('/members/{id}/unblock', [M::class, 'unblock']);
+
+// Структура и организации
+$router->get('/structure', [S::class, 'node']);
+$router->post('/territories', [S::class, 'createTerritory']);
+$router->patch('/territories/{id}', [S::class, 'updateTerritory']);
+$router->delete('/territories/{id}', [S::class, 'deleteTerritory']);
+$router->get('/organizations', [S::class, 'organizations']);
+$router->post('/organizations', [S::class, 'createOrganization']);
+$router->post('/organizations/import', [S::class, 'importOrganizations']);
+$router->get('/organizations/{id}', [S::class, 'organization']);
+$router->patch('/organizations/{id}', [S::class, 'updateOrganization']);
+
+// Роли и права
+$router->get('/roles', [RL::class, 'catalog']);
+$router->get('/role-assignments', [RL::class, 'assignments']);
+$router->post('/role-assignments', [RL::class, 'assign']);
+$router->delete('/role-assignments/{id}', [RL::class, 'revoke']);
+
+// Дни рождения
+$router->get('/birthdays', [B::class, 'index']);
+
+// Финансы
+$router->get('/finance/units', [F::class, 'units']);
+$router->get('/finance/categories', [F::class, 'categories']);
+$router->post('/finance/categories', [F::class, 'createCategory']);
+$router->get('/finance/transactions', [F::class, 'list']);
+$router->post('/finance/transactions', [F::class, 'create']);
+$router->patch('/finance/transactions/{id}', [F::class, 'update']);
+$router->delete('/finance/transactions/{id}', [F::class, 'delete']);
+$router->get('/finance/summary', [F::class, 'summary']);
+
+// Заявки
+$router->get('/requests', [Q::class, 'index']);
+$router->post('/requests', [Q::class, 'create']);
+$router->get('/requests/{id}', [Q::class, 'show']);
+$router->post('/requests/{id}/status', [Q::class, 'setStatus']);
+$router->get('/requests/{id}/files/{fid}', [Q::class, 'file']);
+
+// Контент ППО
+$router->get('/announcements', [C::class, 'announcements']);
+$router->post('/announcements', [C::class, 'saveAnnouncement']);
+$router->patch('/announcements/{id}', [C::class, 'saveAnnouncement']);
+$router->delete('/announcements/{id}', [C::class, 'deleteAnnouncement']);
+$router->get('/events', [C::class, 'events']);
+$router->post('/events', [C::class, 'createEvent']);
+$router->delete('/events/{id}', [C::class, 'deleteEvent']);
+$router->post('/events/{id}/rsvp', [C::class, 'rsvp']);
+$router->get('/events/{id}/participants', [C::class, 'participants']);
+$router->get('/proposals', [C::class, 'proposals']);
+$router->post('/proposals', [C::class, 'createProposal']);
+$router->post('/proposals/{id}/vote', [C::class, 'vote']);
+$router->post('/proposals/{id}/reply', [C::class, 'reply']);
+$router->get('/documents', [C::class, 'documents']);
+$router->post('/documents', [C::class, 'uploadDocument']);
+$router->get('/documents/{id}/file', [C::class, 'documentFile']);
+$router->delete('/documents/{id}', [C::class, 'deleteDocument']);
+
+// Система
+$router->get('/notifications', [SY::class, 'notifications']);
+$router->post('/notifications/read', [SY::class, 'readNotifications']);
+$router->get('/analytics', [SY::class, 'analytics']);
+$router->get('/audit', [SY::class, 'audit']);
