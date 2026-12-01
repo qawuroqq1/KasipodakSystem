@@ -158,43 +158,44 @@ def t_ppo_admin():
     assert {i['organization_id'] for i in items} == {S['A']}, items
     assert call('GET', f'/members/{S["m2"]}', token=S['ppo'])[0] == 404
     assert call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'ppo_admin', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'])[0] == 403   # равный уровень
-    assert call('POST', '/role-assignments', {'user_id': S['m2'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['B']}, S['ppo'])[0] == 403
-    call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'], expect=200)
-    assert call('POST', '/role-assignments', {'user_id': S['m1'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'])[0] == 403  # себе
-    S['fin'] = login('m4@test.kz')
-check('администратор ППО: только своя организация, нельзя повысить себя/равного, может дать финансовую роль', t_ppo_admin)
+    # роль «Финансовый пользователь» упразднена — назначить её нельзя никому
+    assert call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['A']}, S['ppo'])[0] == 422
+    assert call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'finance', 'scope_type': 'organization', 'scope_id': S['A']}, c)[0] == 422
+    assert 'finance' not in [r['code'] for r in call('GET', '/roles', token=c, expect=200)[1]['roles']]
+    S['mem'] = login('m4@test.kz')
+check('администратор ППО: только своя организация, нельзя повысить себя/равного; финансовой роли больше нет', t_ppo_admin)
 
 def t_finance():
-    assert call('GET', '/finance/units', token=S['ppo'])[0] == 403
+    assert call('GET', '/finance/units', token=S['mem'])[0] == 403   # рядовой член профсоюза
     assert call('GET', '/finance/units', token=S['rep'])[0] == 403
     assert call('GET', '/finance/units', token=S['city'])[0] == 403
-    units = call('GET', '/finance/units', token=S['fin'], expect=200)[1]['items']
+    units = call('GET', '/finance/units', token=S['ppo'], expect=200)[1]['items']
     unit = units[0]['key']; assert unit == f'organization:{S["A"]}', units
-    cats = call('GET', '/finance/categories', token=S['fin'], expect=200)[1]['items']
+    cats = call('GET', '/finance/categories', token=S['ppo'], expect=200)[1]['items']
     inc = next(c['id'] for c in cats if c['type'] == 'income'); exp = next(c['id'] for c in cats if c['type'] == 'expense')
     import datetime; today = datetime.date.today().isoformat()
-    call('POST', '/finance/transactions', {'unit': unit, 'type': 'income', 'amount': 150000, 'op_date': today, 'category_id': inc, 'purpose': 'Взносы за месяц'}, S['fin'], expect=200)
-    tid = call('POST', '/finance/transactions', {'unit': unit, 'type': 'expense', 'amount': 40000, 'op_date': today, 'category_id': exp, 'purpose': 'Матпомощь'}, S['fin'], expect=200)[1]['id']
-    assert call('POST', '/finance/transactions', {'unit': unit, 'type': 'expense', 'amount': 1, 'op_date': today, 'category_id': inc, 'purpose': 'Неверная категория'}, S['fin'])[0] == 422
-    assert call('POST', '/finance/transactions', {'unit': f'organization:{S["B"]}', 'type': 'income', 'amount': 1, 'op_date': today, 'category_id': inc, 'purpose': 'Чужая касса'}, S['fin'])[0] == 403
-    assert call('GET', f'/finance/transactions?unit=organization:{S["B"]}', token=S['fin'])[0] == 403
-    assert call('GET', f'/finance/summary?unit={unit}', token=S['ppo'])[0] == 403
-    s = call('GET', f'/finance/summary?unit={unit}', token=S['fin'], expect=200)[1]
+    call('POST', '/finance/transactions', {'unit': unit, 'type': 'income', 'amount': 150000, 'op_date': today, 'category_id': inc, 'purpose': 'Взносы за месяц'}, S['ppo'], expect=200)
+    tid = call('POST', '/finance/transactions', {'unit': unit, 'type': 'expense', 'amount': 40000, 'op_date': today, 'category_id': exp, 'purpose': 'Матпомощь'}, S['ppo'], expect=200)[1]['id']
+    assert call('POST', '/finance/transactions', {'unit': unit, 'type': 'expense', 'amount': 1, 'op_date': today, 'category_id': inc, 'purpose': 'Неверная категория'}, S['ppo'])[0] == 422
+    assert call('POST', '/finance/transactions', {'unit': f'organization:{S["B"]}', 'type': 'income', 'amount': 1, 'op_date': today, 'category_id': inc, 'purpose': 'Чужая касса'}, S['ppo'])[0] == 403
+    assert call('GET', f'/finance/transactions?unit=organization:{S["B"]}', token=S['ppo'])[0] == 403
+    assert call('GET', f'/finance/summary?unit={unit}', token=S['mem'])[0] == 403
+    s = call('GET', f'/finance/summary?unit={unit}', token=S['ppo'], expect=200)[1]
     assert s['total'] == {'income': 150000.0, 'expense': 40000.0, 'balance': 110000.0}, s['total']
     assert s['month']['income'] == 150000.0
-    call('PATCH', f'/finance/transactions/{tid}', {'type': 'expense', 'amount': 50000, 'op_date': today, 'category_id': exp, 'purpose': 'Матпомощь (исправлено)'}, S['fin'], expect=200)
-    assert call('GET', f'/finance/summary?unit={unit}', token=S['fin'])[1]['total']['balance'] == 100000.0
-    assert len(call('GET', f'/finance/transactions?unit={unit}&type=expense', token=S['fin'])[1]['items']) == 1
-    assert len(call('GET', f'/finance/transactions?unit={unit}&q=Взносы', token=S['fin'])[1]['items']) == 1
-    call('DELETE', f'/finance/transactions/{tid}', token=S['fin'], expect=200)
-    assert call('GET', f'/finance/summary?unit={unit}', token=S['fin'])[1]['total']['balance'] == 150000.0
-check('финансы: доступ только финансовой роли на свою кассу, расчёт остатка, правка, удаление, фильтры', t_finance)
+    call('PATCH', f'/finance/transactions/{tid}', {'type': 'expense', 'amount': 50000, 'op_date': today, 'category_id': exp, 'purpose': 'Матпомощь (исправлено)'}, S['ppo'], expect=200)
+    assert call('GET', f'/finance/summary?unit={unit}', token=S['ppo'])[1]['total']['balance'] == 100000.0
+    assert len(call('GET', f'/finance/transactions?unit={unit}&type=expense', token=S['ppo'])[1]['items']) == 1
+    assert len(call('GET', f'/finance/transactions?unit={unit}&q=Взносы', token=S['ppo'])[1]['items']) == 1
+    call('DELETE', f'/finance/transactions/{tid}', token=S['ppo'], expect=200)
+    assert call('GET', f'/finance/summary?unit={unit}', token=S['ppo'])[1]['total']['balance'] == 150000.0
+check('финансы: касса ППО у председателя ППО (только своя), город/республика/член — нет доступа; расчёт остатка, правка, удаление, фильтры', t_finance)
 
 def t_birthdays():
     import datetime
     m = datetime.date.today().month
-    r = call('GET', f'/birthdays?month={m}', token=S['fin'], expect=200)[1]
-    r_all = call('GET', '/birthdays', token=S['fin'], expect=200)[1]['items']
+    r = call('GET', f'/birthdays?month={m}', token=S['mem'], expect=200)[1]
+    r_all = call('GET', '/birthdays', token=S['mem'], expect=200)[1]['items']
     assert {i['organization_id'] for i in r_all} == {S['A']}, r_all
     assert all('birth_date' not in i for i in r_all)          # год рождения не раскрывается
     city = call('GET', '/birthdays', token=S['city'], expect=200)[1]['items']
@@ -205,7 +206,7 @@ def t_birthdays():
 check('дни рождения: ЧП — своя ППО, город — Астана, республика — все; год не раскрывается', t_birthdays)
 
 def t_profile():
-    t = S['fin']
+    t = S['mem']
     assert call('PATCH', '/profile', {'last_name': 'Другая'}, t)[0] == 403
     assert call('PATCH', '/profile', {'birth_date': '1999-01-01'}, t)[0] == 403
     p = call('PATCH', '/profile', {'phone': '8 701 000 00 99', 'position_id': S['ref']['positions'][0]['id']}, t, expect=200)[1]['profile']
@@ -223,13 +224,14 @@ def t_requests():
     assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, t2, files=files)[0] == 422
     # m4 — стаж с 2015 года
     partial = {'files[0]': ('doc0.pdf', PDF, 'application/pdf')}
-    s, r = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['fin'], files=partial)
+    s, r = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['mem'], files=partial)
     assert s == 422 and 'Приложите' in r['error'], r
     bad = {f'files[{i}]': (f'doc{i}.exe', b'MZ\x90\x00binary', 'application/octet-stream') for i in range(len(aid['docs']))}
-    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['fin'], files=bad)[0] == 422
-    rid = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id'], 'reason': 'Лечение'}, S['fin'], files=files, expect=200)[1]['id']
-    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['fin'], files=files)[0] == 422   # не чаще раза в год
-    req = call('GET', f'/requests/{rid}', token=S['fin'], expect=200)[1]['request']
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['mem'], files=bad)[0] == 422
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id'], 'reason': ' '.join(['слово'] * 101)}, S['mem'], files=files)[0] == 422   # комментарий ≤ 100 слов
+    rid = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id'], 'reason': 'Лечение'}, S['mem'], files=files, expect=200)[1]['id']
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['mem'], files=files)[0] == 422   # не чаще раза в год
+    req = call('GET', f'/requests/{rid}', token=S['mem'], expect=200)[1]['request']
     assert req['amount'] == aid['amount'] and len(req['files']) == len(aid['docs'])
     s, body = call('GET', f'/requests/{rid}/files/{req["files"][0]["id"]}', token=S['ppo'])
     assert s == 200 and body.startswith(b'%PDF')
@@ -244,32 +246,33 @@ check('матпомощь: стаж 1 год, раз в год, обязател
 
 def t_content():
     call('POST', '/announcements', {'title': 'Собрание ППО', 'body': 'В пятницу в 15:00', 'tag': 'Собрания'}, S['ppo'], expect=200)
-    assert len(call('GET', '/announcements', token=S['fin'], expect=200)[1]['items']) == 1
+    assert len(call('GET', '/announcements', token=S['mem'], expect=200)[1]['items']) == 1
     t3 = login('m3@test.kz')
     assert len(call('GET', '/announcements', token=t3, expect=200)[1]['items']) == 0
-    assert call('POST', '/announcements', {'title': 'Взлом', 'body': 'текст', 'tag': 'x'}, S['fin'])[0] == 403
+    assert call('POST', '/announcements', {'title': 'Взлом', 'body': 'текст', 'tag': 'x'}, S['mem'])[0] == 403
     call('POST', '/announcements', {'title': 'Городская новость', 'body': 'Для всех школ Астаны', 'tag': 'Общее', 'scope_type': 'territory', 'scope_id': S['ast_city']}, S['city'], expect=200)
-    assert len(call('GET', '/announcements', token=S['fin'])[1]['items']) == 2
+    assert len(call('GET', '/announcements', token=S['mem'])[1]['items']) == 2
     assert len(call('GET', '/announcements', token=t3)[1]['items']) == 0
-    pid = call('POST', '/proposals', {'text': 'Предлагаю зону отдыха в учительской', 'anon': True}, S['fin'], expect=200)[1]['id']
+    assert call('POST', '/proposals', {'text': ' '.join(['идея'] * 201), 'anon': False}, S['mem'])[0] == 422   # предложение ≤ 200 слов
+    pid = call('POST', '/proposals', {'text': 'Предлагаю зону отдыха в учительской', 'anon': True}, S['mem'], expect=200)[1]['id']
     items = call('GET', '/proposals', token=S['ppo'], expect=200)[1]['items']
     assert items[0]['author'] is None and items[0]['anon']
     call('POST', f'/proposals/{pid}/reply', {'status': 'review', 'reply': 'Рассмотрим'}, S['ppo'], expect=200)
     fut = '2099-01-10 15:00:00'
     eid = call('POST', '/events', {'title': 'Спартакиада', 'category': 'Спорт', 'starts_at': fut, 'place': 'Спортзал', 'capacity': 1}, S['ppo'], expect=200)[1]['id']
-    assert call('POST', f'/events/{eid}/rsvp', {}, S['fin'], expect=200)[1]['going'] is True
+    assert call('POST', f'/events/{eid}/rsvp', {}, S['mem'], expect=200)[1]['going'] is True
     assert call('POST', f'/events/{eid}/rsvp', {}, S['ppo'])[0] == 409   # мест нет
     assert call('POST', f'/events/{eid}/rsvp', {}, t3)[0] == 404         # чужая ППО
 check('контент: объявления ППО и города видны только своим, анонимность предложений, мероприятия с лимитом мест', t_content)
 
 def t_documents():
-    docs = call('GET', '/documents', token=S['fin'], expect=200)[1]
+    docs = call('GET', '/documents', token=S['mem'], expect=200)[1]
     assert any(d['category'] == 'aid_rules' and d['public_url'] for d in docs['items'])
     s, r = call('POST', '/documents', {'category': 'collective_agreement', 'title': 'Коллективный договор', 'lang': 'ru'}, S['ppo'], files={'file': ('kd.pdf', PDF, 'application/pdf')})
     assert s == 422, r   # нет даты подписания и регистрации
     did = call('POST', '/documents', {'category': 'collective_agreement', 'title': 'Коллективный договор 2025–2027', 'lang': 'ru', 'signed_at': '2025-01-15', 'reg_number': '12-34', 'reg_date': '2025-02-01'},
                S['ppo'], files={'file': ('kd.pdf', PDF, 'application/pdf')}, expect=200)[1]['id']
-    s, body = call('GET', f'/documents/{did}/file', token=S['fin']); assert s == 200 and body.startswith(b'%PDF')
+    s, body = call('GET', f'/documents/{did}/file', token=S['mem']); assert s == 200 and body.startswith(b'%PDF')
     assert call('GET', f'/documents/{did}/file', token=login('m3@test.kz'))[0] == 404
     assert call('POST', '/documents', {'category': 'regulation', 'title': 'Положение о ППО', 'lang': 'ru'}, S['ppo'], files={'file': ('p.pdf', PDF, 'application/pdf')})[0] == 403
     call('POST', '/documents', {'category': 'regulation', 'title': 'Положение о первичной профсоюзной организации', 'lang': 'ru', 'scope_type': 'global'}, S['rep'], files={'file': ('p.pdf', PDF, 'application/pdf')}, expect=200)

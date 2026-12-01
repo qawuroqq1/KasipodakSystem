@@ -50,6 +50,8 @@ final class RequestsController
         RateLimit::hit('req:' . $u['id'], 20, 3600);
         if ($u['member_status'] !== 'active') throw new HttpError(403, 'Подавать заявки могут действующие члены профсоюза');
         $d = (new V($req->body))->enum('type', 'Тип заявки', ['aid', 'dues', 'leave'])->str('reason', 'Обоснование', false, 2000)->done();
+        if ($d['type'] === 'aid' && $d['reason'] !== null && count(preg_split('/\s+/u', $d['reason'], -1, PREG_SPLIT_NO_EMPTY)) > 100)
+            throw new HttpError(422, 'Комментарий к заявке — не более 100 слов', ['reason' => 'Не более 100 слов']);
         $amount = null; $aidType = null; $docs = [];
         if ($d['type'] === 'aid') {
             $aidType = (string) $req->input('aid_type', '');

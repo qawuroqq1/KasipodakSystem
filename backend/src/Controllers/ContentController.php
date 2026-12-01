@@ -183,7 +183,7 @@ final class ContentController
     {
         $u = Auth::require($req);
         if ($u['member_status'] !== 'active' || !$u['organization_id']) throw new HttpError(403, 'Предложения могут оставлять действующие члены профсоюза');
-        $d = (new V($req->body))->str('text', 'Текст предложения', true, 1500, 10)->bool('anon')->done();
+        $d = (new V($req->body))->str('text', 'Текст предложения', true, 3000, 10)->words('text', 'Текст предложения', 200)->bool('anon')->done();
         $id = Db::insert('proposals', ['organization_id' => $u['organization_id'], 'user_id' => $u['id'], 'anon' => $d['anon'] ? 1 : 0, 'text' => $d['text'], 'status' => 'new', 'created_at' => Db::now()]);
         Db::insert('proposal_votes', ['proposal_id' => $id, 'user_id' => $u['id']]);
         Notify::orgAdmins($u['organization_id'], 'content.manage', 'Новое предложение от участника', '#/proposals', 'lightbulb');

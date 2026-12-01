@@ -282,8 +282,9 @@
   };
   /** Назначение роли: кому, какую, где. Сервер дополнительно проверяет зону и уровень. */
   async function assignRole({ user, org }) {
-    const my = Math.max(...me().roles.filter((r) => r.code !== 'member' && r.code !== 'finance').map((r) => r.level), 0);
+    const my = Math.max(...me().roles.filter((r) => r.code !== 'member').map((r) => r.level), 0);
     const roles = (await API.get('/roles')).roles.filter((r) => r.code !== 'member' && r.level < my);
+    if (!roles.length) { toast('В вашей зоне нет ролей для назначения: администраторов ППО назначает городской профсоюз', 'alert'); return; }
     const orgs = await zoneOrgs();
     const terrs = me().roles.filter((r) => ['city_admin', 'republic_admin'].includes(r.code));
     openModal({ title: 'Назначить роль', wide: true,
@@ -293,7 +294,7 @@
         <div class="field" data-scope-org><label>Организация (ППО)</label><select class="select" name="org">${orgOptions(orgs, org ? org.id : user ? user.organization_id : '')}</select></div>
         <div class="field" data-scope-terr hidden><label>Территория</label><div data-terr></div>${terrs.some((r) => r.scope_type === 'territory') ? '<span class="hint">Только в пределах вашей территории.</span>' : ''}</div>
         <div class="field" data-scope-fin hidden><label>Касса</label><select class="select" name="fin"><option value="organization">Касса ППО (выбранная выше организация)</option>${terrs.map((r) => `<option value="${r.scope_type}:${r.scope_id || ''}">${esc(r.scope_type === 'global' ? 'Республиканская касса' : 'Касса: ' + r.scope_name)}</option>`).join('')}</select></div>
-        <div class="callout">${icon('shield')}<div><p>Финансовый раздел открывается только по роли «Финансовый пользователь» — другим администраторам он не доступен автоматически.</p></div></div></form>`,
+        <div class="callout">${icon('shield')}<div><p>Финансы ППО ведёт председатель (администратор) ППО — отдельная финансовая роль не назначается.</p></div></div></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Назначить</button>`,
       onMount: async (m, close) => {
         const form = $('[data-f]', m);

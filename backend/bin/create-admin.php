@@ -20,7 +20,7 @@ if (PHP_SAPI !== 'cli') exit("CLI only\n");
 $o = getopt('', ['role:', 'email:', 'phone:', 'last:', 'first:', 'middle:', 'birth:', 'organization:', 'territory:', 'position:', 'password:']);
 $fail = static function (string $m): never { fwrite(STDERR, "Ошибка: $m\n"); exit(1); };
 
-$role = Db::one('SELECT * FROM roles WHERE code = ?', [$o['role'] ?? '']) ?? $fail('укажите --role=republic_admin | city_admin | ppo_admin | finance');
+$role = Db::one('SELECT * FROM roles WHERE code = ?', [$o['role'] ?? '']) ?? $fail('укажите --role=republic_admin | city_admin | ppo_admin');
 $email = mb_strtolower(trim($o['email'] ?? '')) ?: $fail('укажите --email');
 
 $scopeType = $role['scope_type'] === 'any' ? (isset($o['territory']) ? 'territory' : (isset($o['organization']) ? 'organization' : 'global')) : $role['scope_type'];

@@ -250,7 +250,7 @@
       const heroText = u.member_status === 'pending' ? 'Ваше заявление на вступление передано в Профком. Мы сообщим о решении здесь и в уведомлениях.'
         : u.member_status === 'rejected' ? 'Заявление на вступление отклонено Профкомом. Подробности — в уведомлениях.'
         : u.member_status === 'left' ? 'Вы вышли из Профсоюза. Профбилет сохранён за вами — вы можете вступить повторно в разделе «Мой профиль».'
-        : `Вы в Профсоюзе ${s}. Здесь ваши заявки, ближайшие события и новости Профкома.`;
+        : `Вы в Профсоюзе ${s}.<br>Здесь ваши заявки, ближайшие события и новости Профкома.`;
       const admin = d.an ? adminBlock(d) : '';
       return `
       <div class="hero mt-16"><div class="row-between wrap" style="gap:18px;position:relative;z-index:1">
@@ -262,7 +262,7 @@
         <a href="#/requests/new?type=aid"><span class="ico-box rose">${icon('heart')}</span><div class="t">Матпомощь</div><div class="s">Заявка по Положению</div></a>
         <a href="#/events"><span class="ico-box blue">${icon('calendar')}</span><div class="t">Мероприятия</div><div class="s">${upcoming.length} ${plural(upcoming.length, 'предстоящее', 'предстоящих', 'предстоящих')}</div></a>
         <a href="#/documents"><span class="ico-box amber">${icon('file')}</span><div class="t">Документы</div><div class="s">Положения, КД, образцы</div></a>
-        <a href="#/birthdays"><span class="ico-box accent">${icon('cake')}</span><div class="t">Дни рождения</div><div class="s">Поздравьте коллег</div></a>
+        <a href="#/proposals"><span class="ico-box accent">${icon('lightbulb')}</span><div class="t">Предложения</div><div class="s">Идеи для коллектива и Профкома</div></a>
       </div>` : ''}
       <div class="grid g-main mt-16">
         <div class="stack">
@@ -275,7 +275,7 @@
           ${ticketCard(u)}
           <div class="card"><div class="card-head"><h3>Ближайшие события</h3><a class="link" href="#/events">Все ${icon('chevron-right', 'i-sm')}</a></div>
             <div class="list mt-8">${upcoming.slice(0, 3).map((e) => { const x = dt(e.starts_at); return `<div class="list-item"><div class="date-box"><span class="d">${x.getDate()}</span><span class="m">${MONTHS[x.getMonth()]}</span></div><div class="grow"><div class="t">${esc(e.title)}</div><div class="s">${WEEKDAYS[x.getDay()]}, ${fmtTime(x)} · ${esc(e.place)}</div></div>${u.member_status === 'active' ? `<button class="btn btn-sm ${e.going ? '' : 'btn-primary'}" data-rsvp="${e.id}">${e.going ? icon('check', 'i-sm') + 'Иду' : 'Пойду'}</button>` : ''}</div>`; }).join('') || empty('calendar', 'Событий нет', 'Скоро здесь появятся новые')}</div></div>
-          ${d.bdays && d.bdays.upcoming.length ? `<div class="card"><div class="card-head"><h3>Скоро дни рождения</h3><a class="link" href="#/birthdays">Все ${icon('chevron-right', 'i-sm')}</a></div><div class="list mt-8">${d.bdays.upcoming.slice(0, 4).map((b) => `<div class="list-item">${avatar({ id: b.id, full_name: b.full_name }, 'sm')}<div class="grow"><div class="t">${esc(b.full_name)}</div><div class="s">${b.day} ${A.MONTHS_FULL[b.month - 1]}</div></div><span class="tag">${b.days_until === 0 ? 'сегодня' : b.days_until === 1 ? 'завтра' : 'через ' + b.days_until + ' дн.'}</span></div>`).join('')}</div></div>` : ''}
+          ${d.bdays && d.bdays.upcoming.length ? `<div class="card"><div class="card-head"><h3>Дни рождения</h3><a class="link" href="#/birthdays">Все ${icon('chevron-right', 'i-sm')}</a></div><div class="list mt-8">${d.bdays.upcoming.slice(0, 4).map((b) => `<div class="list-item">${avatar({ id: b.id, full_name: b.full_name }, 'sm')}<div class="grow"><div class="t">${esc(b.full_name)}</div><div class="s">${b.day} ${A.MONTHS_FULL[b.month - 1]}</div></div><span class="tag">${b.days_until === 0 ? 'сегодня' : b.days_until === 1 ? 'завтра' : 'через ' + b.days_until + ' дн.'}</span></div>`).join('')}</div></div>` : ''}
         </div>
       </div>`;
     },
@@ -392,7 +392,7 @@
       { right: `от члена Профсоюза,<br><u>${esc(r.position || '')}</u><br><small>(должность)</small><br><u>${esc(r.applicant)}</u><br><small>(ФИО)</small>` },
       { title: 'Заявление' },
       { p: `Прошу Вас оказать благотворительную помощь в связи с (со) ${t.label.toLowerCase()}.` },
-      { raw: `<p>Приложение:</p>${['копия документа, удостоверяющую личность', 'копия профсоюзного билета'].concat(t.docs.filter((x) => !/удостоверение личности/i.test(x)).map((x) => 'копия: ' + x.toLowerCase())).map((x) => `<p>- ${esc(x)};</p>`).join('')}` },
+      { raw: `<p>Приложение:</p>${['копия документа, удостоверяющую личность', 'копия профсоюзного билета'].concat(t.docs.filter((x) => !/удостоверение личности/i.test(x)).map((x) => 'копия: ' + x.charAt(0).toLowerCase() + x.slice(1))).map((x) => `<p>- ${esc(x)};</p>`).join('')}` },
       { sign: `${esc(r.applicant)} &nbsp;&nbsp;&nbsp; ____________ (подпись) &nbsp;&nbsp;&nbsp; «___» ____________ 20___ г.` },
     ]);
   }
@@ -442,7 +442,7 @@
   /** Выбор зоны публикации: своя ППО / территория / республика — только доступные по ролям. */
   function scopeOptions(perm) {
     const u = me(); const opts = [];
-    u.roles.forEach((r) => { if (r.code === 'member' || r.code === 'finance') return; if (r.scope_type === 'organization') opts.push(['organization', r.scope_id, r.scope_name]); if (r.scope_type === 'territory') opts.push(['territory', r.scope_id, r.scope_name]); if (r.scope_type === 'global') opts.push(['global', '', 'Вся республика']); });
+    u.roles.forEach((r) => { if (r.code === 'member') return; if (r.scope_type === 'organization') opts.push(['organization', r.scope_id, r.scope_name]); if (r.scope_type === 'territory') opts.push(['territory', r.scope_id, r.scope_name]); if (r.scope_type === 'global') opts.push(['global', '', 'Вся республика']); });
     return opts;
   }
   const scopeSelect = () => { const o = scopeOptions(); return o.length > 1 ? `<div class="field"><label>Кому адресовано</label><select class="select" name="scope">${o.map(([t, id, n]) => `<option value="${t}:${id}">${esc(n)}</option>`).join('')}</select></div>` : (o[0] ? `<input type="hidden" name="scope" value="${o[0][0]}:${o[0][1]}">` : ''); };
@@ -518,21 +518,26 @@
      ================================================================ */
   const PR_STATUS = { new: 'Новое', review: 'Рассматривается', done: 'Реализовано' };
   const prState = { sort: 'top' };
+  /* Подсчёт слов: «Предложения» — до 200, комментарий к заявке на матпомощь — до 100 (проверяется и на сервере) */
+  const PROPOSAL_WORDS = 200; const AID_COMMENT_WORDS = 100;
+  const countWords = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
+  const wordsLeftText = (n, max) => n <= max ? `Осталось слов: ${max - n}` : `Лимит превышен на ${n - max} ${plural(n - max, 'слово', 'слова', 'слов')}`;
+  function wordCounter(ta, out, max) { const n = countWords(ta.value); out.textContent = wordsLeftText(n, max); out.style.color = n > max ? 'var(--rose)' : ''; }
   pages.proposals = {
     title: 'Предложения',
     load: () => API.get('/proposals'),
     render(ctx, d) {
       const list = d.items.slice().sort((a, b) => prState.sort === 'top' ? b.votes - a.votes : dt(b.created_at) - dt(a.created_at));
       const active = me().member_status === 'active';
-      return `${head('Предложения', 'Идеи по улучшению работы коллектива. Голосуйте за важное — Профком видит рейтинг.')}
+      return `${head('Предложения', 'Идеи по улучшению работы коллектива и Профкома.')}
       <div class="grid g-main"><div class="stack">
         <div class="segmented"><button class="${prState.sort === 'top' ? 'active' : ''}" data-sort="top">Популярные</button><button class="${prState.sort === 'new' ? 'active' : ''}" data-sort="new">Новые</button></div>
         ${list.map((p) => `<article class="card card-pad row" style="align-items:flex-start;gap:16px"><button class="vote ${p.voted ? 'voted' : ''}" data-vote="${p.id}" ${active ? '' : 'disabled'}>${icon('arrow-up', 'i-sm')}<span>${p.votes}</span></button>
           <div style="flex:1;min-width:0"><div class="row-between wrap" style="gap:8px"><span class="subtle" style="font-size:12.5px">${p.anon ? 'Анонимно' : esc(p.author)} · ${relTime(dt(p.created_at))}</span><span class="row" style="gap:6px">${statusBadge(p.status === 'done' ? 'approved' : p.status === 'review' ? 'review' : 'new', { approved: 'Реализовано', review: 'Рассматривается', new: 'Новое' })}${d.can_reply ? `<button class="btn btn-sm btn-ghost" data-reply="${p.id}">${icon('message', 'i-sm')}Ответить</button>` : ''}</span></div>
           <p style="margin-top:8px">${esc(p.text)}</p>${p.reply ? `<div class="reply"><b>Профком:</b> ${esc(p.reply)}</div>` : ''}</div></article>`).join('') || `<div class="card">${empty('lightbulb', 'Предложений пока нет', 'Будьте первым!')}</div>`}
       </div><div>${active ? `<div class="card card-pad stack" id="composer" style="position:sticky;top:76px;gap:14px"><div><h3 style="font-size:15px">Новое предложение</h3><p class="subtle" style="font-size:12.5px;margin-top:2px">Всё, что сделает работу лучше</p></div>
-        <textarea class="textarea" data-text maxlength="1500" placeholder="Например: организовать зону отдыха в учительской…" style="min-height:120px"></textarea>
-        <div class="row-between"><label class="row" style="gap:8px;font-size:13px;cursor:pointer"><span class="switch"><input type="checkbox" data-anon><span></span></span>Анонимно</label><span class="subtle num" style="font-size:12px" data-count>0 / 1500</span></div>
+        <textarea class="textarea" data-text maxlength="3000" placeholder="Например: организовать зону отдыха в учительской…" style="min-height:120px"></textarea>
+        <div class="row-between"><label class="row" style="gap:8px;font-size:13px;cursor:pointer"><span class="switch"><input type="checkbox" data-anon><span></span></span>Анонимно</label><span class="subtle num" style="font-size:12px" data-count>${wordsLeftText(0, PROPOSAL_WORDS)}</span></div>
         <button class="btn btn-primary btn-block" data-send>${icon('send')}Отправить</button><p class="hint">При анонимной отправке автор не виден никому, включая Профком.</p></div>` : ''}</div></div>`;
     },
     mount(root, ctx, d) {
@@ -541,8 +546,8 @@
       $$('[data-reply]', root).forEach((b) => b.addEventListener('click', () => replyProposal(d.items.find((x) => x.id === +b.dataset.reply))));
       const ta = $('[data-text]', root);
       if (ta) {
-        ta.addEventListener('input', () => { $('[data-count]', root).textContent = `${ta.value.length} / 1500`; });
-        $('[data-send]', root).addEventListener('click', async () => { try { await API.post('/proposals', { text: ta.value, anon: $('[data-anon]', root).checked }); prState.sort = 'new'; toast('Спасибо! Предложение отправлено'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
+        ta.addEventListener('input', () => wordCounter(ta, $('[data-count]', root), PROPOSAL_WORDS));
+        $('[data-send]', root).addEventListener('click', async () => { if (countWords(ta.value) > PROPOSAL_WORDS) { toast(`Предложение — не более ${PROPOSAL_WORDS} слов`, 'alert'); return; } try { await API.post('/proposals', { text: ta.value, anon: $('[data-anon]', root).checked }); prState.sort = 'new'; toast('Спасибо! Предложение отправлено'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
         if (ctx.query.compose) { setHashSilently('#/proposals'); setTimeout(() => ta.focus(), 80); }
       }
     },
@@ -629,10 +634,10 @@
     const t = w.aid ? aidType(w.aid) : null;
     let body = '';
     if (w.step === 1) body = `<div class="options">${types.map(([k, ic, ti, ds]) => `<button class="option ${w.type === k ? 'selected' : ''}" data-type="${k}"><span class="o-icon">${icon(ic)}</span><span><div class="o-title">${ti}</div><div class="o-desc">${ds}</div></span></button>`).join('')}</div>`;
-    else if (w.step === 2 && w.type === 'aid') body = `<div class="callout">${icon('info')}<div><p style="color:var(--text)">${esc(R.aid_rule)}</p></div></div>
+    else if (w.step === 2 && w.type === 'aid') body = `<div class="callout">${icon('info')}<div><p style="color:var(--text)">${esc(R.aid_rule)}</p>${R.aid_deadline ? `<p style="color:var(--text);margin-top:6px">${esc(R.aid_deadline)}</p>` : ''}</div></div>
       <div class="field"><span class="label">Вид помощи</span><div class="options">${R.aid_types.map((x) => `<button class="option ${w.aid === x.id ? 'selected' : ''}" data-aid="${x.id}"><span style="flex:1"><div class="o-title">${esc(x.label)}</div><div class="o-desc">${esc(x.amount_note)}</div></span></button>`).join('')}</div></div>
       ${t ? `<div class="field"><span class="label">Подтверждающие документы <span class="subtle">(обязательно, PDF/JPG/PNG)</span></span><div class="stack" style="gap:8px">${t.docs.map((label, i) => `<label class="upload ${w.files[i] ? 'done' : ''}">${icon(w.files[i] ? 'check-circle' : 'upload')}<span class="grow"><b>${esc(label)}</b><span class="subtle">${w.files[i] ? esc(w.files[i].name) : 'Выберите файл'}</span></span><input type="file" accept=".pdf,.jpg,.jpeg,.png" data-file="${i}" hidden></label>`).join('')}</div></div>
-      <div class="field"><label for="w-reason">Комментарий <span class="subtle">(необязательно)</span></label><textarea id="w-reason" class="textarea" data-w="reason" placeholder="Кратко опишите ситуацию">${esc(w.reason)}</textarea></div>` : ''}`;
+      <div class="field"><label for="w-reason">Комментарий <span class="subtle">(необязательно)</span></label><textarea id="w-reason" class="textarea" data-w="reason" data-words="${AID_COMMENT_WORDS}" placeholder="Кратко опишите ситуацию (не более ${AID_COMMENT_WORDS} слов)">${esc(w.reason)}</textarea><div class="subtle num" style="font-size:12px;text-align:right;margin-top:4px" data-wcount>${wordsLeftText(countWords(w.reason), AID_COMMENT_WORDS)}</div></div>` : ''}`;
     else if (w.step === 2 && w.type === 'dues') body = `<div class="callout">${icon('info')}<div><div class="t">Как это работает</div><p>Заявление адресовано директору организации образования. После подписи бухгалтерия начнёт ежемесячно удерживать 1% из заработной платы и перечислять на счёт Профсоюза. Бумажный экземпляр можно скачать в профиле.</p></div></div>`;
     else if (w.step === 2) body = `<div class="callout amber">${icon('alert')}<div><div class="t">Вы потеряете профсоюзные гарантии</div><p>Благотворительная помощь, правовая защита и льготы по коллективному договору перестанут действовать. Профбилет сохранится за вами на случай повторного вступления.</p></div></div><div class="field"><label>Причина (необязательно)</label><textarea class="textarea" data-w="reason">${esc(w.reason)}</textarea></div>`;
     else body = `<dl class="kv card card-pad" style="background:var(--surface-2)"><dt>Тип</dt><dd>${esc(REQ_TYPES[w.type])}</dd>${t ? `<dt>Вид помощи</dt><dd>${esc(t.label)}</dd><dt>Размер</dt><dd>${esc(t.amount_note)}</dd><dt>Документы</dt><dd>${t.docs.map((l, i) => esc(l) + ': ' + esc(w.files[i].name)).join('<br>')}</dd>` : ''}<dt>Заявитель</dt><dd>${esc(fullName(u))}, ${esc(u.position ? u.position.name : '')}</dd></dl>
@@ -643,8 +648,7 @@
         <div class="card-pad stack">${body}</div>
         <div class="row-between" style="padding:14px 20px;border-top:1px solid var(--border);background:var(--surface-2);border-radius:0 0 14px 14px">${w.step > 1 ? `<button class="btn" data-back>${icon('chevron-left')}Назад</button>` : '<a class="btn btn-ghost" href="#/requests">Отмена</a>'}${w.step < 3 ? `<button class="btn btn-primary" data-next>Далее${icon('chevron-right')}</button>` : `<button class="btn btn-primary" data-submit>${icon('send')}Отправить заявку</button>`}</div>
       </div><div class="stack">
-        <div class="card card-pad stack" style="gap:12px"><div class="row" style="gap:10px"><span class="ico-box accent">${icon('clock')}</span><div><b>Срок выплаты</b><div class="subtle" style="font-size:12.5px">10 рабочих дней после рассмотрения ходатайства</div></div></div><div class="row" style="gap:10px"><span class="ico-box blue">${icon('bell')}</span><div><b>Уведомления</b><div class="subtle" style="font-size:12.5px">о каждом изменении статуса</div></div></div><div class="row" style="gap:10px"><span class="ico-box amber">${icon('file')}</span><div><b>Заявление по форме</b><div class="subtle" style="font-size:12.5px">Приложение № 2 формируется автоматически</div></div></div></div>
-        <div class="callout">${icon('alert')}<div><p>Ходатайство подаётся не позднее трёх месяцев с момента наступления случая (п. 10 Положения).</p></div></div>
+        <div class="card card-pad stack" style="gap:12px"><div class="row" style="gap:10px"><span class="ico-box accent">${icon('clock')}</span><div><b>Срок выплаты</b><div class="subtle" style="font-size:12.5px">10 рабочих дней после рассмотрения ходатайства</div></div></div><div class="row" style="gap:10px"><span class="ico-box blue">${icon('bell')}</span><div><b>Уведомления</b><div class="subtle" style="font-size:12.5px">о каждом изменении статуса</div></div></div><div class="row" style="gap:10px"><span class="ico-box amber">${icon('file')}</span><div><b>Заявление по форме</b><div class="subtle" style="font-size:12.5px">формируется автоматически</div></div></div></div>
       </div></div>`;
   }
   function bindWizard(root) {
@@ -652,13 +656,13 @@
     const re = () => { $('.page', root).innerHTML = wizardHTML(); bindWizard(root); };
     $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => { w.type = b.dataset.type; re(); }));
     $$('[data-aid]', root).forEach((b) => b.addEventListener('click', () => { w.aid = b.dataset.aid; w.files = {}; re(); }));
-    $$('[data-w]', root).forEach((el) => el.addEventListener('input', () => { w[el.dataset.w] = el.value; }));
+    $$('[data-w]', root).forEach((el) => el.addEventListener('input', () => { w[el.dataset.w] = el.value; if (el.dataset.words) wordCounter(el, $('[data-wcount]', root), +el.dataset.words); }));
     $$('[data-file]', root).forEach((el) => el.addEventListener('change', () => { const f = el.files[0]; if (!f) return; if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) { toast('Допустимы PDF, JPG и PNG', 'alert'); return; } if (f.size > 10 * 1024 * 1024) { toast('Файл больше 10 МБ', 'alert'); return; } w.files[+el.dataset.file] = f; re(); }));
     $('[data-agree]', root)?.addEventListener('change', (e) => { w.agree = e.target.checked; });
     $('[data-back]', root)?.addEventListener('click', () => { w.step--; re(); });
     $('[data-next]', root)?.addEventListener('click', () => {
       if (w.step === 1 && !w.type) { toast('Выберите тип заявки', 'alert'); return; }
-      if (w.step === 2 && w.type === 'aid') { if (!w.aid) { toast('Выберите вид помощи', 'alert'); return; } const miss = aidType(w.aid).docs.find((l, i) => !w.files[i]); if (miss) { toast('Приложите документ: ' + miss, 'alert'); return; } }
+      if (w.step === 2 && w.type === 'aid') { if (!w.aid) { toast('Выберите вид помощи', 'alert'); return; } const miss = aidType(w.aid).docs.find((l, i) => !w.files[i]); if (miss) { toast('Приложите документ: ' + miss, 'alert'); return; } if (countWords(w.reason) > AID_COMMENT_WORDS) { toast(`Комментарий — не более ${AID_COMMENT_WORDS} слов`, 'alert'); return; } }
       w.step++; re();
     });
     $('[data-submit]', root)?.addEventListener('click', async (e) => {

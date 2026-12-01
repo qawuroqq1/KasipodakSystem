@@ -17,6 +17,7 @@ final class RefController
             'organization_types' => Db::all('SELECT id, name FROM organization_types ORDER BY sort, id'),
             'aid_types' => self::aidTypes(),
             'aid_rule' => self::reference()['aid_rule'],
+            'aid_deadline' => self::reference()['aid_deadline'] ?? '',
         ];
     }
 

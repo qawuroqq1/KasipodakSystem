@@ -56,8 +56,8 @@ $permissions = [
 ];
 $roles = [
     'member' => ['Член профсоюза', 0, 'organization', ['content.view', 'birthdays.view']],
-    'finance' => ['Финансовый пользователь', 1, 'any', ['finance.view', 'finance.manage']],
-    'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view']],
+    // Финансы ППО ведёт председатель: отдельная роль «Финансовый пользователь» упразднена (поправки заказчика 01.12.2026)
+    'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'finance.view', 'finance.manage']],
     'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view']],
     'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view']],
 ];
@@ -71,6 +71,15 @@ foreach ($roles as $code => [$name, $level, $scope, $perms]) {
     else $rid = Db::insert('roles', ['code' => $code, 'name' => $name, 'level' => $level, 'scope_type' => $scope, 'is_system' => 1]);
     Db::run('DELETE FROM role_permissions WHERE role_id = ?', [$rid]);
     foreach ($perms as $p) Db::insert('role_permissions', ['role_id' => (int) $rid, 'permission_id' => (int) Db::value('SELECT id FROM permissions WHERE code = ?', [$p])]);
+}
+// Упразднённые роли: снимаем назначения и удаляем саму роль (для баз, созданных до поправок)
+foreach (['finance'] as $code) {
+    $rid = Db::value('SELECT id FROM roles WHERE code = ?', [$code]);
+    if (!$rid) continue;
+    Db::run('DELETE FROM user_roles WHERE role_id = ?', [$rid]);
+    Db::run('DELETE FROM role_permissions WHERE role_id = ?', [$rid]);
+    Db::run('DELETE FROM roles WHERE id = ?', [$rid]);
+    echo "✓ роль «{$code}» упразднена\n";
 }
 echo "✓ роли и права\n";
 

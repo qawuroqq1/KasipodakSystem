@@ -53,6 +53,14 @@ final class V
         return $this;
     }
 
+    /** Ограничение по числу слов (вызывать после str для того же поля). */
+    public function words(string $k, string $label, int $max): self
+    {
+        if (!isset($this->errors[$k]) && ($this->out[$k] ?? null) !== null && count(preg_split('/\s+/u', trim((string) $this->out[$k]), -1, PREG_SPLIT_NO_EMPTY)) > $max)
+            $this->errors[$k] = "Поле «{$label}» — не более {$max} слов";
+        return $this;
+    }
+
     public function name(string $k, string $label, bool $required = true): self
     {
         $this->str($k, $label, $required, 100);
