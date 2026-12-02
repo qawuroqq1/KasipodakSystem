@@ -344,8 +344,7 @@
           </div></div>
           <div class="card card-pad stack" style="gap:10px"><b>Заявления по утверждённым формам</b>
             <button class="btn btn-block" style="justify-content:flex-start" data-doc="join">${icon('file')}Заявление о вступлении в Профсоюз</button>
-            <button class="btn btn-block" style="justify-content:flex-start" data-doc="join" data-lang="kz">${icon('file')}Кәсіподаққа кіру туралы өтініш (қаз.)</button>
-            <button class="btn btn-block" style="justify-content:flex-start" data-doc="dues">${icon('percent')}Заявление на удержание взносов</button></div>
+            <button class="btn btn-block" style="justify-content:flex-start" data-doc="dues">${icon('percent')}Заявление на удержание членских профсоюзных взносов</button></div>
           ${d.history && d.history.length ? `<div class="card"><div class="card-head"><h3>История членства</h3></div><div class="card-body"><div class="timeline">${d.history.map((h) => `<div class="tl-item"><span class="tl-dot ${h.event === 'joined' ? 'approved' : h.event === 'left' || h.event === 'rejected' ? 'rejected' : 'pending'}">${icon(h.event === 'joined' ? 'check' : h.event === 'left' ? 'logout' : 'plus')}</span><div><div class="t">${esc({ applied: 'Заявление', joined: 'Принят(а)', left: 'Выбыл(а)', rejected: 'Отклонено', transferred: 'Перевод' }[h.event] || h.event)}</div><div class="s">${dateRu(h.created_at)}</div>${h.note ? `<div class="c">${esc(h.note)}</div>` : ''}</div></div>`).join('')}</div></div></div>` : ''}
         </div>
       </div>`;
@@ -419,7 +418,7 @@
     render(ctx, d) {
       const tags = ['Все', ...new Set(d.items.map((a) => a.tag))]; const q = annState.q.toLowerCase();
       const list = d.items.filter((a) => (annState.tag === 'Все' || a.tag === annState.tag) && (!q || (a.title + ' ' + a.body).toLowerCase().includes(q)));
-      return `${head('Объявления', 'Новости и решения Профкома, городского и республиканского профсоюза', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Новое объявление</button>` : '')}
+      return `${head('Объявления', 'Новости и решения Профкома, Горкома и ЦК', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Новое объявление</button>` : '')}
       <div class="row-between wrap" style="margin-bottom:16px"><div class="chips">${tags.map((t) => `<button class="chip ${annState.tag === t ? 'active' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="input-icon" style="width:260px;max-width:100%">${icon('search')}<input class="input" data-q placeholder="Поиск по объявлениям" value="${esc(annState.q)}"></div></div>
       <div class="stack">${list.map((a) => `<article class="card ann ${a.pinned ? 'pinned' : ''}">
         <div class="row-between"><div class="row wrap" style="gap:8px">${a.pinned ? `<span class="pin">${icon('pin', 'i-sm')}Закреплено</span>` : ''}<span class="tag">${esc(a.tag)}</span><span class="tag tag-scope">${esc(a.scope_name)}</span><span class="subtle" style="font-size:12.5px">${fmtDate(dt(a.created_at))}</span></div>${a.can_edit ? `<button class="icon-btn" data-menu="${a.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div>

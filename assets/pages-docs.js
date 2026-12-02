@@ -103,7 +103,7 @@
     },
     dues: {
       group: 'Заявления', icon: 'percent', langs: ['ru', 'kz'],
-      title: { ru: 'Заявление на удержание членских взносов', kz: 'Мүшелік жарнаны ұстау туралы өтініш' },
+      title: { ru: 'Заявление на удержание членских профсоюзных взносов', kz: 'Мүшелік жарнаны ұстау туралы өтініш' },
       desc: 'Утверждённая форма — директору организации образования',
       fields: (l) => [F.org(l), { k: 'director', label: l === 'kz' ? 'Директордың Т.А.Ә.' : 'ФИО директора' }, F.fio(l), F.position(l)],
       build: (f, l) => l === 'kz' ? [
@@ -326,7 +326,7 @@
           `<details class="legal" open><summary>${icon('info', 'i-sm')}Содержание</summary>${AID_INTRO.map((p) => `<p class="doc-p">${esc(p)}</p>`).join('')}<ul class="doc-ul">${AID_TEXT.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>
            <div class="doc-list">${by('aid_rules').map(dbItem).join('')}${tplCards.filter(([, t]) => t.group === 'Матпомощь').map(([k, t]) => item({ kind: 'gen', title: t.title.ru, meta: esc(t.desc) + ' · заполняется онлайн', actions: `<button class="btn btn-sm" data-tpl="${k}">${icon('edit', 'i-sm')}Заполнить</button>` })).join('')}</div>`,
           me().member_status === 'active' ? `<a class="btn btn-sm btn-primary" href="#/requests/new?type=aid">${icon('heart', 'i-sm')}Подать заявку</a>` : ''),
-        sec('builder', 'edit', 'amber', adminTpl ? 'Конструктор документов' : 'Мои заявления', adminTpl ? 'Протоколы, постановления, план работы и заявления по утверждённым образцам. Заполните поля — документ формируется сразу, с предпросмотром, на русском или казахском.' : 'Заявление о вступлении в Профсоюз и заявление на удержание членских взносов по утверждённым формам. Заполните поля и скачайте в Word.',
+        sec('builder', 'edit', 'amber', adminTpl ? 'Конструктор документов' : 'Заявления о вступлении в Профсоюз', adminTpl ? 'Протоколы, постановления, план работы и заявления по утверждённым образцам. Заполните поля — документ формируется сразу, с предпросмотром, на русском или казахском.' : 'Заявление о вступлении в Профсоюз и заявление на удержание членских профсоюзных взносов по утверждённым формам. Заполните поля и скачайте в Word.',
           groups.map((g) => `<div class="tpl-group"><div class="section-title">${esc(g)}</div><div class="tpl-grid">${tplCards.filter(([, t]) => t.group === g).map(([k, t]) => `<button class="tpl" data-tpl="${k}">${icon(t.icon)}<b>${esc(t.title.ru)}</b><span>${esc(t.desc)}</span><span class="tpl-langs">${t.langs.map((l) => `<em>${l === 'kz' ? 'ҚАЗ' : 'РУС'}</em>`).join('')}</span></button>`).join('')}</div></div>`).join('') || '<p class="subtle">Ничего не найдено</p>'),
         sec('samples', 'download', '', 'Образцы (оригиналы)', 'Исходные файлы профсоюза в формате Word — для заполнения вручную.',
           `<div class="doc-list">${samples.map(([t, file, l]) => item({ kind: 'doc', title: t, lang: l, meta: 'Образец профсоюза · Word', actions: `<a class="btn btn-sm" href="assets/docs/samples/${file}" download>${icon('download', 'i-sm')}Скачать</a>` })).join('') || '<p class="subtle">Ничего не найдено</p>'}</div>`),
