@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const A = window.App;
-  const { icon, esc, fmtDate, fmtTime, relTime, money, plural, $, $$, STATUS, MEMBER_STATUS, statusBadge, aidType, position, category, ref, MONTHS, MONTHS_NOM, WEEKDAYS,
+  const { icon, brandMark, esc, fmtDate, fmtTime, relTime, money, plural, $, $$, STATUS, MEMBER_STATUS, statusBadge, aidType, position, category, ref, MONTHS, MONTHS_NOM, WEEKDAYS,
     stazh, dateRu, errMsg, me, can, fullName, avatar, toast, openModal, openDrawer, confirmDialog, openMenu, downloadWord, downloadText, csvCell, viewPdf, go, render, refresh,
     setHashSilently, pages } = A;
 
@@ -133,7 +133,7 @@
     <div class="auth">
       <section class="auth-side">
         <div class="grid-bg"></div>
-        <div class="row" style="gap:10px"><span class="brand-mark" style="background:#fff;color:#0F2E28">${icon('logo')}</span><b style="font-size:15px">Kasipodak</b></div>
+        <div class="row" style="gap:10px"><span class="brand-mark" style="background:#fff">${brandMark()}</span><b style="font-size:15px">Kasipodak</b></div>
         <div><h1>Цифровая система Профсоюза работников образования</h1>
           <p class="lead">Регистрация членов профсоюза, заявки на материальную помощь, документы ППО и управление структурой — от первичной организации до республики.</p></div>
         <div class="auth-feats">
@@ -150,7 +150,7 @@
     mount(root) {
       document.title = 'Вход · Kasipodak';
       root.innerHTML = authShell(`
-        <div class="mobile-only auth-logo"><span class="brand-mark">${icon('logo')}</span><b>Kasipodak</b></div>
+        <div class="mobile-only auth-logo"><span class="brand-mark">${brandMark()}</span><b>Kasipodak</b></div>
         <div><h2>Вход в систему</h2><p class="muted mt-8">Используйте email или номер телефона, указанные при регистрации</p></div>
         <form class="stack" data-form novalidate>
           <div class="field"><label for="l-login">Email или телефон</label><input id="l-login" class="input" name="login" autocomplete="username" required></div>
@@ -176,7 +176,7 @@
       document.title = 'Регистрация · Kasipodak';
       const R = ref();
       root.innerHTML = authShell(`
-        <div class="mobile-only auth-logo"><span class="brand-mark">${icon('logo')}</span><b>Kasipodak</b></div>
+        <div class="mobile-only auth-logo"><span class="brand-mark">${brandMark()}</span><b>Kasipodak</b></div>
         <div><a href="#/login" class="link-sm">${icon('chevron-left', 'i-sm')} Ко входу</a><h2 class="mt-8">Регистрация члена Профсоюза</h2><p class="muted mt-8">После проверки Профкомом вашей организации вы получите профбилет и полный доступ</p></div>
         <form class="stack reg-form" data-form novalidate>
           <fieldset><legend>Личные данные</legend><div class="form-grid">
@@ -318,19 +318,21 @@
   const ORN = (() => { const curl = (y) => `<g transform="translate(31 ${y})"><path d="M0 0c0-9 10-12 13-6 2 4-2 8-6 6"/><path d="M0 0c0-9-10-12-13-6-2 4 2 8 6 6"/><path d="M0 0v16"/><path d="M0 16c0 9 10 12 13 6 2-4-2-8-6-6"/><path d="M0 16c0 9-10 12-13 6-2-4 2-8 6-6"/></g>`;
     let g = ''; for (let y = 12; y < 300; y += 46) g += curl(y);
     return `<svg viewBox="0 0 62 290" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><line x1="6" y1="0" x2="6" y2="290" class="ol"/><line x1="56" y1="0" x2="56" y2="290" class="ol"/><g class="oc">${g}</g></svg>`; })();
+  // чип билета: золотые контакты и шаңырақ в центре
+  const CHIP = `<svg viewBox="0 0 46 36" aria-hidden="true"><defs><linearGradient id="ks-chip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".45" stop-color="#e9b930"/><stop offset="1" stop-color="#b8861a"/></linearGradient></defs><rect x="1" y="1" width="44" height="34" rx="7" fill="url(#ks-chip)"/><g fill="none" stroke="#8a6410" stroke-width="1.1" opacity=".75"><path d="M1 12h11M1 24h11M34 12h11M34 24h11M23 1v6M23 29v6"/><circle cx="23" cy="18" r="9"/><path d="M19 10.5c2.5 4 2.5 11 0 15M27 10.5c-2.5 4-2.5 11 0 15M15 15c5 2 11 2 16 0M15 21c5-2 11-2 16 0"/></g></svg>`;
   function ticketHTML(u) {
     const orgName = u.organization ? (u.organization.short_name || u.organization.name) : '—';
-    const ini = ((u.last_name || '')[0] || '') + ((u.first_name || '')[0] || '');
-    return `<div class="ticket">
+    return `<div class="ticket" data-ticket>
       <div class="ticket-orn">${ORN}</div>
       <div class="ticket-in">
-        <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${icon('logo')}</span><b>Kasipodak</b></span><span class="ticket-label">Профсоюзный билет</span></div>
-        <div class="ticket-person"><span class="ticket-av">${esc(ini.toUpperCase())}</span><div class="ticket-who"><div class="ticket-name">${esc(fullName(u))}</div><div class="ticket-org">${esc(orgName)}</div></div></div>
+        <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b><span class="ticket-label">Профсоюзный билет</span></span></span>
+          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан" onerror="this.closest('.ticket-union').classList.add('missing')"></div>` : ''}</div>
+        <div class="ticket-person"><span class="ticket-chip">${CHIP}</span><div class="ticket-who"><div class="ticket-name">${esc(fullName(u))}</div><div class="ticket-org">${esc(orgName)}</div></div></div>
         <div class="ticket-label gold">№ билета</div>
         <div class="ticket-no num" aria-label="Номер профбилета">${esc(A.ticketNo(u.ticket_number) || '—')}</div>
         <div class="ticket-since">В Профсоюзе с ${dateRu(u.union_joined_at || u.joined_current_at)}</div>
-        ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан" onerror="this.closest('.ticket-union').classList.add('missing')"></div>` : ''}
-      </div></div>`;
+      </div>
+      <div class="ticket-fx ticket-holo" aria-hidden="true"></div><div class="ticket-fx ticket-shine" aria-hidden="true"></div><div class="ticket-fx ticket-light" aria-hidden="true"></div></div>`;
   }
   function ticketCard(u) {
     if (u.member_status !== 'active') return `<div class="card card-pad"><div class="row" style="gap:12px"><span class="ico-box amber">${icon('clock')}</span><div><b>${esc(MEMBER_STATUS[u.member_status])}</b><div class="subtle" style="font-size:12.5px">${u.ticket_number ? 'Профбилет № ' + esc(A.ticketNo(u.ticket_number)) + (u.member_status === 'pending' ? ' — начнёт действовать после приёма Профкомом' : ' (неактивен)') : 'Профбилет будет выдан после приёма'}</div></div></div></div>`;
@@ -342,11 +344,20 @@
     const w = window.open('', '_blank'); if (!w) { toast('Разрешите всплывающие окна для печати', 'alert'); return; }
     const logo = UNION_LOGO ? new URL(UNION_LOGO, location.href).href : '';
     w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Профбилет ${esc(A.ticketNo(u.ticket_number))}</title><style>${css}
-      @page { size: A4; margin: 20mm; } body { background: #fff; padding: 0; } .ticket { width: 105mm; min-height: 66mm; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      @page { size: A4; margin: 20mm; } body { background: #fff; padding: 0; } .ticket { width: 105mm; min-height: 66mm; box-shadow: none; animation: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .ticket-fx { display: none !important; } .ticket-no { animation: none !important; color: #fff !important; background: none !important; }
       </style></head><body>${UNION_LOGO ? ticketHTML(u).replace(esc(UNION_LOGO), esc(logo)) : ticketHTML(u)}<script>window.onload=()=>{setTimeout(()=>{window.print();},300)}<\/script></body></html>`);
     w.document.close();
   }
   document.addEventListener('click', (e) => { if (e.target.closest('[data-ticket-print]')) printTicket(me()); });
+  // наклон и блик билета за курсором / пальцем
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.addEventListener('pointermove', (e) => {
+    const t = e.target.closest && e.target.closest('[data-ticket]'); if (!t || reduceMotion()) return;
+    const r = t.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    t.style.transform = `perspective(1000px) rotateY(${((x - 0.5) * 12).toFixed(2)}deg) rotateX(${((0.5 - y) * 9).toFixed(2)}deg)`;
+    t.style.setProperty('--tx', (x * 100).toFixed(1) + '%'); t.style.setProperty('--ty', (y * 100).toFixed(1) + '%');
+  });
+  document.addEventListener('pointerout', (e) => { const t = e.target.closest && e.target.closest('[data-ticket]'); if (t && !t.contains(e.relatedTarget)) t.style.transform = ''; });
   A.ui.ticketCard = ticketCard;
   function adminBlock(d) {
     const an = d.an; const act = an.members.active || 0; const pend = an.members.pending || 0;

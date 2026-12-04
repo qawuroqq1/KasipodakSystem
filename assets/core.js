@@ -68,6 +68,10 @@
     loader: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
     sparkles: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   };
+  /** Логотип платформы Kasipodak — «Нео-шаңырақ» (купол юрты). Градиент с уникальным id на каждый вызов. */
+  let bmSeq = 0;
+  const brandMark = (cls = '') => { const id = 'ksbm' + (++bmSeq);
+    return `<svg class="bm ${cls}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d1c4"/><stop offset=".55" stop-color="#1aa39a"/><stop offset="1" stop-color="#f2c230"/></linearGradient></defs><g fill="none" stroke="url(#${id})" stroke-linecap="round"><circle cx="32" cy="32" r="26" stroke-width="5"/><path d="M20 12c7 12 7 28 0 40M44 12c-7 12-7 28 0 40M12 22c12 6 28 6 40 0M12 42c12-6 28-6 40 0" stroke-width="3.6"/></g></svg>`; };
   const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
 
 
@@ -457,7 +461,7 @@
     const orgName = u.organization ? (u.organization.short_name || u.organization.name) : '';
     $('#sidebar').innerHTML = `
       <a class="brand" href="#/dashboard">
-        <span class="brand-mark">${icon('logo')}</span>
+        <span class="brand-mark">${brandMark()}</span>
         <span><div class="brand-name">Kasipodak</div><div class="brand-org">${esc(orgName)}</div></span>
       </a>
       <nav class="nav">
@@ -672,7 +676,7 @@
     let theme = null; try { theme = localStorage.getItem('kp.theme'); } catch (e) {}
     if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
-    $('#root').innerHTML = `<div class="boot">${icon('logo', 'i-lg')}</div>`;
+    $('#root').innerHTML = `<div class="boot">${brandMark('boot-mark')}</div>`;
     if (API.token.get()) {
       try { const r = await API.get('/auth/me'); await setUser(r.user); } catch (e) { if (e.status !== 401) toast(errMsg(e), 'alert'); API.token.set(null); }
     }
@@ -683,7 +687,7 @@
   async function reloadMe() { const r = await API.get('/auth/me'); state.user = r.user; return r.user; }
 
   Object.assign(App, {
-    icon, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
+    icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
     state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
     chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
