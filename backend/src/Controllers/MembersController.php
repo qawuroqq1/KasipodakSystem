@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace KS\Controllers;
 
-use KS\Core\{Access, Audit, Auth, Db, HttpError, Notify, RateLimit, Request, V};
+use KS\Core\{Access, Audit, Auth, Db, HttpError, Notify, RateLimit, Request, Tickets, V};
 
 /** Профиль ЧП и управление членами профсоюза в пределах зоны доступа. */
 final class MembersController
@@ -45,6 +45,8 @@ final class MembersController
         if ($v->has('position_id')) $v->int('position_id', 'Должность');
         $d = $v->done();
         if (isset($d['position_id']) && !Db::value('SELECT id FROM positions WHERE id = ? AND is_active = 1', [$d['position_id']])) throw new HttpError(422, 'Выберите должность из списка');
+        if (isset($d['position_id']) && !empty($req->body['registry_category_id']) && (int) Db::value('SELECT category_id FROM positions WHERE id = ?', [$d['position_id']]) !== (int) $req->body['registry_category_id'])
+            throw new HttpError(422, 'Должность не относится к выбранному реестру', ['position_id' => 'Не из этого реестра']);
         if (isset($d['email']) && Db::value('SELECT id FROM users WHERE email = ? AND id <> ?', [$d['email'], $u['id']])) throw new HttpError(409, 'Этот email уже используется');
         if (isset($d['phone']) && Db::value('SELECT id FROM users WHERE phone = ? AND id <> ?', [$d['phone'], $u['id']])) throw new HttpError(409, 'Этот телефон уже используется');
         Db::tx(function () use ($d, $u) {
@@ -159,16 +161,19 @@ final class MembersController
         $d = (new V($req->body))->date('union_joined_at', 'Дата первого вступления', false, '1950-01-01', date('Y-m-d'))->bool('use_previous_ticket')->done();
         $id = (int) $row['id'];
         $ticket = $row['ticket_number'];
-        if (!$ticket && $d['use_previous_ticket'] && $row['previous_ticket']) {
-            if (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ?', [$row['previous_ticket']])) throw new HttpError(409, 'Указанный прежний профбилет закреплён за другим человеком — проверьте данные');
-            $ticket = $row['previous_ticket'];
+        // Профбилет один на всю жизнь: если Профком подтвердил прежний билет, он восстанавливается вместо выданного при регистрации
+        $prev = Tickets::normalize($row['previous_ticket']);
+        if ($d['use_previous_ticket'] && $prev && $prev !== $ticket) {
+            if (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$prev, $id])) throw new HttpError(409, 'Указанный прежний профбилет закреплён за другим человеком — проверьте данные');
+            $ticket = $prev;
         }
-        $ticket = $ticket ?: 'ПБ-' . str_pad((string) $id, 7, '0', STR_PAD_LEFT);
         $today = date('Y-m-d');
-        Db::tx(function () use ($id, $ticket, $today, $d, $row, $u) {
+        $ticket = Db::tx(function () use ($id, $ticket, $today, $d, $row, $u) {
+            $ticket = $ticket ?: Tickets::issue($id); // заявления, поданные до появления автонумерации
             Db::update('user_profiles', ['member_status' => 'active', 'ticket_number' => $ticket, 'joined_current_at' => $today, 'left_at' => null,
                 'union_joined_at' => $d['union_joined_at'] ?? $row['union_joined_at'] ?? $today], 'user_id = ?', [$id]);
             Db::insert('membership_history', ['user_id' => $id, 'organization_id' => (int) $row['organization_id'], 'event' => 'joined', 'note' => 'Профбилет ' . $ticket, 'actor_id' => $u['id'], 'created_at' => Db::now()]);
+            return $ticket;
         });
         Notify::user($id, 'Добро пожаловать в Профсоюз! Ваш профбилет: ' . $ticket, '#/profile', 'check-circle');
         Audit::log($u['id'], 'member.approve', 'user', $id, ['ticket' => $ticket], $req->ip);
@@ -293,6 +298,9 @@ final class MembersController
         $d = $v->done();
         if (isset($d['organization_id']) && !Db::value('SELECT id FROM organizations WHERE id = ?', [$d['organization_id']])) throw new HttpError(422, 'Организация не найдена');
         if (isset($d['position_id']) && !Db::value('SELECT id FROM positions WHERE id = ?', [$d['position_id']])) throw new HttpError(422, 'Должность не найдена');
+        // если в форме выбран реестр — должность обязана относиться к нему
+        if (isset($d['position_id']) && !empty($in['registry_category_id']) && (int) Db::value('SELECT category_id FROM positions WHERE id = ?', [$d['position_id']]) !== (int) $in['registry_category_id'])
+            throw new HttpError(422, 'Должность не относится к выбранному реестру', ['position_id' => 'Не из этого реестра']);
         return $d;
     }
 
@@ -300,7 +308,7 @@ final class MembersController
     {
         $now = Db::now();
         $id = Db::insert('users', ['email' => $d['email'], 'phone' => $d['phone'], 'password_hash' => password_hash($password, PASSWORD_DEFAULT), 'created_at' => $now, 'updated_at' => $now]);
-        $ticket = 'ПБ-' . str_pad((string) $id, 7, '0', STR_PAD_LEFT);
+        $ticket = Tickets::issue($id);
         Db::insert('user_profiles', ['user_id' => $id, 'last_name' => $d['last_name'], 'first_name' => $d['first_name'], 'middle_name' => $d['middle_name'] ?? null,
             'birth_date' => $d['birth_date'], 'organization_id' => $d['organization_id'], 'position_id' => $d['position_id'], 'member_status' => $status,
             'ticket_number' => $ticket, 'union_joined_at' => $d['union_joined_at'] ?? date('Y-m-d'), 'joined_current_at' => date('Y-m-d')]);

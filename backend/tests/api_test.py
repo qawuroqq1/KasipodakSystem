@@ -3,7 +3,7 @@
 Интеграционные тесты API KasipodakSystem.
 Запуск: backend/tests/run.sh — поднимает PHP-сервер на SQLite, применяет миграции и прогоняет сценарии.
 """
-import json, os, re, sys, uuid, urllib.parse, urllib.request, urllib.error
+import re, json, os, re, sys, uuid, urllib.parse, urllib.request, urllib.error
 
 BASE = os.environ.get('KS_API', 'http://127.0.0.1:8099/api')
 MAIL_LOG = os.environ.get('KS_MAIL_LOG')
@@ -53,8 +53,9 @@ def reg(email, phone, org, last, first, birth='1990-03-15', pos=None, **extra):
     ref = S['ref']
     pos = pos or next(p['id'] for p in ref['positions'] if p['name'] == 'Учителя всех специальностей')
     otype = S['org_types'][org]
+    cat = next(p['category_id'] for p in ref['positions'] if p['id'] == pos)
     body = dict(last_name=last, first_name=first, middle_name='Тестовна', birth_date=birth, email=email, phone=phone, password='Secret123',
-                organization_id=org, organization_type_id=otype, position_id=pos, consent=True, **extra)
+                organization_id=org, organization_type_id=otype, registry_category_id=cat, position_id=pos, consent=True, **extra)
     return call('POST', '/auth/register', body, expect=200)[1]
 
 print('KasipodakSystem API tests →', BASE)
@@ -87,7 +88,15 @@ check('республика создаёт организации в Астан�
 def t_reg_validation():
     pos = S['ref']['positions'][0]['id']
     base = dict(last_name='Иванова', first_name='Анна', birth_date='1991-01-01', email='x@test.kz', phone='+77011112233', password='Secret123',
-                organization_id=S['A'], organization_type_id=2, position_id=pos, consent=True)
+                organization_id=S['A'], organization_type_id=2, registry_category_id=S['ref']['positions'][0]['category_id'], position_id=pos, consent=True)
+    other_cat = next(p for p in S['ref']['positions'] if p['category_id'] != S['ref']['positions'][0]['category_id'])
+    s, r = call('POST', '/auth/register', {**base, 'position_id': other_cat['id']})
+    assert s == 422 and 'реестр' in r['error'], r                                          # должность не из выбранного реестра
+    assert call('POST', '/auth/register', {**base, 'registry_category_id': ''})[0] == 422   # реестр обязателен
+    assert call('POST', '/auth/register', {**base, 'registry_category_id': 99})[0] == 422
+    s, r = call('POST', '/auth/register', {**base, 'password': 'abcdefgh'})                 # без цифр
+    assert s == 422 and r['error'] == 'Пароль должен содержать не менее 8 символов, включая буквы и цифры', r
+    assert call('POST', '/auth/register', {**base, 'password': 'abc123'})[0] == 422          # короче 8
     assert call('POST', '/auth/register', {**base, 'birth_date': ''})[0] == 422
     assert call('POST', '/auth/register', {**base, 'position_id': 'Учитель'})[0] == 422
     assert call('POST', '/auth/register', {**base, 'position_id': 99999})[0] == 422
@@ -101,13 +110,19 @@ def t_register():
     r = reg('city@test.kz', '+77010000002', S['A'], 'Городская', 'Админ')
     S['city_id'] = r['user']['id']
     assert r['user']['member_status'] == 'pending' and r['user']['position']['category'] == 'Основной персонал'
+    assert re.fullmatch(r'\d{9}', r['user']['ticket_number'] or ''), r['user']   # профбилет — 9 цифр сразу при регистрации
     S['m1'] = reg('m1@test.kz', '+77010000011', S['A'], 'Ахметова', 'Айгуль', birth='1988-%02d-10' % 1)['user']['id']
     S['m2'] = reg('m2@test.kz', '+77010000012', S['B'], 'Борисова', 'Дана')['user']['id']
     S['m3'] = reg('m3@test.kz', '+77010000013', S['C'], 'Алматинская', 'Сауле')['user']['id']
-    S['m4'] = reg('m4@test.kz', '+77010000014', S['A'], 'Касымова', 'Жанар', previous_member=True, previous_ticket='ПБ-9999999', union_joined_at='2015-09-01')['user']['id']
+    S['m4'] = reg('m4@test.kz', '+77010000014', S['A'], 'Касымова', 'Жанар', previous_member=True, previous_ticket='999999999', union_joined_at='2015-09-01')['user']['id']
     assert call('POST', '/auth/register', {'email': 'm1@test.kz'})[0] == 422
-    s, _ = call('POST', '/auth/register', dict(last_name='Дубль', first_name='Тест', birth_date='1990-01-01', email='m1@test.kz', phone='+77019999999', password='Secret123', organization_id=S['A'], organization_type_id=2, position_id=1, consent=True))
+    s, _ = call('POST', '/auth/register', dict(last_name='Дубль', first_name='Тест', birth_date='1990-01-01', email='m1@test.kz', phone='+77019999999', password='Secret123', organization_id=S['A'], organization_type_id=2, registry_category_id=1, position_id=1, consent=True))
     assert s == 409
+    # номера уникальны и идут подряд, даже при параллельной регистрации
+    import concurrent.futures as cf
+    def one(i): return reg(f'par{i}@test.kz', '+7701555%04d' % i, S['A'], 'Параллельная', 'Тест')['user']['ticket_number']
+    with cf.ThreadPoolExecutor(6) as ex: nums = list(ex.map(one, range(6)))
+    assert len(set(nums)) == 6 and all(re.fullmatch(r'\d{9}', n) for n in nums), nums
 check('регистрация ЧП: статус «ожидает», «Персонал по реестру» из категории должности, дубль email → 409', t_register)
 
 def t_approve_and_roles():
@@ -123,7 +138,7 @@ def t_city_scope():
     call('POST', f'/members/{S["m1"]}/approve', {}, c, expect=200)
     call('POST', f'/members/{S["m2"]}/approve', {}, c, expect=200)
     r = call('POST', f'/members/{S["m4"]}/approve', {'use_previous_ticket': True}, c, expect=200)[1]
-    assert r['ticket_number'] == 'ПБ-9999999', r
+    assert r['ticket_number'] == '999999999', r   # прежний билет восстановлен (один на всю жизнь)
     assert call('POST', f'/members/{S["m3"]}/approve', {}, c)[0] == 404       # Алматы — вне зоны
     assert call('GET', f'/members/{S["m3"]}', token=c)[0] == 404
     items = call('GET', '/members?per_page=100', token=c, expect=200)[1]['items']
@@ -213,7 +228,7 @@ def t_profile():
     assert p['phone'] == '+77010000099' and p['registry_category'] == 'Управленческий персонал', p
     assert call('PATCH', '/profile', {'email': 'm1@test.kz'}, t)[0] == 409
     pr = call('GET', '/profile', token=t, expect=200)[1]['profile']
-    assert pr['birth_date'] and pr['organization_full'] == 'Тестовая школа А' and pr['ticket_number'] == 'ПБ-9999999'
+    assert pr['birth_date'] and pr['organization_full'] == 'Тестовая школа А' and pr['ticket_number'] == '999999999'
 check('профиль: ФИО/дату рождения меняет только Профком, контакты и должность — сам, «Персонал по реестру» пересчитывается', t_profile)
 
 def t_requests():
@@ -230,19 +245,69 @@ def t_requests():
     assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['mem'], files=bad)[0] == 422
     assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id'], 'reason': ' '.join(['слово'] * 101)}, S['mem'], files=files)[0] == 422   # комментарий ≤ 100 слов
     rid = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id'], 'reason': 'Лечение'}, S['mem'], files=files, expect=200)[1]['id']
-    assert call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['mem'], files=files)[0] == 422   # не чаще раза в год
+    s, r = call('POST', '/requests', {'type': 'aid', 'aid_type': aid['id']}, S['mem'], files=files)
+    assert s == 422 and 'Повторно' in r['error'] and 'п. 7' in r['error'], r                  # то же основание — не чаще раза в год
+    el = {x['aid_type']: x['problem'] for x in call('GET', '/requests/aid-eligibility', token=S['mem'], expect=200)[1]['items']}
+    assert el[aid['id']] and el['oncology'] is None and el['death_relative'] is None, el   # другое основание — можно (п. 7)
     req = call('GET', f'/requests/{rid}', token=S['mem'], expect=200)[1]['request']
     assert req['amount'] == aid['amount'] and len(req['files']) == len(aid['docs'])
     s, body = call('GET', f'/requests/{rid}/files/{req["files"][0]["id"]}', token=S['ppo'])
     assert s == 200 and body.startswith(b'%PDF')
     assert call('GET', f'/requests/{rid}', token=t2)[0] == 404
     assert call('POST', f'/requests/{rid}/status', {'status': 'rejected'}, S['ppo'])[0] == 422   # без причины
-    call('POST', f'/requests/{rid}/status', {'status': 'approved'}, S['ppo'], expect=200)
-    call('POST', f'/requests/{rid}/status', {'status': 'paid'}, S['ppo'], expect=200)
+    s, r = call('POST', f'/requests/{rid}/status', {'status': 'approved'}, S['ppo'])
+    assert s == 403 and 'горком' in r['error'], r                                            # профком больше не одобряет матпомощь
+    assert call('POST', f'/requests/{rid}/status', {'status': 'sent'}, S['city'])[0] == 403   # отправляет профком своей ППО
+    assert call('GET', f'/requests/{rid}', token=S['ppo'], expect=200)[1]['request']['actions'] == ['review', 'sent', 'rejected']
+    call('POST', f'/requests/{rid}/status', {'status': 'sent', 'comment': 'Рассмотрено на заседании профкома', 'petition': 'Ходатайствуем об оказании помощи'}, S['ppo'], expect=200)
+    rq = call('GET', f'/requests/{rid}', token=S['city'], expect=200)[1]['request']
+    assert rq['status'] == 'sent' and rq['status_label'] == 'Отправлена в горком' and rq['actions'] == ['approved', 'rejected'] and rq['petition'], rq
+    assert any(i['id'] == rid for i in call('GET', '/requests?scope=org&status=city', token=S['city'], expect=200)[1]['items'])
+    assert call('POST', f'/requests/{rid}/status', {'status': 'rejected', 'comment': 'x'}, S['ppo'])[0] == 403   # уже в горкоме
+    assert call('POST', f'/requests/{rid}/status', {'status': 'rejected'}, S['city'])[0] == 422               # причина обязательна
+    call('POST', f'/requests/{rid}/status', {'status': 'approved', 'comment': 'Одобрено'}, S['city'], expect=200)
+    rq = call('GET', f'/requests/{rid}', token=S['mem'], expect=200)[1]['request']
+    assert rq['status'] == 'approved' and rq['decided_at'] and rq['decided_by'], rq
+    assert call('POST', f'/requests/{rid}/status', {'status': 'approved'}, S['city'])[0] == 400               # повторно не одобрить
+    call('POST', f'/requests/{rid}/status', {'status': 'paid'}, S['city'], expect=200)
     assert call('POST', f'/requests/{rid}/status', {'status': 'review'}, S['ppo'])[0] == 400
     assert len(call('GET', '/requests?scope=org', token=S['ppo'], expect=200)[1]['items']) == 1
+    # отказ горкома с причиной
+    files2 = {f'files[{i}]': (f'doc{i}.pdf', PDF, 'application/pdf') for i in range(len(S['ref']['aid_types'][1]['docs']))}
+    rid2 = call('POST', '/requests', {'type': 'aid', 'aid_type': 'oncology'}, S['mem'], files=files2, expect=200)[1]['id']
+    call('POST', f'/requests/{rid2}/status', {'status': 'sent'}, S['ppo'], expect=200)
+    call('POST', f'/requests/{rid2}/status', {'status': 'rejected', 'comment': 'Не приложено заключение'}, S['city'], expect=200)
+    rq = call('GET', f'/requests/{rid2}', token=S['mem'], expect=200)[1]['request']
+    assert rq['status_label'] == 'Отказано' and rq['reject_reason'] == 'Не приложено заключение' and rq['history'][-1]['comment'] == 'Не приложено заключение', rq
+    # отказанная заявка не блокирует повторную подачу по тому же основанию
+    assert call('POST', '/requests', {'type': 'aid', 'aid_type': 'oncology'}, S['mem'], files=files2)[0] == 200
     assert call('GET', '/requests?scope=org', token=t2)[0] == 403
-check('матпомощь: стаж 1 год, раз в год, обязательные документы (только PDF/JPG/PNG), рассмотрение, файлы закрыты', t_requests)
+check('матпомощь: стаж, раз в год по одному основанию, документы, профком → горком (одобрить/отказать с причиной), файлы закрыты', t_requests)
+
+def t_archive():
+    ppo, city, mem = S['ppo'], S['city'], S['mem']
+    pdf = {'file': ('protokol.pdf', PDF, 'application/pdf')}
+    assert call('POST', '/archive', {'title': 'Протокол №1', 'category': 'protocol'}, mem, files=pdf)[0] == 403
+    assert call('POST', '/archive', {'title': 'Скрипт', 'category': 'other'}, ppo, files={'file': ('x.pdf', b'MZ\x90binary', 'application/pdf')})[0] == 422
+    a1 = call('POST', '/archive', {'title': 'Протокол заседания №1', 'category': 'protocol', 'doc_date': '2026-01-15'}, ppo, files=pdf, expect=200)[1]['id']
+    import io, zipfile
+    buf = io.BytesIO(); z = zipfile.ZipFile(buf, 'w'); z.writestr('[Content_Types].xml', '<x/>'); z.writestr('word/document.xml', '<w/>'); z.close()
+    a2 = call('POST', '/archive', {'title': 'План работы 2026', 'category': 'plan'}, ppo, files={'file': ('plan.docx', buf.getvalue(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}, expect=200)[1]['id']
+    html = '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body><p>ПРОТОКОЛ</p></body></html>'.encode()
+    a3 = call('POST', '/archive', {'title': 'Протокол из конструктора', 'category': 'protocol', 'source': 'builder', 'template': 'meeting', 'data_json': '{"lang":"ru","values":{"no":"5"}}'},
+              ppo, files={'file': ('p.doc', html, 'application/msword')}, expect=200)[1]['id']
+    lst = call('GET', '/archive', token=ppo, expect=200)[1]
+    assert [i['id'] for i in lst['items']][:3] == [a3, a2, a1] and lst['items'][0]['author'], lst
+    assert [i['id'] for i in call('GET', '/archive?sort=asc&category=protocol', token=ppo, expect=200)[1]['items']] == [a1, a3]
+    assert [i['id'] for i in call('GET', '/archive?q=План', token=ppo, expect=200)[1]['items']] == [a2]
+    assert call('GET', f'/archive/{a3}', token=ppo, expect=200)[1]['item']['data']['values']['no'] == '5'
+    s, body = call('GET', f'/archive/{a1}/file', token=ppo); assert s == 200 and body.startswith(b'%PDF')
+    assert any(i['id'] == a1 for i in call('GET', '/archive', token=city, expect=200)[1]['items'])       # горком видит архив ППО своей территории
+    assert call('GET', '/archive', token=mem)[0] == 403
+    rep_items = call('GET', '/archive', token=S['rep'], expect=200)[1]['items']; assert any(i['id'] == a1 for i in rep_items)
+    call('DELETE', f'/archive/{a2}', token=ppo, expect=200)
+    assert call('GET', f'/archive/{a2}', token=ppo)[0] == 404 and all(i['id'] != a2 for i in call('GET', '/archive', token=ppo, expect=200)[1]['items'])
+check('архив документов: PDF/DOCX/из конструктора, поиск, категории, сортировка, доступ по зонам, удаление', t_archive)
 
 def t_content():
     call('POST', '/announcements', {'title': 'Собрание ППО', 'body': 'В пятницу в 15:00', 'tag': 'Собрания'}, S['ppo'], expect=200)

@@ -18,6 +18,7 @@ final class RefController
             'aid_types' => self::aidTypes(),
             'aid_rule' => self::reference()['aid_rule'],
             'aid_deadline' => self::reference()['aid_deadline'] ?? '',
+            'aid_limits' => self::reference()['aid_limits'] ?? null,
         ];
     }
 

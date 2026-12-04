@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Карта API. Все пути — относительно API_BASE_PATH (по умолчанию /api). */
 
-use KS\Controllers\{AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
+use KS\Controllers\{ArchiveController as AR, AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
     RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY};
 
 /** @var KS\Core\Router $router */
@@ -72,6 +72,7 @@ $router->get('/finance/summary', [F::class, 'summary']);
 
 // Заявки
 $router->get('/requests', [Q::class, 'index']);
+$router->get('/requests/aid-eligibility', [Q::class, 'aidEligibility']);
 $router->post('/requests', [Q::class, 'create']);
 $router->get('/requests/{id}', [Q::class, 'show']);
 $router->post('/requests/{id}/status', [Q::class, 'setStatus']);
@@ -101,3 +102,10 @@ $router->get('/notifications', [SY::class, 'notifications']);
 $router->post('/notifications/read', [SY::class, 'readNotifications']);
 $router->get('/analytics', [SY::class, 'analytics']);
 $router->get('/audit', [SY::class, 'audit']);
+
+// Архив документов
+$router->get('/archive', [AR::class, 'index']);
+$router->post('/archive', [AR::class, 'create']);
+$router->get('/archive/{id}', [AR::class, 'show']);
+$router->get('/archive/{id}/file', [AR::class, 'file']);
+$router->delete('/archive/{id}', [AR::class, 'delete']);

@@ -99,11 +99,14 @@ final class Auth
         return strlen($d) === 11 ? '+' . $d : '';
     }
 
+    /** Требование к паролю — тот же текст показывается в подсказке на фронтенде (core.js: PW_RULE). */
+    public const PW_MIN = 8;
+    public const PW_RULE = 'Пароль должен содержать не менее 8 символов, включая буквы и цифры';
+
     public static function passwordProblem(string $pw): ?string
     {
-        if (mb_strlen($pw) < 8) return 'Пароль должен быть не короче 8 символов';
-        if (mb_strlen($pw) > 128) return 'Пароль слишком длинный';
-        if (!preg_match('/\d/', $pw) || !preg_match('/\p{L}/u', $pw)) return 'Пароль должен содержать буквы и цифры';
+        if (mb_strlen($pw) > 128) return 'Пароль слишком длинный (не более 128 символов)';
+        if (mb_strlen($pw) < self::PW_MIN || !preg_match('/\d/', $pw) || !preg_match('/\p{L}/u', $pw)) return self::PW_RULE;
         return null;
     }
 }

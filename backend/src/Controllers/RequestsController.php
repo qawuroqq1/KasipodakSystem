@@ -5,23 +5,29 @@ namespace KS\Controllers;
 
 use KS\Core\{Access, Audit, Auth, Db, Env, HttpError, Notify, RateLimit, Request, Response, V};
 
-/** Заявки ЧП: материальная помощь (по Положению от 19.12.2025), удержание взносов, выход из профсоюза. */
+/**
+ * Заявки ЧП: материальная помощь (по Положению от 19.12.2025), удержание взносов, выход из профсоюза.
+ * Матпомощь рассматривается в два этапа: профком (ППО) отправляет заявку в горком, горком одобряет или отказывает.
+ * Удержание взносов и выход из профсоюза решает профком, как и раньше.
+ */
 final class RequestsController
 {
-    private const STATUS = ['pending' => 'Новая', 'review' => 'На рассмотрении', 'approved' => 'Одобрена', 'paid' => 'Выплачено', 'rejected' => 'Отклонена'];
-    private const FLOW = ['pending' => ['review', 'approved', 'rejected'], 'review' => ['approved', 'rejected'], 'approved' => ['paid'], 'paid' => [], 'rejected' => []];
+    private const STATUS = ['pending' => 'Новая', 'review' => 'На рассмотрении в профкоме', 'sent' => 'Отправлена в горком', 'approved' => 'Одобрена', 'paid' => 'Выплачено', 'rejected' => 'Отказано'];
+    private const FLOW_AID = ['pending' => ['review', 'sent', 'rejected'], 'review' => ['sent', 'rejected'], 'sent' => ['approved', 'rejected'], 'approved' => ['paid'], 'paid' => [], 'rejected' => []];
+    private const FLOW = ['pending' => ['review', 'approved', 'rejected'], 'review' => ['approved', 'rejected'], 'sent' => [], 'approved' => [], 'paid' => [], 'rejected' => []];
 
     public static function index(Request $req): array
     {
         $u = Auth::require($req);
         $scope = $req->q('scope', 'mine');
         if ($scope === 'org') {
-            Access::require($u, 'requests.review');
-            [$cond, $p] = Access::orgFilter($u, 'requests.review');
-            $where = [$cond];
+            if (!Access::can($u, 'requests.review') && !Access::can($u, 'requests.final')) throw new HttpError(403, 'Недостаточно прав');
+            [$c1, $p1] = Access::orgFilter($u, 'requests.review');
+            [$c2, $p2] = Access::orgFilter($u, 'requests.final');
+            $where = ["($c1 OR ($c2 AND r.type = 'aid' AND r.status IN ('sent', 'approved', 'paid', 'rejected')))"]; $p = array_merge($p1, $p2);
         } else { $where = ['r.user_id = ?']; $p = [$u['id']]; }
         if ($s = $req->q('status')) {
-            $map = ['open' => ['pending', 'review'], 'done' => ['approved', 'paid']];
+            $map = ['open' => ['pending', 'review', 'sent'], 'done' => ['approved', 'paid'], 'city' => ['sent']];
             $list = $map[$s] ?? [$s];
             $where[] = 'r.status IN (' . Db::in($list) . ')'; $p = array_merge($p, $list);
         }
@@ -40,8 +46,44 @@ final class RequestsController
         $r = self::load($u, $req->params['id']);
         $files = Db::all('SELECT f.id, f.original_name, f.mime, f.size, rf.doc_label FROM request_files rf JOIN files f ON f.id = rf.file_id WHERE rf.request_id = ?', [$r['id']]);
         $hist = Db::all('SELECT h.status, h.comment, h.created_at, p.last_name, p.first_name FROM request_history h LEFT JOIN user_profiles p ON p.user_id = h.actor_id WHERE h.request_id = ? ORDER BY h.id', [$r['id']]);
-        return ['request' => self::shape($r) + ['files' => $files, 'history' => $hist,
-            'can_review' => Access::canOrg($u, 'requests.review', $r['organization_id'] !== null ? (int) $r['organization_id'] : null)]];
+        $actions = array_values(array_filter(self::flow($r)[$r['status']], static fn($to) => self::allowed($u, $r, $to)));
+        $who = static fn($id) => $id ? Db::one('SELECT last_name, first_name FROM user_profiles WHERE user_id = ?', [$id]) : null;
+        return ['request' => self::shape($r) + ['files' => $files, 'history' => $hist, 'actions' => $actions,
+            'can_review' => (bool) $actions, 'petition' => $r['petition'] ?? null, 'sent_at' => $r['sent_at'] ?? null, 'sent_by' => $who($r['sent_by'] ?? null),
+            'decided_at' => $r['decided_at'] ?? null, 'decided_by' => $who($r['decided_by'] ?? null), 'reject_reason' => $r['reject_reason'] ?? null]];
+    }
+
+    /** Можно ли сейчас подать матпомощь по каждому основанию (те же правила, что и при подаче). */
+    public static function aidEligibility(Request $req): array
+    {
+        $u = Auth::require($req);
+        $out = [];
+        foreach (RefController::aidTypes() as $t) $out[] = ['aid_type' => $t['id'], 'problem' => self::aidLimitProblem($u, $t)];
+        return ['items' => $out];
+    }
+
+    /**
+     * Ограничения Положения (настраиваются в reference.json → aid_types[].repeat_months, aid_limits):
+     * стаж не менее membership_months; по одному основанию — не чаще раза в repeat_months
+     * (считается от даты одобрения прежней заявки, а пока она не рассмотрена — от даты подачи). null — без ограничения.
+     */
+    public static function aidLimitProblem(array $u, array $t): ?string
+    {
+        $lim = RefController::reference()['aid_limits'] ?? [];
+        $months = (int) ($lim['membership_months'] ?? 12);
+        $since = $u['union_joined_at'] ?: $u['joined_current_at'];
+        if (!$since || strtotime($since) > strtotime("-$months months")) return "Право на материальную помощь возникает при непрерывном стаже членства не менее $months мес. (п. 6 Положения)";
+        $repeat = $t['repeat_months'] ?? 12;
+        if ($repeat === null) return null;
+        $statuses = $lim['counted_statuses'] ?? ['pending', 'review', 'sent', 'approved', 'paid'];
+        $prev = Db::one('SELECT id, status, created_at, decided_at FROM requests WHERE user_id = ? AND type = \'aid\' AND aid_type = ? AND status IN (' . Db::in($statuses) . ') ORDER BY created_at DESC LIMIT 1',
+            array_merge([$u['id'], $t['id']], $statuses));
+        if (!$prev) return null;
+        $basis = in_array($prev['status'], ['approved', 'paid'], true) && $prev['decided_at'] ? $prev['decided_at'] : $prev['created_at'];
+        $until = strtotime($basis . " +$repeat months");
+        if ($until <= time()) return null;
+        $what = in_array($prev['status'], ['approved', 'paid'], true) ? 'одобрена ' . date('d.m.Y', strtotime($basis)) : 'подана ' . date('d.m.Y', strtotime($prev['created_at'])) . ' и ещё рассматривается';
+        return "По основанию «{$t['label']}» заявка №{$prev['id']} уже $what. Повторно по этому основанию можно обратиться с " . date('d.m.Y', $until) . ' (п. 7 Положения: не более одного раза в год).';
     }
 
     public static function create(Request $req): array
@@ -57,11 +99,7 @@ final class RequestsController
             $aidType = (string) $req->input('aid_type', '');
             $t = RefController::aidType($aidType) ?? throw new HttpError(422, 'Выберите вид помощи из списка');
             $amount = $t['amount'];
-            // Положение п. 6–7: непрерывный стаж не менее последнего года; не чаще раза в год (кроме смерти близких)
-            $since = $u['union_joined_at'] ?: $u['joined_current_at'];
-            if (!$since || strtotime($since) > strtotime('-1 year')) throw new HttpError(422, 'Право на материальную помощь возникает при непрерывном стаже членства не менее 1 года');
-            if ($aidType !== 'death_relative' && Db::value("SELECT COUNT(*) FROM requests WHERE user_id = ? AND type = 'aid' AND aid_type <> 'death_relative' AND status <> 'rejected' AND created_at >= ?", [$u['id'], date('Y-m-d H:i:s', strtotime('-1 year'))]))
-                throw new HttpError(422, 'Материальная помощь оказывается не более одного раза в год (кроме смерти близких родственников)');
+            if ($e = self::aidLimitProblem($u, $t)) throw new HttpError(422, $e, ['aid_type' => $e]);
             $docs = $t['docs'];
             $uploaded = self::collectUploads($req);
             foreach ($docs as $i => $label) if (empty($uploaded[$i])) throw new HttpError(422, 'Приложите документ: ' . $label);
@@ -69,6 +107,9 @@ final class RequestsController
             throw new HttpError(422, 'Удержание взносов уже оформлено');
         }
         $id = Db::tx(function () use ($u, $d, $aidType, $amount, $docs, $req) {
+            // повторная проверка внутри транзакции с блокировкой пользователя: две одновременные отправки не пройдут обе
+            if (Db::driver() !== 'sqlite') Db::run('SELECT id FROM users WHERE id = ? FOR UPDATE', [$u['id']]);
+            if ($aidType && ($e = self::aidLimitProblem($u, RefController::aidType($aidType)))) throw new HttpError(422, $e, ['aid_type' => $e]);
             $now = Db::now();
             $id = Db::insert('requests', ['user_id' => $u['id'], 'organization_id' => $u['organization_id'], 'type' => $d['type'], 'aid_type' => $aidType, 'amount' => $amount,
                 'reason' => $d['reason'], 'status' => 'pending', 'created_at' => $now, 'updated_at' => $now]);
@@ -91,31 +132,70 @@ final class RequestsController
     {
         $u = Auth::require($req);
         $r = self::load($u, $req->params['id']);
-        $d = (new V($req->body))->enum('status', 'Статус', array_keys(self::STATUS))->str('comment', 'Комментарий', false, 500)->done();
+        $d = (new V($req->body))->enum('status', 'Статус', array_keys(self::STATUS))->str('comment', 'Комментарий', false, 500)->str('petition', 'Ходатайство профкома', false, 2000)->done();
+        $to = $d['status'];
         $mine = (int) $r['user_id'] === $u['id'];
-        $withdraw = $mine && $d['status'] === 'rejected' && $r['status'] === 'pending';
-        if (!$withdraw) {
-            Access::requireOrg($u, 'requests.review', $r['organization_id'] !== null ? (int) $r['organization_id'] : null);
-            if ($mine) throw new HttpError(403, 'Нельзя рассматривать собственную заявку');
+        $withdraw = $mine && $to === 'rejected' && $r['status'] === 'pending';
+        if (!in_array($to, self::flow($r)[$r['status']], true)) {
+            if ($r['type'] === 'aid' && $to === 'approved' && in_array($r['status'], ['pending', 'review'], true))
+                throw new HttpError(403, 'Одобрить заявку на матпомощь может только горком (городской профсоюз). Профком отправляет заявку в горком.');
+            throw new HttpError(400, 'Недопустимый переход статуса');
         }
-        if (!in_array($d['status'], self::FLOW[$r['status']], true)) throw new HttpError(400, 'Недопустимый переход статуса');
-        if ($d['status'] === 'rejected' && !$withdraw && !$d['comment']) throw new HttpError(422, 'Укажите причину отказа', ['comment' => 'Обязательно']);
-        if ($d['status'] === 'paid' && $r['type'] !== 'aid') throw new HttpError(400, 'Выплата возможна только по матпомощи');
-        Db::tx(function () use ($r, $d, $u, $withdraw) {
-            Db::update('requests', ['status' => $d['status'], 'updated_at' => Db::now()], 'id = ?', [$r['id']]);
-            Db::insert('request_history', ['request_id' => (int) $r['id'], 'status' => $d['status'], 'comment' => $withdraw ? 'Отозвана заявителем' : $d['comment'], 'actor_id' => $u['id'], 'created_at' => Db::now()]);
-            if ($d['status'] === 'approved') {
+        if (!$withdraw) {
+            if ($mine) throw new HttpError(403, 'Нельзя рассматривать собственную заявку');
+            if (!self::allowed($u, $r, $to)) throw new HttpError(403, $r['type'] === 'aid' && in_array($to, ['approved', 'paid'], true)
+                ? 'Одобрить заявку на матпомощь может только горком (городской профсоюз)'
+                : ($r['type'] === 'aid' && $r['status'] === 'sent' ? 'Заявка уже отправлена в горком и рассматривается там' : 'Недостаточно прав'));
+        }
+        if ($to === 'rejected' && !$withdraw && !$d['comment']) throw new HttpError(422, 'Укажите причину отказа', ['comment' => 'Обязательно']);
+        $now = Db::now();
+        $comment = $withdraw ? 'Отозвана заявителем' : $d['comment'];
+        $upd = ['status' => $to, 'updated_at' => $now];
+        if ($to === 'sent') $upd += ['sent_at' => $now, 'sent_by' => $u['id'], 'petition' => $d['petition']];
+        if (in_array($to, ['approved', 'rejected'], true) && !$withdraw) $upd += ['decided_at' => $now, 'decided_by' => $u['id'], 'reject_reason' => $to === 'rejected' ? $d['comment'] : null];
+        Db::tx(function () use ($r, $to, $u, $upd, $comment, $now) {
+            // переход только из того статуса, который видел пользователь: параллельное решение не перезапишется
+            if (!Db::update('requests', $upd, 'id = ? AND status = ?', [$r['id'], $r['status']])) throw new HttpError(409, 'Статус заявки уже изменён другим пользователем — обновите страницу');
+            Db::insert('request_history', ['request_id' => (int) $r['id'], 'status' => $to, 'comment' => $comment, 'actor_id' => $u['id'], 'created_at' => $now]);
+            if ($to === 'approved') {
                 if ($r['type'] === 'dues') Db::update('user_profiles', ['dues_deduction' => 1], 'user_id = ?', [$r['user_id']]);
                 if ($r['type'] === 'leave') {
                     Db::update('user_profiles', ['member_status' => 'left', 'left_at' => date('Y-m-d'), 'dues_deduction' => 0], 'user_id = ?', [$r['user_id']]);
                     Db::run("DELETE FROM user_roles WHERE user_id = ? AND role_id <> (SELECT id FROM roles WHERE code = 'member')", [$r['user_id']]);
-                    Db::insert('membership_history', ['user_id' => (int) $r['user_id'], 'organization_id' => $r['organization_id'], 'event' => 'left', 'note' => 'По собственному желанию', 'actor_id' => $u['id'], 'created_at' => Db::now()]);
+                    Db::insert('membership_history', ['user_id' => (int) $r['user_id'], 'organization_id' => $r['organization_id'], 'event' => 'left', 'note' => 'По собственному желанию', 'actor_id' => $u['id'], 'created_at' => $now]);
                 }
             }
         });
-        if (!$withdraw) Notify::user((int) $r['user_id'], 'Заявка №' . $r['id'] . ': ' . mb_strtolower(self::STATUS[$d['status']]), '#/requests/' . $r['id'], $d['status'] === 'rejected' ? 'alert' : 'check-circle');
-        Audit::log($u['id'], 'request.status', 'request', (int) $r['id'], ['from' => $r['status'], 'to' => $d['status']], $req->ip);
+        if (!$withdraw) {
+            $link = '#/requests/' . $r['id'];
+            Notify::user((int) $r['user_id'], 'Заявка №' . $r['id'] . ': ' . mb_strtolower(self::STATUS[$to]) . ($to === 'rejected' && $d['comment'] ? '. Причина: ' . $d['comment'] : ''), $link, $to === 'rejected' ? 'alert' : 'check-circle');
+            if ($to === 'sent' && $r['organization_id']) Notify::upperAdmins((int) $r['organization_id'], 'requests.final', "Новая заявка на матпомощь из {$r['organization']}: {$r['last_name']} {$r['first_name']}", $link, 'inbox');
+            if (in_array($to, ['approved', 'rejected', 'paid'], true) && $r['type'] === 'aid' && $r['status'] !== 'pending' && $r['organization_id'])
+                Notify::orgAdmins((int) $r['organization_id'], 'requests.review', 'Горком: заявка №' . $r['id'] . ' — ' . mb_strtolower(self::STATUS[$to]), $link, $to === 'rejected' ? 'alert' : 'check-circle');
+        }
+        Audit::log($u['id'], 'request.status', 'request', (int) $r['id'], ['from' => $r['status'], 'to' => $to], $req->ip);
         return ['ok' => true];
+    }
+
+    private static function flow(array $r): array { return $r['type'] === 'aid' ? self::FLOW_AID : self::FLOW; }
+
+    /** Кто какой переход может сделать. Профком — право requests.review в своей организации; горком — requests.final по территории. */
+    private static function allowed(array $u, array $r, string $to): bool
+    {
+        if ((int) $r['user_id'] === $u['id']) return false;
+        $org = $r['organization_id'] !== null ? (int) $r['organization_id'] : null;
+        if ($r['type'] !== 'aid') return Access::canOrg($u, 'requests.review', $org);
+        if (in_array($r['status'], ['pending', 'review'], true)) return self::isPpoReviewer($u, $org);       // профком: в работу, отправить в горком, отказать
+        if (in_array($r['status'], ['sent', 'approved'], true)) return Access::canOrg($u, 'requests.final', $org); // горком: одобрить, отказать, выплата
+        return false;
+    }
+
+    /** Право рассматривать заявки на уровне самой ППО (роль, назначенная на организацию). */
+    private static function isPpoReviewer(array $u, ?int $org): bool
+    {
+        if (!$org) return false;
+        foreach ($u['roles'] as $role) if ($role['scope_type'] === 'organization' && (int) $role['scope_id'] === $org && in_array('requests.review', $role['permissions'], true)) return true;
+        return false;
     }
 
     /** Файл вложения — только заявителю и рассматривающим. */
@@ -135,7 +215,9 @@ final class RequestsController
         $r = Db::one('SELECT r.*, pr.last_name, pr.first_name, pr.middle_name, COALESCE(o.short_name, o.name) AS organization, pos.name AS position
             FROM requests r JOIN user_profiles pr ON pr.user_id = r.user_id LEFT JOIN organizations o ON o.id = r.organization_id LEFT JOIN positions pos ON pos.id = pr.position_id WHERE r.id = ?', [$id]);
         if (!$r) throw new HttpError(404, 'Заявка не найдена');
-        if ((int) $r['user_id'] !== $u['id'] && !Access::canOrg($u, 'requests.review', $r['organization_id'] !== null ? (int) $r['organization_id'] : null)) throw new HttpError(404, 'Заявка не найдена');
+        $org = $r['organization_id'] !== null ? (int) $r['organization_id'] : null;
+        $final = $r['type'] === 'aid' && in_array($r['status'], ['sent', 'approved', 'paid', 'rejected'], true) && Access::canOrg($u, 'requests.final', $org);
+        if ((int) $r['user_id'] !== $u['id'] && !Access::canOrg($u, 'requests.review', $org) && !$final) throw new HttpError(404, 'Заявка не найдена');
         return $r;
     }
 
@@ -145,7 +227,8 @@ final class RequestsController
         return ['id' => (int) $r['id'], 'user_id' => (int) $r['user_id'], 'type' => $r['type'], 'aid_type' => $r['aid_type'], 'aid_label' => $t['label'] ?? null,
             'amount' => $r['amount'] !== null ? (float) $r['amount'] : null, 'amount_note' => $t['amount_note'] ?? null, 'reason' => $r['reason'], 'status' => $r['status'],
             'applicant' => trim("{$r['last_name']} {$r['first_name']} {$r['middle_name']}"), 'position' => $r['position'] ?? null, 'organization' => $r['organization'] ?? null,
-            'organization_id' => $r['organization_id'] !== null ? (int) $r['organization_id'] : null, 'created_at' => $r['created_at'], 'updated_at' => $r['updated_at']];
+            'organization_id' => $r['organization_id'] !== null ? (int) $r['organization_id'] : null, 'created_at' => $r['created_at'], 'updated_at' => $r['updated_at'],
+            'status_label' => self::STATUS[$r['status']] ?? $r['status'], 'sent_at' => $r['sent_at'] ?? null, 'decided_at' => $r['decided_at'] ?? null, 'reject_reason' => $r['reject_reason'] ?? null];
     }
 
     /** Файлы приходят как files[0], files[1]... в порядке обязательных документов. */
@@ -161,17 +244,44 @@ final class RequestsController
         return $out;
     }
 
-    public static function store(array $file, int $owner): int
+    /**
+     * Сохранить загруженный файл вне webroot. $kind: 'attachment' — PDF/JPG/PNG (вложения заявок, документы),
+     * 'archive' — PDF/DOC/DOCX (архив документов), 'word' — документ Word из конструктора (HTML-разметка Word, .doc).
+     * Тип определяется по содержимому файла, а не по имени.
+     */
+    public static function store(array $file, int $owner, string $kind = 'attachment'): int
     {
         $max = (int) Env::get('UPLOAD_MAX_MB', '10') * 1024 * 1024;
         if ($file['size'] <= 0 || $file['size'] > $max) throw new HttpError(422, 'Файл «' . $file['name'] . '» больше допустимого размера');
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-        $ext = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'][$mime] ?? throw new HttpError(422, 'Допустимы только PDF, JPG и PNG: «' . $file['name'] . '»');
+        $nameExt = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+        if ($kind === 'word') {
+            if (!in_array($mime, ['text/html', 'text/plain', 'application/xml', 'text/xml'], true)) throw new HttpError(422, 'Некорректный документ конструктора');
+            [$mime, $ext] = ['application/msword', 'doc'];
+        } elseif ($kind === 'archive') {
+            $docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+            if ($mime === 'application/pdf') $ext = 'pdf';
+            elseif (in_array($mime, ['application/msword', 'application/CDFV2', 'application/x-ole-storage', 'application/vnd.ms-office'], true) && $nameExt === 'doc') [$mime, $ext] = ['application/msword', 'doc'];
+            elseif (in_array($mime, [$docx, 'application/zip', 'application/octet-stream'], true) && $nameExt === 'docx' && self::isDocx($file['tmp_name'])) [$mime, $ext] = [$docx, 'docx'];
+            else throw new HttpError(422, 'Допустимы только PDF, DOC и DOCX: «' . $file['name'] . '»');
+        } else {
+            $ext = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'][$mime] ?? throw new HttpError(422, 'Допустимы только PDF, JPG и PNG: «' . $file['name'] . '»');
+        }
         $rel = date('Y/m') . '/' . bin2hex(random_bytes(16)) . '.' . $ext;
         $abs = self::path($rel);
         if (!is_dir(dirname($abs))) mkdir(dirname($abs), 0750, true);
         if (!(is_uploaded_file($file['tmp_name']) ? move_uploaded_file($file['tmp_name'], $abs) : copy($file['tmp_name'], $abs))) throw new HttpError(500, 'Не удалось сохранить файл');
         return Db::insert('files', ['owner_id' => $owner, 'original_name' => mb_substr(basename($file['name']), 0, 255), 'stored_path' => $rel, 'mime' => $mime, 'size' => (int) $file['size'], 'created_at' => Db::now()]);
+    }
+
+    private static function isDocx(string $path): bool
+    {
+        if (!class_exists(\ZipArchive::class)) return file_get_contents($path, false, null, 0, 2) === 'PK';
+        $z = new \ZipArchive();
+        if ($z->open($path) !== true) return false;
+        $ok = $z->locateName('word/document.xml') !== false;
+        $z->close();
+        return $ok;
     }
 
     public static function path(string $rel): string

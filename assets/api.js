@@ -51,7 +51,7 @@
   /** Файлы (PDF, вложения) — загружаются с токеном и открываются как blob-ссылка. */
   async function blobUrl(path) {
     if (demo) {
-      const res = window.KSDemo.file(path, token.get());
+      const res = await window.KSDemo.file(path, token.get());
       if (!res) throw new ApiError(404, 'Файл недоступен в демо-режиме после перезагрузки страницы');
       return res;
     }

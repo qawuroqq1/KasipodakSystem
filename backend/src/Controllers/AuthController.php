@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace KS\Controllers;
 
-use KS\Core\{Access, Audit, Auth, Db, Env, HttpError, Mailer, Notify, RateLimit, Request, V};
+use KS\Core\{Access, Audit, Auth, Db, Env, HttpError, Mailer, Notify, RateLimit, Request, Tickets, V};
 
 final class AuthController
 {
@@ -18,6 +18,7 @@ final class AuthController
             ->str('password', 'Пароль', true, 128, 1)
             ->int('organization_id', 'Организация образования')
             ->int('organization_type_id', 'Вид организации образования')
+            ->int('registry_category_id', 'Реестр (персонал по реестру)')
             ->int('position_id', 'Должность')
             ->bool('previous_member')
             ->str('previous_ticket', 'Номер прежнего профбилета', false, 20)
@@ -31,11 +32,16 @@ final class AuthController
         $org = Db::one('SELECT id, type_id, has_ppo FROM organizations WHERE id = ? AND is_active = 1', [$d['organization_id']]);
         if (!$org) throw new HttpError(422, 'Выберите организацию из списка', ['organization_id' => 'Не найдена']);
         if ((int) $org['type_id'] !== $d['organization_type_id']) throw new HttpError(422, 'Организация не относится к выбранному виду', ['organization_id' => 'Несоответствие вида']);
-        if (!Db::value('SELECT id FROM positions WHERE id = ? AND is_active = 1', [$d['position_id']])) throw new HttpError(422, 'Выберите должность из списка', ['position_id' => 'Не найдена']);
+        if (!Db::value('SELECT id FROM position_categories WHERE id = ?', [$d['registry_category_id']])) throw new HttpError(422, 'Выберите реестр из списка', ['registry_category_id' => 'Не найден']);
+        $posCat = Db::value('SELECT category_id FROM positions WHERE id = ? AND is_active = 1', [$d['position_id']]);
+        if ($posCat === null) throw new HttpError(422, 'Выберите должность из списка', ['position_id' => 'Не найдена']);
+        if ((int) $posCat !== $d['registry_category_id']) throw new HttpError(422, 'Должность не относится к выбранному реестру', ['position_id' => 'Не из этого реестра']);
+        $prevTicket = $d['previous_member'] && $d['previous_ticket'] ? Tickets::normalize($d['previous_ticket']) : null;
+        if ($d['previous_member'] && $d['previous_ticket'] && !$prevTicket) throw new HttpError(422, 'Номер прежнего профбилета — до 9 цифр', ['previous_ticket' => 'Неверный формат']);
         if (Db::value('SELECT id FROM users WHERE email = ?', [$d['email']])) throw new HttpError(409, 'Пользователь с таким email уже зарегистрирован', ['email' => 'Занят']);
         if (Db::value('SELECT id FROM users WHERE phone = ?', [$d['phone']])) throw new HttpError(409, 'Пользователь с таким телефоном уже зарегистрирован', ['phone' => 'Занят']);
 
-        $uid = Db::tx(function () use ($d, $org) {
+        $uid = Db::tx(function () use ($d, $org, $prevTicket) {
             $now = Db::now();
             $uid = Db::insert('users', ['email' => $d['email'], 'phone' => $d['phone'], 'password_hash' => password_hash($d['password'], PASSWORD_DEFAULT),
                 'password_changed_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
@@ -43,13 +49,15 @@ final class AuthController
                 'user_id' => $uid, 'last_name' => $d['last_name'], 'first_name' => $d['first_name'], 'middle_name' => $d['middle_name'],
                 'birth_date' => $d['birth_date'], 'organization_id' => (int) $org['id'], 'position_id' => $d['position_id'],
                 'member_status' => 'pending', 'previous_member' => $d['previous_member'] ? 1 : 0,
-                'previous_ticket' => $d['previous_member'] ? $d['previous_ticket'] : null,
+                'previous_ticket' => $prevTicket,
                 'union_joined_at' => $d['previous_member'] ? $d['union_joined_at'] : null,
             ]);
+            // Профбилет присваивается сразу при регистрации (9 цифр, уникален); действует после приёма Профкомом
+            Db::update('user_profiles', ['ticket_number' => Tickets::issue($uid)], 'user_id = ?', [$uid]);
             $memberRole = (int) Db::value("SELECT id FROM roles WHERE code = 'member'");
             Db::insert('user_roles', ['user_id' => $uid, 'role_id' => $memberRole, 'scope_type' => 'organization', 'scope_id' => (int) $org['id'], 'created_at' => $now]);
             Db::insert('membership_history', ['user_id' => $uid, 'organization_id' => (int) $org['id'], 'event' => 'applied',
-                'note' => $d['previous_member'] ? 'Ранее состоял(а) в Профсоюзе' . ($d['previous_ticket'] ? ', билет ' . $d['previous_ticket'] : '') : null, 'created_at' => $now]);
+                'note' => $d['previous_member'] ? 'Ранее состоял(а) в Профсоюзе' . ($prevTicket ? ', прежний билет ' . $prevTicket : '') : null, 'created_at' => $now]);
             return $uid;
         });
         Notify::orgAdmins((int) $org['id'], 'members.manage', "Новое заявление на вступление: {$d['last_name']} {$d['first_name']}", '#/members?status=pending', 'user-plus');

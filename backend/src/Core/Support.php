@@ -169,10 +169,60 @@ final class Notify
         foreach ($ids as $r) self::user((int) $r['user_id'], $text, $link, $icon);
     }
 
+    /** Тем, у кого есть право $perm на уровне территории (горком) или республики, охватывающем организацию. */
+    public static function upperAdmins(int $orgId, string $perm, string $text, ?string $link = null, string $icon = 'bell'): void
+    {
+        $path = (string) Db::value('SELECT t.path FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$orgId]);
+        $rows = Db::all("SELECT DISTINCT ur.user_id, ur.scope_type, t.path FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id JOIN permissions p ON p.id = rp.permission_id
+            LEFT JOIN territories t ON ur.scope_type = 'territory' AND t.id = ur.scope_id WHERE p.code = ? AND ur.scope_type IN ('territory', 'global')", [$perm]);
+        $sent = [];
+        foreach ($rows as $r) {
+            if ($r['scope_type'] === 'territory' && !($r['path'] && $path && str_starts_with($path, $r['path']))) continue;
+            if (isset($sent[$r['user_id']])) continue;
+            $sent[$r['user_id']] = true;
+            self::user((int) $r['user_id'], $text, $link, $icon);
+        }
+    }
+
     public static function members(int $orgId, string $text, ?string $link = null, string $icon = 'bell', ?int $except = null): void
     {
         $ids = Db::all("SELECT user_id FROM user_profiles WHERE organization_id = ? AND member_status = 'active'", [$orgId]);
         $now = Db::now();
         foreach ($ids as $r) if ((int) $r['user_id'] !== $except) Db::insert('notifications', ['user_id' => (int) $r['user_id'], 'text' => mb_substr($text, 0, 500), 'link' => $link, 'icon' => $icon, 'created_at' => $now]);
+    }
+}
+
+/**
+ * Профсоюзные билеты: ровно 9 цифр (000000001). Номер — id строки в ticket_numbers,
+ * поэтому при одновременной регистрации дубликаты невозможны; плюс UNIQUE-индекс в user_profiles.
+ */
+final class Tickets
+{
+    public const DIGITS = 9;
+
+    public static function format(int $n): string
+    {
+        return str_pad((string) $n, self::DIGITS, '0', STR_PAD_LEFT);
+    }
+
+    /** Выдать новый номер пользователю (вызывать внутри транзакции создания профиля). */
+    public static function issue(int $userId): string
+    {
+        $n = Db::insert('ticket_numbers', ['user_id' => $userId, 'created_at' => Db::now()]);
+        if ($n >= 10 ** self::DIGITS) throw new HttpError(500, 'Исчерпан диапазон номеров профбилетов');
+        $ticket = self::format($n);
+        // номер мог быть занят прежним билетом, перенесённым вручную, — берём следующий
+        while (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$ticket, $userId])) {
+            $ticket = self::format(Db::insert('ticket_numbers', ['user_id' => $userId, 'created_at' => Db::now()]));
+        }
+        return $ticket;
+    }
+
+    /** Привести введённый номер (в т.ч. старый «ПБ-0000123») к 9 цифрам; null — если цифр нет или их больше 9. */
+    public static function normalize(?string $raw): ?string
+    {
+        $d = preg_replace('/\D+/', '', (string) $raw);
+        if ($d === '' || strlen($d) > self::DIGITS || (int) $d === 0) return null;
+        return self::format((int) $d);
     }
 }

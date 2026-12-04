@@ -32,6 +32,7 @@
     percent: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     pin: '<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     'map-pin': '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
@@ -103,8 +104,13 @@
   const isMobile = () => window.matchMedia('(max-width: 920px)').matches;
 
   const STATUS = {
-    pending: 'Новая', review: 'На рассмотрении', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отклонена',
+    pending: 'Новая', review: 'На рассмотрении в профкоме', sent: 'Отправлена в горком', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отказано',
   };
+  /** Требование к паролю — совпадает с проверкой на сервере (backend/src/Core/Auth.php: PW_RULE). */
+  const PW_RULE = 'Пароль должен содержать не менее 8 символов, включая буквы и цифры';
+  const pwProblem = (p) => (!p || p.length < 8 || !/\d/.test(p) || !/\p{L}/u.test(p)) ? PW_RULE : null;
+  /** Профбилет: ровно 9 цифр с ведущими нулями. */
+  const ticketNo = (t) => { const d = String(t || '').replace(/\D/g, ''); return d ? d.padStart(9, '0').slice(-9) : ''; };
   const MEMBER_STATUS = { active: 'Действующий', pending: 'Ожидает', left: 'Выбыл', rejected: 'Отклонён' };
   const statusBadge = (s, map = STATUS) => `<span class="badge ${s}">${esc(map[s] || s)}</span>`;
 
@@ -413,6 +419,7 @@
     if (can('structure.view')) manage.push({ id: 'structure', label: 'Структура', icon: 'tree' });
     if (can('finance.view')) manage.push({ id: 'finance', label: 'Финансы', icon: 'coins' });
     if (can('analytics.view')) manage.push({ id: 'analytics', label: 'Аналитика', icon: 'chart' });
+    if (can('content.manage')) manage.push({ id: 'archive', label: 'Архив документов', icon: 'archive' });
     if (can('roles.assign')) manage.push({ id: 'admins', label: 'Администраторы', icon: 'key' });
     if (can('audit.view')) manage.push({ id: 'audit', label: 'Журнал действий', icon: 'history' });
     const groups = [{ label: 'Личный кабинет', items: cabinet, logout: true }];
@@ -677,9 +684,9 @@
 
   Object.assign(App, {
     icon, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
-    STATUS, MEMBER_STATUS, statusBadge, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
+    STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
     state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
-    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
+    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,
   });
   window.App = App;

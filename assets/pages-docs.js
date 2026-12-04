@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const A = window.App;
-  const { icon, esc, $, $$, MONTHS_FULL, dateRu, errMsg, me, can, fullName, toast, openModal, confirmDialog, downloadWord, printWord, wordBody, viewPdf, refresh, setHashSilently, pages } = A;
+  const { icon, esc, $, $$, MONTHS_FULL, dateRu, errMsg, me, can, fullName, toast, openModal, confirmDialog, downloadWord, printWord, wordBody, viewPdf, refresh, setHashSilently, pages, plural } = A;
   const { head, empty, showErrors, busy, scopeBody } = A.ui;
 
   /* ------------------------------------------------------------ справочные тексты */
@@ -55,6 +55,16 @@
   const votes = (f, kz, id) => { const t = tally(f, id); const za = t.has && !t.bad ? String(t.za) : '____'; const one = t.pr === 0 && t.vz === 0;
     return kz ? `Дауыс берді: «келісті» – «${za}», «қарсы» – «${t.pr}», «қалыс қалды» – «${t.vz}», ${t.passed ? `шешім ${one ? 'бірауыздан' : 'көпшілік дауыспен'} қабылданды` : 'шешім қабылданбады'}.`
       : `Голосовали: «за» – «${za}», «против» – «${t.pr}», «воздержались» – «${t.vz}», ${t.passed ? `решение принято ${one ? 'единогласно' : 'большинством голосов'}` : 'решение не принято'}.`; };
+  /* Период отчёта: «за период с 01.09.2021 г. по 31.08.2026 г.» */
+  const dShort = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} г.`; };
+  const endDot = (x) => /\.$/.test(x) ? x : x + '.';
+  const periodText = (from, to) => `за период с ${from ? dShort(from) : '«___» __________ 20___ г.'} по ${to ? dShort(to) : '«___» __________ 20___ г.'}`;
+  /* Граница частей документа (протокол → постановление): в предпросмотре — подписанная черта, в Word — новая страница */
+  const PART_BREAK = (label) => ({ raw: `<p class="part-break" data-label="${esc(label)}" style="page-break-before:always;margin:0;font-size:1pt;line-height:1pt">&nbsp;</p>` });
+  /* Поимённое голосование заседания: у каждого участника один голос по каждому вопросу */
+  const VOTE_WORD = { za: 'За', pr: 'Против', vz: 'Воздерж.' };
+  const qTally = (q, ps) => { const v = q.votes || {}; const t = { za: 0, pr: 0, vz: 0, none: 0 }; ps.forEach((p) => { if (t[v[p.id]] !== undefined) t[v[p.id]]++; else t.none++; }); t.passed = ps.length > 0 && t.za > ps.length / 2; return t; };
+  const ARCHIVE_CATS = { protocol: 'Протоколы', resolution: 'Постановления', plan: 'Планы работы', application: 'Заявления', agreement: 'Коллективные договоры', report: 'Отчёты', other: 'Прочее' };
   // Последовательные голосования в протоколе: каждый вызов v() — следующий вопрос (v1, v2…)
   const voter = (f, kz) => { let n = 0; return () => votes(f, kz, 'v' + (++n)); };
   const voteFields = (labels, l) => [{ type: 'heading', label: l === 'kz' ? 'Дауыс беру әр мәселе бойынша («келісті» өзі есептеледі)' : 'Голосование по каждому вопросу («за» считается автоматически)' },
@@ -183,56 +193,93 @@
     },
     report: {
       group: 'Протоколы', icon: 'history', langs: ['ru'], admin: true,
-      title: { ru: 'Протокол отчётно-выборного собрания + постановление' }, desc: 'Отчёт профкома и КРК, выборы нового состава',
-      fields: () => [F.org('ru'), ...F.proto('ru').filter((x) => x.k !== 'pr' && x.k !== 'vz'), { k: 'period', label: 'Отчётный период', value: '2019-2024' },
-        { k: 'mark', label: 'Оценка работы профкома', type: 'select', options: () => ['удовлетворительной', 'неудовлетворительной'] },
+      title: { ru: 'Протокол отчётно-выборного собрания и постановление' }, desc: 'Отчёт профкома и КРК, выборы нового состава и постановление собрания',
+      fields: () => [
+        { type: 'section', label: 'Часть 1. Протокол отчётно-выборного собрания' },
+        F.org('ru'), ...F.proto('ru').filter((x) => x.k !== 'pr' && x.k !== 'vz'),
+        { type: 'heading', label: 'Отчётный период' },
+        { k: 'period_from', label: 'Период с', type: 'date' }, { k: 'period_to', label: 'Период по', type: 'date' },
+        { type: 'heading', label: 'Доклады и оценка' },
         { k: 'pold', label: 'Председатель профкома (докладчик)' }, { k: 'krkChair', label: 'Председатель КРК (докладчик)' },
-        { k: 'committee', label: 'Новый состав профкома (нечётное число, с новой строки)', type: 'textarea', full: true }, { k: 'pchair', label: 'Новый председатель профкома (ФИО, должность)', full: true },
-        { k: 'krk', label: 'Новый состав КРК (нечётное число, с новой строки)', type: 'textarea', full: true }, { k: 'summary', label: 'Кратко о проведённой работе (для постановления)', type: 'textarea', full: true }, ...voteFields(VOTES_REPORT, 'ru')],
-      build: (f) => { const v = voter(f, false); const ch = f.pold || '_________________________'; const per = f.period || '____'; const mark = f.mark || 'удовлетворительной';
+        { k: 'mark', label: 'Оценка работы профкома', type: 'select', options: () => ['удовлетворительной', 'неудовлетворительной'] },
+        { type: 'heading', label: 'Новый состав' },
+        { k: 'committee', label: 'Новый состав профкома — нечётное количество (ФИО, должность; каждый с новой строки)', type: 'textarea', full: true, odd: true },
+        { k: 'pchair', label: 'Новый председатель профкома (ФИО, должность)', full: true },
+        { k: 'krk', label: 'Новый состав КРК — нечётное количество (ФИО, должность; каждый с новой строки)', type: 'textarea', full: true, odd: true },
+        ...voteFields(VOTES_REPORT, 'ru'),
+        { type: 'section', label: 'Часть 2. Постановление собрания' },
+        { k: 'post_no', label: '№ постановления', value: () => '' }, { k: 'post_date', label: 'Дата постановления', type: 'date' },
+        { k: 'summary', label: 'Кратко о проведённой работе (из доклада председателя)', type: 'textarea', full: true },
+        { k: 'post_extra', label: 'Дополнительные пункты постановления (каждый с новой строки)', type: 'textarea', full: true, rows: 4,
+          value: 'Обязать профком активизировать работу первичной профсоюзной организации, систематически проводить профсоюзные собрания.\nРекомендовать профкому для стимулирования членов профсоюза проводить различные смотры и конкурсы в коллективе.\nПрофкому обратить внимание на выполнение обязательств коллективного договора.' }],
+      build: (f) => { const v = voter(f, false); const ch = f.pold || '_________________________'; const per = periodText(f.period_from, f.period_to); const mark = f.mark || 'удовлетворительной';
+        const nc = lines(f.committee).length, nk = lines(f.krk).length;
+        const odd = (n) => n ? ` (нечётное количество — ${n} ${plural(n, 'человек', 'человека', 'человек')})` : ' (нечётное количество)';
+        const extra = lines(f.post_extra);
         return [{ title: 'ПРОТОКОЛ' }, { center: 'Отчетно-выборного собрания Первичной организации профсоюза' }, { center: f.org || '__________________________________' }, { raw: '<p class="cc"><small>(полное наименование организации образования, в соответствии с Уставом)</small></p>' }, { center: `№ ${f.no || '___'}` },
           { raw: `<p>${esc(f.city || 'г. Астана')}<span style="float:right">${dateWords(f.date)}</span></p>` }, { p: `Присутствовало ${f.present || '_____'} человек:` }, { p: `Председатель: ${f.chair || '__________'}.` }, { p: `Секретарь: ${f.secretary || '__________'}.` },
           { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}:` }, { p: `Уважаемые коллеги! По данным регистрации, на Собрании присутствуют ${f.present || '_____'} человек. Кворум имеется. Есть предложение открыть Собрание. Прошу голосовать.` }, { p: v() }, { p: 'Заседание считается открытым.' },
           { p: 'Уважаемые коллеги! На Собрание выносится следующая повестка дня:' },
-          ...[`Отчет о работе Профсоюзного комитета Первичной организации профсоюза за ${per} годы.`, `Отчет о работе Контрольно-ревизионной комиссии Первичной организации профсоюза за ${per} годы.`, 'О выборах Профсоюзного комитета Первичной организации профсоюза.', 'О выборах председателя Профсоюзного комитета Первичной организации профсоюза.', 'О выборе Контрольно-ревизионной комиссии Первичной организации профсоюза.'].map((x, i) => ({ p: `${i + 1}. ${x}` })),
+          ...[`Отчет о работе Профсоюзного комитета Первичной организации профсоюза ${endDot(per)}`, `Отчет о работе Контрольно-ревизионной комиссии Первичной организации профсоюза ${endDot(per)}`, 'О выборах Профсоюзного комитета Первичной организации профсоюза.', 'О выборах председателя Профсоюзного комитета Первичной организации профсоюза.', 'О выборе Контрольно-ревизионной комиссии Первичной организации профсоюза.'].map((x, i) => ({ p: `${i + 1}. ${x}` })),
           { p: 'Есть предложение утвердить повестку дня. Прошу голосовать.' }, { p: v() }, { p: 'Повестка дня утверждена.' },
           { p: 'Уважаемые коллеги! Нам необходимо утвердить регламент Собрания. Предлагается предоставить время для докладов – до двадцати минут; выступающим в прениях – до пяти минут, при обсуждении кандидатур – до трех минут, для справок и вопросов – до двух минут. Прошу голосовать.' }, { p: v() },
-          { p: `1. По первому вопросу повестки дня: Отчет о работе Профсоюзного комитета Первичной организации профсоюза за ${per} годы.` }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: `Решили: Работу Профсоюзного комитета Первичной организации профсоюза за ${per} годы признать ${mark}.` }, { p: v() },
-          { p: `2. По второму вопросу повестки дня: Отчет о работе Контрольно-ревизионной комиссии Первичной организации профсоюза за ${per} годы.` }, { p: `Слушали председателя Контрольно-ревизионной комиссии Первичной организации профсоюза ${f.krkChair || '__________'}.` }, { p: `Решили: Работу Контрольно-ревизионной комиссии Первичной организации профсоюза за ${per} годы признать удовлетворительной.` }, { p: v() },
+          { p: `1. По первому вопросу повестки дня: Отчет о работе Профсоюзного комитета Первичной организации профсоюза ${endDot(per)}` }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: `Решили: Работу Профсоюзного комитета Первичной организации профсоюза ${per} признать ${mark}.` }, { p: v() },
+          { p: `2. По второму вопросу повестки дня: Отчет о работе Контрольно-ревизионной комиссии Первичной организации профсоюза ${endDot(per)}` }, { p: `Слушали председателя Контрольно-ревизионной комиссии Первичной организации профсоюза ${f.krkChair || '__________'}.` }, { p: `Решили: Работу Контрольно-ревизионной комиссии Первичной организации профсоюза ${per} признать удовлетворительной.` }, { p: v() },
           { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}:` }, { p: 'Уважаемые коллеги! Перед тем, как перейти к рассмотрению следующего вопроса повестки дня, нам необходимо утвердить форму голосования при принятии решений (тайное или открытое). Есть предложение утвердить открытую форму голосования. Прошу голосовать.' }, { p: v() },
-          { p: '3. По третьему вопросу повестки дня: О выборах Профсоюзного комитета Первичной организации профсоюза.' }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: 'Решили: После обсуждения кандидатур, избрать Профсоюзный комитет Первичной организации профсоюза в следующем составе:' }, ...numbered(f.committee, 'Ф.И.О., должность'), { p: v() },
+          { p: '3. По третьему вопросу повестки дня: О выборах Профсоюзного комитета Первичной организации профсоюза.' }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: `Решили: После обсуждения кандидатур, избрать Профсоюзный комитет Первичной организации профсоюза в следующем составе${odd(nc)}:` }, ...numbered(f.committee, 'Ф.И.О., должность'), { p: v() },
           { p: '4. По четвертому вопросу повестки дня: О выборах председателя Профсоюзного комитета Первичной организации профсоюза.' }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: `Решили: После обсуждения кандидатур, из состава Профсоюзного комитета Первичной организации профсоюза, избрать председателем Профсоюзного комитета Первичной организации профсоюза: ${f.pchair || '__________________________'}, с полной материальной ответственностью за поступление и расходование профсоюзных взносов.` }, { p: v() },
-          { p: '5. По пятому вопросу повестки дня: О выборе Контрольно-ревизионной комиссии Первичной организации профсоюза.' }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: 'Решили: После обсуждения кандидатур, избрать Контрольно-ревизионную комиссию Первичной организации профсоюза в следующем составе:' }, ...numbered(f.krk, 'Ф.И.О., должность'), { p: v() },
+          { p: '5. По пятому вопросу повестки дня: О выборе Контрольно-ревизионной комиссии Первичной организации профсоюза.' }, { p: `Слушали председателя Профсоюзного комитета Первичной организации профсоюза ${ch}.` }, { p: `Решили: После обсуждения кандидатур, избрать Контрольно-ревизионную комиссию Первичной организации профсоюза в следующем составе${odd(nk)}:` }, ...numbered(f.krk, 'Ф.И.О., должность'), { p: v() },
           signs([['Председатель', f.chair], ['Секретарь', f.secretary]]),
-          { raw: '<br style="page-break-before:always">' }, { title: `ПОСТАНОВЛЕНИЕ № ${f.no || '__'}` }, { center: 'отчётно-выборного собрания первичной профсоюзной организации' }, { center: f.org || '' },
-          { raw: `<p>${dateWords(f.date)}<span style="float:right">${esc(f.city || 'г. Астана')}</span></p>` },
-          { p: `Заслушав и обсудив доклад председателя профкома ${ch}, собрание первичной профсоюзной организации отмечает, что профкомом за отчетный период проведена работа${f.summary ? ': ' + f.summary : '.'}` },
-          { p: 'Профсоюзное собрание ПОСТАНОВЛЯЕТ:' }, { p: `1. Отчетный доклад председателя профкома за отчетный период признать ${mark === 'удовлетворительной' ? 'удовлетворительным' : 'неудовлетворительным'}.` }, { p: '2. Отчет ревизионной комиссии принять к сведению.' },
-          { p: '3. Избрать в новый состав профкома: ' + (lines(f.committee).join('; ') || '__________') + '.' }, { p: `4. Избрать председателем профкома ${f.pchair || '__________'}.` }, { p: '5. Избрать ревизионную комиссию в составе: ' + (lines(f.krk).join('; ') || '__________') + '.' },
-          { p: '6. Обязать профком активизировать работу первичной профсоюзной организации, систематически проводить профсоюзные собрания.' }, { p: '7. Рекомендовать профкому для стимулирования членов профсоюза проводить различные смотры и конкурсы в коллективе.' }, { p: '8. Профкому обратить внимание на выполнение обязательств коллективного договора.' },
+          PART_BREAK('Постановление'), { title: `ПОСТАНОВЛЕНИЕ № ${f.post_no || f.no || '__'}` }, { center: 'отчётно-выборного собрания первичной профсоюзной организации' }, { center: f.org || '' },
+          { raw: `<p>${dateWords(f.post_date || f.date)}<span style="float:right">${esc(f.city || 'г. Астана')}</span></p>` },
+          { p: `Заслушав и обсудив доклад председателя профкома ${ch} ${per}, собрание первичной профсоюзной организации отмечает, что профкомом за отчетный период проведена работа${f.summary ? ': ' + f.summary : '.'}` },
+          { p: 'Профсоюзное собрание ПОСТАНОВЛЯЕТ:' }, { p: `1. Отчетный доклад председателя профкома ${per} признать ${mark === 'удовлетворительной' ? 'удовлетворительным' : 'неудовлетворительным'}.` }, { p: '2. Отчет ревизионной комиссии принять к сведению.' },
+          { p: `3. Избрать в новый состав профкома${odd(nc)}:` }, ...numbered(f.committee, 'ФИО'), { p: `4. Избрать председателем профкома ${f.pchair || '__________'}.` },
+          { p: `5. Избрать ревизионную комиссию в составе${odd(nk)}:` }, ...numbered(f.krk, 'ФИО'),
+          ...extra.map((x, i) => ({ p: `${6 + i}. ${x}` })),
           signs([['Председатель собрания', f.chair], ['Секретарь собрания', f.secretary]])]; },
     },
     meeting: {
       group: 'Протоколы', icon: 'file', langs: ['ru'], admin: true,
-      title: { ru: 'Протокол заседания профкома' }, desc: 'Повестка и решения коллегиального органа',
-      fields: () => [F.org('ru'), ...F.proto('ru').map((x) => x.k === 'present' ? { ...x, label: 'Присутствовало членов профкома' } : x.k === 'chair' ? { ...x, label: 'Председательствующий (ФИО)' } : x.k === 'secretary' ? { ...x, label: 'Секретарь (ФИО)' } : x),
+      title: { ru: 'Протокол заседания профкома' }, desc: 'Вопросы отдельными блоками, поимённое голосование по каждому вопросу',
+      fields: () => [F.org('ru'), ...F.proto('ru').filter((x) => !['pr', 'vz', 'present'].includes(x.k)).map((x) => x.k === 'chair' ? { ...x, label: 'Председательствующий (ФИО)' } : x.k === 'secretary' ? { ...x, label: 'Секретарь (ФИО)' } : x),
+        { k: 'total', label: 'Состав профкома (всего членов)', type: 'number', value: '7' },
         { k: 'invited', label: 'Приглашённые (необязательно)', full: true },
-        { k: 'agenda', label: 'Вопросы: каждый с новой строки — «Вопрос | Слушали | Решили»', type: 'textarea', full: true, rows: 6, value: 'О рассмотрении заявлений на благотворительную помощь | Председателя профкома | Ходатайствовать перед городским профсоюзом об оказании помощи\nО плане мероприятий на месяц | Председателя профкома | Утвердить план мероприятий' }],
-      build: (f) => { const items = lines(f.agenda).map((x) => { const [q, s, r] = x.split('|').map((y) => (y || '').trim()); return { q, s, r }; }); const v = votes(f);
+        { type: 'participants' }, { type: 'questions' }],
+      init: (v) => {
+        if (!Array.isArray(v.participants)) v.participants = [1, 2, 3, 4, 5].map((i) => ({ id: 'p' + i, name: '' }));
+        if (!Array.isArray(v.questions)) v.questions = [
+          { id: 'q1', text: 'О рассмотрении заявлений на благотворительную помощь', heard: 'Председателя профкома', discussion: '', decision: 'Ходатайствовать перед городским профсоюзом об оказании благотворительной помощи', votes: {} },
+          { id: 'q2', text: 'О плане мероприятий на месяц', heard: 'Председателя профкома', discussion: '', decision: 'Утвердить план мероприятий', votes: {} }];
+      },
+      build: (f) => { const ps = f.participants || []; const qs = f.questions || []; const present = ps.length;
+        const names = ps.map((p, i) => p.name || `Участник ${i + 1}`);
         return [{ title: 'ПРОТОКОЛ' }, { center: 'заседания Профсоюзного комитета Первичной организации профсоюза' }, { center: f.org || '__________' }, { center: `№ ${f.no || '___'}` },
-          { raw: `<p>${esc(f.city || 'г. Астана')}<span style="float:right">${dateWords(f.date)}</span></p>` }, { p: `Присутствовали: ${f.present || '_____'} членов профкома.` }, ...(f.invited ? [{ p: `Приглашены: ${f.invited}.` }] : []),
-          { p: `Председательствующий: ${f.chair || '__________'}. Секретарь: ${f.secretary || '__________'}.` }, { p: 'ПОВЕСТКА ДНЯ:' }, ...items.map((x, i) => ({ p: `${i + 1}. ${x.q}` })),
-          ...items.flatMap((x, i) => [{ p: `${i + 1}. По ${i + 1}-му вопросу: ${x.q}` }, { p: `Слушали: ${x.s || '__________'}.` }, { p: `Решили: ${x.r || '__________'}.` }, { p: v }]),
-          signs([['Председательствующий', f.chair], ['Секретарь', f.secretary]])]; },
+          { raw: `<p>${esc(f.city || 'г. Астана')}<span style="float:right">${dateWords(f.date)}</span></p>` },
+          { p: endDot(`Присутствовали: ${present} ${plural(present, 'член', 'члена', 'членов')} профкома${+f.total ? ` из ${+f.total}` : ''}${present ? ': ' + names.join(', ') : ''}`) }, ...(f.invited ? [{ p: endDot(`Приглашены: ${f.invited}`) }] : []),
+          ...(+f.total ? [{ p: present > +f.total / 2 ? 'Кворум имеется.' : 'Кворум отсутствует.' }] : []),
+          { p: `Председательствующий: ${f.chair || '__________'}. Секретарь: ${f.secretary || '__________'}.` }, { p: 'ПОВЕСТКА ДНЯ:' }, ...qs.map((q, i) => ({ p: `${i + 1}. ${q.text || '__________'}` })),
+          ...qs.flatMap((q, i) => { const t = qTally(q, ps); return [{ p: `${i + 1}. По ${i + 1}-му вопросу: ${q.text || '__________'}` }, { p: endDot(`Слушали: ${q.heard || '__________'}`) }, ...(q.discussion ? [{ p: endDot(`Выступили: ${q.discussion}`) }] : []),
+            { p: `Голосовали: «за» – «${t.za}», «против» – «${t.pr}», «воздержались» – «${t.vz}»${t.none ? `, не голосовали – «${t.none}»` : ''}, ${t.passed ? `решение принято${t.pr === 0 && t.vz === 0 && !t.none ? ' единогласно' : ' большинством голосов'}` : 'решение не принято'}.` },
+            { p: endDot(`Решили: ${q.decision || '__________'}`) }]; }),
+          signs([['Председательствующий', f.chair], ['Секретарь', f.secretary]]),
+          ...(qs.length && ps.length ? [PART_BREAK('Приложение'), { title: 'РЕЗУЛЬТАТЫ ПОИМЁННОГО ГОЛОСОВАНИЯ' }, { center: `к протоколу заседания профкома № ${f.no || '___'} от ${dateWords(f.date)}` },
+            { raw: `<table><tr><th style="width:5%">№</th><th>Член профкома</th>${qs.map((q, i) => `<th style="width:${Math.max(9, 50 / qs.length)}%">Вопрос ${i + 1}</th>`).join('')}</tr>${ps.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(names[i])}</td>${qs.map((q) => `<td style="text-align:center">${VOTE_WORD[(q.votes || {})[p.id]] || '—'}</td>`).join('')}</tr>`).join('')}
+              <tr><td></td><td><b>Итого «за» / «против» / «воздерж.»</b></td>${qs.map((q) => { const t = qTally(q, ps); return `<td style="text-align:center"><b>${t.za} / ${t.pr} / ${t.vz}</b></td>`; }).join('')}</tr></table>` }] : [])]; },
     },
     plan: {
       group: 'Протоколы', icon: 'calendar', langs: ['ru'], admin: true,
-      title: { ru: 'План работы Профкома на год' }, desc: 'Таблица мероприятий со сроками и ответственными',
-      fields: () => [F.org('ru'), { k: 'year', label: 'Год', value: () => String(new Date().getFullYear() + (new Date().getMonth() > 9 ? 1 : 0)) }, { k: 'no', label: 'Утверждён протоколом №' },
-        { k: 'rows', label: 'Мероприятия: каждое с новой строки — «Мероприятие | Срок | Ответственный»', type: 'textarea', full: true, rows: 10, value: ['Отчётное профсоюзное собрание | Январь | Председатель профкома', 'Заседания профкома | Ежемесячно | Председатель профкома', 'Сверка списков членов профсоюза | Февраль, сентябрь | Профком', 'Мероприятия к 8 Марта и Наурызу | Март | Культмассовый сектор', 'Оздоровление членов профсоюза | Май – август | Председатель профкома', 'Спартакиада работников образования | По плану города | Спортивный сектор', 'День учителя | Октябрь | Профком', 'Новогодние мероприятия для детей членов профсоюза | Декабрь | Профком', 'Контроль выполнения коллективного договора | Ежеквартально | Председатель профкома', 'Отчёт КРК о расходовании средств | Декабрь | Председатель КРК'].join('\n') }],
-      build: (f) => { const rows = lines(f.rows).map((x) => x.split('|').map((y) => (y || '').trim()));
-        return [{ right: `УТВЕРЖДЁН<br>на заседании Профсоюзного комитета<br>протокол № ${blank(f.no, 5)} от «___» ________ 20__ г.` }, { title: `ПЛАН РАБОТЫ ПРОФСОЮЗНОГО КОМИТЕТА НА ${f.year || '____'} ГОД` }, { center: f.org || '' },
-          { raw: `<table><tr><th style="width:6%">№</th><th>Мероприятие</th><th style="width:22%">Срок</th><th style="width:26%">Ответственный</th></tr>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r[0])}</td><td>${esc(r[1] || '')}</td><td>${esc(r[2] || '')}</td></tr>`).join('')}</table>` },
+      title: { ru: 'План работы Профкома на год' }, desc: 'Таблица мероприятий: срок исполнения и ответственный в отдельных ячейках',
+      fields: () => [F.org('ru'), { k: 'year', label: 'Год', value: () => String(new Date().getFullYear() + (new Date().getMonth() > 9 ? 1 : 0)) }, { k: 'no', label: 'Утверждён протоколом №' }, { k: 'approved_at', label: 'Дата протокола', type: 'date' },
+        { type: 'planRows' }],
+      init: (v) => {
+        if (!Array.isArray(v.plan)) v.plan = [['Отчётное профсоюзное собрание', 'Январь', 'Председатель профкома'], ['Заседания профкома', 'Ежемесячно', 'Председатель профкома'], ['Сверка списков членов профсоюза', 'Февраль, сентябрь', 'Профком'], ['Мероприятия к 8 Марта и Наурызу', 'Март', 'Культмассовый сектор'],
+          ['Оздоровление членов профсоюза', 'Май – август', 'Председатель профкома'], ['Спартакиада работников образования', 'По плану города', 'Спортивный сектор'], ['День учителя', 'Октябрь', 'Профком'], ['Новогодние мероприятия для детей членов профсоюза', 'Декабрь', 'Профком'],
+          ['Контроль выполнения коллективного договора', 'Ежеквартально', 'Председатель профкома'], ['Отчёт КРК о расходовании средств', 'Декабрь', 'Председатель КРК']].map(([event, term, resp], i) => ({ id: 'r' + (i + 1), event, term, resp }));
+      },
+      build: (f) => { const rows = (f.plan || []).filter((r) => r.event || r.term || r.resp);
+        return [{ right: `УТВЕРЖДЁН<br>на заседании Профсоюзного комитета<br>протокол № ${blank(f.no, 5)} от ${f.approved_at ? dateWords(f.approved_at) : '«___» ________ 20__ г.'}` }, { title: `ПЛАН РАБОТЫ ПРОФСОЮЗНОГО КОМИТЕТА НА ${f.year || '____'} ГОД` }, { center: f.org || '' },
+          { raw: `<table><tr><th style="width:6%">№</th><th>Мероприятие</th><th style="width:22%">Срок исполнения</th><th style="width:26%">Ответственный</th></tr>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.event || '')}</td><td>${esc(r.term || '')}</td><td>${esc(r.resp || '')}</td></tr>`).join('')}</table>` },
           signs([['Председатель профкома', '']])]; },
     },
   };
@@ -240,14 +287,56 @@
   /* ------------------------------------------------------------ конструктор с предпросмотром */
   // ФИО «Иванов А.Б.» не должны давать «А.Б..» перед точкой в тексте протокола
   const clean = (v) => { const o = { ...v }; ['chair', 'secretary', 'pold', 'krkChair', 'pchair'].forEach((k) => { if (o[k]) o[k] = String(o[k]).trim().replace(/\.+$/, ''); }); return o; };
-  function open(key, { lang = 'ru', values = {} } = {}) {
+  const uid = (p) => p + Math.random().toString(36).slice(2, 8);
+  const RESP = ['Председатель профкома', 'Заместитель председателя профкома', 'Профком', 'Члены профкома', 'Председатель КРК', 'Культмассовый сектор', 'Спортивный сектор', 'Сектор по охране труда', 'Казначей'];
+  const ARCH_CAT = { join: 'application', dues: 'application', aidApp: 'application', aidPet: 'application', create: 'protocol', report: 'protocol', meeting: 'protocol', plan: 'plan' };
+
+  /* Сложные поля конструктора: участники заседания, вопросы с поимённым голосованием, таблица плана. */
+  const CX = {
+    participants: {
+      html: (st) => { const ps = st.values.participants; const total = +st.values.total || 0;
+        return `<div class="cx-head"><b>Участники заседания</b><span class="subtle">${ps.length}${total ? ' из ' + total : ''} · ${total ? (ps.length > total / 2 ? '<span class="ok">кворум есть</span>' : '<span class="bad">кворума нет</span>') : 'укажите состав профкома'}</span></div>
+          <div class="cx-list">${ps.map((p, i) => `<div class="cx-row"><span class="cx-n">${i + 1}</span><input class="input" data-cx="participants" data-id="${p.id}" data-k="name" value="${esc(p.name)}" placeholder="ФИО члена профкома"><button type="button" class="btn btn-icon btn-ghost" data-act="p-del" data-id="${p.id}" title="Удалить участника">${icon('trash', 'i-sm')}</button></div>`).join('')}</div>
+          <button type="button" class="btn btn-sm" data-act="p-add" ${total && ps.length >= total ? 'disabled title="Участников не может быть больше состава профкома"' : ''}>${icon('plus', 'i-sm')}Добавить участника</button>`; },
+    },
+    questions: {
+      html: (st) => { const ps = st.values.participants; const qs = st.values.questions;
+        return `<div class="cx-head"><b>Вопросы повестки дня</b><span class="subtle">${qs.length} ${plural(qs.length, 'вопрос', 'вопроса', 'вопросов')}</span></div>
+          ${qs.map((q, i) => { const t = qTally(q, ps); return `<div class="q-card" data-q="${q.id}">
+            <div class="q-top"><b>Вопрос № ${i + 1}</b><span class="row" style="gap:4px">${i ? `<button type="button" class="btn btn-icon btn-ghost" data-act="q-up" data-id="${q.id}" title="Выше">${icon('arrow-up', 'i-sm')}</button>` : ''}${i < qs.length - 1 ? `<button type="button" class="btn btn-icon btn-ghost" data-act="q-down" data-id="${q.id}" title="Ниже">${icon('arrow-down', 'i-sm')}</button>` : ''}<button type="button" class="btn btn-icon btn-ghost" data-act="q-del" data-id="${q.id}" title="Удалить вопрос">${icon('trash', 'i-sm')}</button></span></div>
+            <div class="field"><label>Текст вопроса</label><textarea class="textarea" rows="2" data-cx="questions" data-id="${q.id}" data-k="text">${esc(q.text)}</textarea></div>
+            <div class="field"><label>Слушали</label><input class="input" data-cx="questions" data-id="${q.id}" data-k="heard" value="${esc(q.heard)}" placeholder="Кого слушали (ФИО, должность)"></div>
+            <div class="field"><label>Обсуждение (выступили)</label><textarea class="textarea" rows="2" data-cx="questions" data-id="${q.id}" data-k="discussion" placeholder="Необязательно">${esc(q.discussion)}</textarea></div>
+            <div class="field"><label>Голосование</label>${ps.length ? `<div class="vote-table">${ps.map((p, j) => `<div class="vt-row"><span class="vt-name">${esc(p.name || 'Участник ' + (j + 1))}</span><span class="vt-opts" role="radiogroup">${[['za', 'За'], ['pr', 'Против'], ['vz', 'Воздерж.']].map(([k, l]) => `<label class="vt-opt ${k} ${(q.votes || {})[p.id] === k ? 'on' : ''}"><input type="radio" name="v_${q.id}_${p.id}" value="${k}" data-vote data-q="${q.id}" data-p="${p.id}" ${(q.votes || {})[p.id] === k ? 'checked' : ''}>${l}</label>`).join('')}</span></div>`).join('')}</div>
+              <div class="vt-foot"><button type="button" class="btn btn-sm btn-ghost" data-act="q-all" data-id="${q.id}">Все «за»</button><button type="button" class="btn btn-sm btn-ghost" data-act="q-clear" data-id="${q.id}">Сбросить</button><span class="vt-sum ${t.passed ? 'ok' : 'bad'}" data-sum="${q.id}">${sumText(t)}</span></div>` : '<span class="hint">Сначала добавьте участников заседания</span>'}</div>
+            <div class="field"><label>Принятое решение</label><textarea class="textarea" rows="2" data-cx="questions" data-id="${q.id}" data-k="decision">${esc(q.decision)}</textarea></div></div>`; }).join('')}
+          <button type="button" class="btn btn-sm" data-act="q-add">${icon('plus', 'i-sm')}Добавить вопрос</button>`; },
+    },
+    planRows: {
+      html: (st) => { const rs = st.values.plan;
+        return `<div class="cx-head"><b>Мероприятия</b><span class="subtle">${rs.length} · мероприятие, срок исполнения, ответственный</span></div>
+          <datalist id="dl-resp">${RESP.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+          <div class="plan-table"><div class="pt-row pt-headrow"><span>№</span><span>Мероприятие</span><span>Срок исполнения</span><span>Ответственный</span><span></span></div>
+          ${rs.map((r, i) => `<div class="pt-row"><span class="pt-n">${i + 1}</span><input class="input" data-cx="plan" data-id="${r.id}" data-k="event" value="${esc(r.event)}" placeholder="Название мероприятия" aria-label="Мероприятие"><input class="input" data-cx="plan" data-id="${r.id}" data-k="term" value="${esc(r.term)}" placeholder="Например, март" aria-label="Срок исполнения"><input class="input" list="dl-resp" data-cx="plan" data-id="${r.id}" data-k="resp" value="${esc(r.resp)}" placeholder="Выберите или введите" aria-label="Ответственный">
+            <span class="pt-act">${i ? `<button type="button" class="btn btn-icon btn-ghost" data-act="r-up" data-id="${r.id}" title="Выше">${icon('arrow-up', 'i-sm')}</button>` : '<i></i>'}<button type="button" class="btn btn-icon btn-ghost" data-act="r-del" data-id="${r.id}" title="Удалить строку">${icon('trash', 'i-sm')}</button></span></div>`).join('')}</div>
+          <button type="button" class="btn btn-sm" data-act="r-add">${icon('plus', 'i-sm')}Добавить мероприятие</button>`; },
+    },
+  };
+  const CX_KEY = { participants: 'participants', questions: 'questions', plan: 'plan' };
+  const sumText = (t) => `За: ${t.za} · Против: ${t.pr} · Воздерж.: ${t.vz}${t.none ? ` · не голосовали: ${t.none}` : ''} — ${t.passed ? 'решение принято' : 'решение не принято'}`;
+
+  function open(key, { lang = 'ru', values = {}, archive = null } = {}) {
     const t = T[key]; if (!t) return;
     if (!t.langs.includes(lang)) lang = t.langs[0];
-    const state = { lang, values: { ...values } };
-    const zaText = (id) => { const t = tally(state.values, id); const kz = state.lang === 'kz';
-      return !t.has ? (kz ? 'келісті: —' : 'за: —') : t.bad ? (kz ? 'қатысушылардан көп!' : 'больше, чем присутствовало!') : `${kz ? 'келісті' : 'за'}: ${t.za}${t.passed ? '' : kz ? ' · қабылданбады' : ' · не принято'}`; };
+    const state = { lang, values: JSON.parse(JSON.stringify(values || {})) };
+    if (t.init) t.init(state.values);
+    const zaText = (id) => { const tt = tally(state.values, id); const kz = state.lang === 'kz';
+      return !tt.has ? (kz ? 'келісті: —' : 'за: —') : tt.bad ? (kz ? 'қатысушылардан көп!' : 'больше, чем присутствовало!') : `${kz ? 'келісті' : 'за'}: ${tt.za}${tt.passed ? '' : kz ? ' · қабылданбады' : ' · не принято'}`; };
+    const oddText = (k) => { const n = lines(state.values[k]).length; return !n ? 'Укажите нечётное количество человек' : n % 2 ? `${n} ${plural(n, 'человек', 'человека', 'человек')} — нечётное количество ✓` : `${n} ${plural(n, 'человек', 'человека', 'человек')} — нужно нечётное количество`; };
     const fieldHTML = (fd) => {
+      if (fd.type === 'section') return `<div class="field full form-section">${esc(fd.label)}</div>`;
       if (fd.type === 'heading') return `<div class="field full form-heading">${esc(fd.label)}</div>`;
+      if (CX[fd.type]) return `<div class="field full cx" data-cxbox="${fd.type}">${CX[fd.type].html(state)}</div>`;
       if (fd.type === 'vote') {
         const kz = state.lang === 'kz'; const pk = 'pr_' + fd.id, vk = 'vz_' + fd.id;
         state.values[pk] = state.values[pk] ?? '0'; state.values[vk] = state.values[vk] ?? '0';
@@ -258,20 +347,53 @@
       const inp = fd.type === 'textarea' ? `<textarea class="textarea" name="${fd.k}" rows="${fd.rows || 3}">${esc(val)}</textarea>`
         : fd.type === 'select' ? `<select class="select" name="${fd.k}">${fd.options().map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
         : `<input class="input" name="${fd.k}" type="${fd.type || 'text'}" value="${esc(val)}">`;
-      return `<div class="field ${fd.full ? 'full' : ''}"><label>${esc(fd.label)}</label>${inp}</div>`;
+      return `<div class="field ${fd.full ? 'full' : ''}"><label>${esc(fd.label)}</label>${inp}${fd.odd ? `<span class="hint" data-odd="${fd.k}"></span>` : ''}</div>`;
     };
-    openModal({ title: t.title[state.lang], desc: 'Документ обновляется сразу по мере заполнения', wide: true,
+    const canArchive = can('content.manage');
+    openModal({ title: t.title[state.lang], desc: archive ? `Из архива: ${archive.title}` : 'Документ обновляется сразу по мере заполнения', wide: true,
       body: `<div class="builder"><div class="builder-form">${t.langs.length > 1 ? `<div class="segmented" data-langs>${t.langs.map((l) => `<button type="button" data-l="${l}" class="${l === state.lang ? 'active' : ''}">${l === 'kz' ? 'Қазақша' : 'Русский'}</button>`).join('')}</div>` : ''}<form class="form-grid" data-f></form></div><div class="builder-preview"><div class="paper" data-paper></div></div></div>`,
-      foot: `<span class="subtle builder-note">Формат Word (.doc) открывается в MS Word и Google Документах</span><button class="btn" data-print>${icon('file')}Печать</button><button class="btn btn-primary" data-dl>${icon('download')}Скачать Word</button>`,
+      foot: `<span class="subtle builder-note">Формат Word (.doc) открывается в MS Word и Google Документах</span>${canArchive ? `<button class="btn" data-arch>${icon('archive')}Сохранить в архив</button>` : ''}<button class="btn" data-print>${icon('file')}Печать</button><button class="btn btn-primary" data-dl>${icon('download')}Скачать Word</button>`,
       onMount: (m, close) => {
         m.classList.add('modal-builder');
         const form = $('[data-f]', m); const paper = $('[data-paper]', m);
         const fields = () => t.fields(state.lang);
         const draw = () => { paper.innerHTML = wordBody(t.build(clean(state.values), state.lang));
-          $$('[data-za]', form).forEach((el) => { el.textContent = zaText(el.dataset.za); el.classList.toggle('bad', /!|не принято|қабылданбады/.test(el.textContent)); }); };
+          $$('[data-za]', form).forEach((el) => { el.textContent = zaText(el.dataset.za); el.classList.toggle('bad', /!|не принято|қабылданбады/.test(el.textContent)); });
+          $$('[data-odd]', form).forEach((el) => { el.textContent = oddText(el.dataset.odd); const n = lines(state.values[el.dataset.odd]).length; el.classList.toggle('bad', n > 0 && n % 2 === 0); el.classList.toggle('ok', n % 2 === 1); });
+          (state.values.questions || []).forEach((q) => { const el = $(`[data-sum="${q.id}"]`, form); if (el) { const tt = qTally(q, state.values.participants || []); el.textContent = sumText(tt); el.className = 'vt-sum ' + (tt.passed ? 'ok' : 'bad'); } }); };
+        const redrawCx = (...types) => types.forEach((ty) => { const box = $(`[data-cxbox="${ty}"]`, form); if (box) box.innerHTML = CX[ty].html(state); });
         const mountForm = () => { form.innerHTML = fields().map(fieldHTML).join(''); $('.modal-head h3', m).textContent = t.title[state.lang]; draw(); };
-        form.addEventListener('input', (e) => { if (e.target.name) { state.values[e.target.name] = e.target.value; draw(); } });
-        form.addEventListener('change', (e) => { if (e.target.name) { state.values[e.target.name] = e.target.value; draw(); } });
+        const list = (k) => state.values[k];
+        const byId = (k, id) => list(k).find((x) => x.id === id);
+        form.addEventListener('input', (e) => {
+          const el = e.target;
+          if (el.dataset.cx) { const it = byId(CX_KEY[el.dataset.cx], el.dataset.id); if (it) it[el.dataset.k] = el.value;
+            if (el.dataset.cx === 'participants') redrawCx('questions'); // имена в таблицах голосования
+            draw(); return; }
+          if (el.name && !el.hasAttribute('data-vote')) { state.values[el.name] = el.value; if (el.name === 'total') redrawCx('participants'); draw(); }
+        });
+        form.addEventListener('change', (e) => {
+          const el = e.target;
+          if (el.hasAttribute('data-vote')) { const q = byId('questions', el.dataset.q); q.votes = q.votes || {}; q.votes[el.dataset.p] = el.value;
+            $$(`input[name="${el.name}"]`, form).forEach((x) => x.parentElement.classList.toggle('on', x.checked)); draw(); return; }
+          if (el.name && !el.dataset.cx) { state.values[el.name] = el.value; draw(); }
+        });
+        form.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-act]'); if (!b) return; e.preventDefault();
+          const id = b.dataset.id; const act = b.dataset.act; const v = state.values;
+          const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+          if (act === 'p-add') { if (+v.total && v.participants.length >= +v.total) { toast('Участников не может быть больше состава профкома', 'alert'); return; } v.participants.push({ id: uid('p'), name: '' }); redrawCx('participants', 'questions'); }
+          if (act === 'p-del') { v.participants = v.participants.filter((p) => p.id !== id); v.questions.forEach((q) => { if (q.votes) delete q.votes[id]; }); redrawCx('participants', 'questions'); }
+          if (act === 'q-add') { v.questions.push({ id: uid('q'), text: '', heard: '', discussion: '', decision: '', votes: {} }); redrawCx('questions'); const last = $$('.q-card', form).pop(); last && last.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+          if (act === 'q-del') { const q = byId('questions', id); if ((q.text || q.decision) && !window.confirm('Удалить вопрос «' + (q.text || 'без названия').slice(0, 60) + '»?')) return; v.questions = v.questions.filter((x) => x.id !== id); redrawCx('questions'); }
+          if (act === 'q-up' || act === 'q-down') { move(v.questions, v.questions.findIndex((x) => x.id === id), act === 'q-up' ? -1 : 1); redrawCx('questions'); }
+          if (act === 'q-all') { const q = byId('questions', id); q.votes = Object.fromEntries(v.participants.map((p) => [p.id, 'za'])); redrawCx('questions'); }
+          if (act === 'q-clear') { byId('questions', id).votes = {}; redrawCx('questions'); }
+          if (act === 'r-add') { v.plan.push({ id: uid('r'), event: '', term: '', resp: '' }); redrawCx('planRows'); const ins = $$('.pt-row input', form); ins.length && ins[ins.length - 3].focus(); }
+          if (act === 'r-del') { v.plan = v.plan.filter((r) => r.id !== id); redrawCx('planRows'); }
+          if (act === 'r-up') { move(v.plan, v.plan.findIndex((x) => x.id === id), -1); redrawCx('planRows'); }
+          draw();
+        });
         $$('[data-l]', m).forEach((b) => b.addEventListener('click', () => {
           state.lang = b.dataset.l; $$('[data-l]', m).forEach((x) => x.classList.toggle('active', x === b));
           // переводимые подписи и город по умолчанию — заново, введённые данные сохраняются
@@ -279,12 +401,103 @@
           mountForm();
         }));
         mountForm();
-        const filename = () => t.title[state.lang] + (state.values.org ? ' — ' + state.values.org.slice(0, 40) : '');
+        const filename = () => t.title[state.lang] + (state.values.no ? ' № ' + state.values.no : '') + (state.values.org ? ' — ' + String(state.values.org).slice(0, 40) : '');
         $('[data-dl]', m).addEventListener('click', () => { downloadWord(filename(), t.build(clean(state.values), state.lang)); toast('Документ сформирован', 'download'); });
         $('[data-print]', m).addEventListener('click', () => printWord(filename(), t.build(clean(state.values), state.lang)));
+        $('[data-arch]', m)?.addEventListener('click', () => saveToArchive(key, state, filename(), t));
       } });
   }
+  /** «Сохранить в архив»: Word-документ уходит в хранилище, данные формы — в базу (документ можно открыть и доработать). */
+  function saveToArchive(key, state, title, t) {
+    const docDate = state.values.date || state.values.post_date || state.values.approved_at || '';
+    openModal({ title: 'Сохранить в архив', desc: 'Документ и данные формы сохранятся в архиве документов',
+      body: `<form class="stack" data-f novalidate><div class="field"><label>Название документа</label><input class="input" name="title" value="${esc(title)}" maxlength="255"></div>
+        <div class="form-grid"><div class="field"><label>Категория</label><select class="select" name="category">${Object.entries(ARCHIVE_CATS).map(([k, l]) => `<option value="${k}" ${k === ARCH_CAT[key] ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+        <div class="field"><label>Дата документа</label><input class="input" type="date" name="doc_date" value="${esc(docDate)}"></div></div>
+        <p class="hint">Скачанный ранее файл Word не изменится — в архив попадёт текущая версия из конструктора.</p></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>${icon('archive')}Сохранить</button>`,
+      onMount: (md, close) => $('[data-ok]', md).addEventListener('click', async (e) => {
+        const f = Object.fromEntries(new FormData($('[data-f]', md))); const btn = e.currentTarget; busy(btn, true);
+        const fd = new FormData();
+        fd.append('title', f.title); fd.append('category', f.category); if (f.doc_date) fd.append('doc_date', f.doc_date);
+        fd.append('source', 'builder'); fd.append('template', key); fd.append('data_json', JSON.stringify({ lang: state.lang, values: state.values }));
+        const name = (f.title || title).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120) + '.doc';
+        fd.append('file', new File(['﻿', A.wordHtml(f.title || title, t.build(clean(state.values), state.lang))], name, { type: 'application/msword' }));
+        try { await API.post('/archive', fd); close(); toast('Документ сохранён в архив', 'archive'); }
+        catch (err) { showErrors($('[data-f]', md), err); busy(btn, false); }
+      }) });
+  }
   A.docs = { open, templates: T };
+
+  /* ------------------------------------------------------------ раздел «Архив документов» */
+  const arState = { q: '', category: '', sort: 'desc' };
+  const fileKind = (x) => /pdf/i.test(x.mime) ? 'PDF' : /openxml/i.test(x.mime) ? 'DOCX' : 'DOC';
+  const fmtSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ';
+  async function archiveDownload(x) {
+    try { const url = await API.blobUrl(`/archive/${x.id}/file`); const a = document.createElement('a'); a.href = url; a.download = x.file_name || (x.title + '.' + fileKind(x).toLowerCase()); document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 300); }
+    catch (e) { toast(errMsg(e), 'alert'); }
+  }
+  pages.archive = {
+    title: 'Архив документов',
+    load: () => API.get('/archive', { q: arState.q || undefined, category: arState.category || undefined, sort: arState.sort }),
+    render(ctx, d) {
+      const years = []; d.items.forEach((x) => { const y = String(x.doc_date || x.created_at).slice(0, 4); let g = years.find((z) => z.y === y); if (!g) years.push(g = { y, items: [] }); g.items.push(x); });
+      const row = (x) => `<div class="list-item arch-item" data-id="${x.id}"><span class="doc-icon">${fileKind(x)}</span>
+        <div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(x.category_label)} · ${dateRu(x.doc_date || x.created_at)}${x.author ? ' · ' + esc(x.author) : ''} · ${esc(x.scope_name || '')}${x.source === 'builder' ? ' · <span class="badge plain">из конструктора</span>' : ''} · ${fmtSize(x.size)}</div></div>
+        <div class="row arch-actions" style="gap:6px">${x.source === 'builder' && x.template && A.docs.templates[x.template] ? `<button class="btn btn-sm" data-edit="${x.id}" title="Открыть в конструкторе">${icon('edit', 'i-sm')}<span class="hide-m">Открыть</span></button>` : fileKind(x) === 'PDF' ? `<button class="btn btn-sm" data-view="${x.id}">${icon('eye', 'i-sm')}<span class="hide-m">Открыть</span></button>` : ''}
+          <button class="btn btn-sm" data-dl="${x.id}" title="Скачать">${icon('download', 'i-sm')}<span class="hide-m">Скачать</span></button>${x.can_delete ? `<button class="btn btn-sm btn-icon btn-ghost" data-del="${x.id}" title="Удалить">${icon('trash', 'i-sm')}</button>` : ''}</div></div>`;
+      return `${head('Архив документов', 'Протоколы, постановления, планы работы и другие документы. Файлы хранятся на сервере, доступ — по уровню (ППО, горком, республика).', `<button class="btn btn-primary" data-add>${icon('upload')}Добавить документ</button>`)}
+        <div class="card"><div class="toolbar wrap"><div class="input-icon" style="flex:1;min-width:200px">${icon('search')}<input class="input" data-q placeholder="Поиск по названию" value="${esc(arState.q)}"></div>
+          <select class="select" data-cat style="width:auto"><option value="">Все категории</option>${Object.entries(d.categories).map(([k, l]) => `<option value="${k}" ${arState.category === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <button class="btn" data-sort title="Сортировка по дате">${icon(arState.sort === 'asc' ? 'arrow-up' : 'arrow-down', 'i-sm')}${arState.sort === 'asc' ? 'Сначала старые' : 'Сначала новые'}</button></div>
+          ${d.items.length ? years.map((g) => `<div class="arch-year">${esc(g.y)} <span class="subtle">· ${g.items.length}</span></div><div class="list">${g.items.map(row).join('')}</div>`).join('')
+            : empty('archive', arState.q || arState.category ? 'Ничего не найдено' : 'Архив пуст', arState.q || arState.category ? 'Измените поиск или категорию' : 'Добавьте документ или сохраните его из конструктора кнопкой «Сохранить в архив»')}</div>`;
+    },
+    mount(root, ctx, d) {
+      const byId = (id) => d.items.find((x) => x.id === +id);
+      const qi = $('[data-q]', root); qi.addEventListener('input', A.debounce(() => { arState.q = qi.value.trim(); refresh().then(() => { const n = $('[data-q]'); n && (n.focus(), n.setSelectionRange(n.value.length, n.value.length)); }); }, 300));
+      $('[data-cat]', root).addEventListener('change', (e) => { arState.category = e.target.value; refresh(); });
+      $('[data-sort]', root).addEventListener('click', () => { arState.sort = arState.sort === 'asc' ? 'desc' : 'asc'; refresh(); });
+      $$('[data-dl]', root).forEach((b) => b.addEventListener('click', () => archiveDownload(byId(b.dataset.dl))));
+      $$('[data-view]', root).forEach((b) => b.addEventListener('click', () => { const x = byId(b.dataset.view); viewPdf(x.title, { apiPath: `/archive/${x.id}/file` }); }));
+      $$('[data-edit]', root).forEach((b) => b.addEventListener('click', async () => {
+        try { const r = await API.get('/archive/' + b.dataset.edit); const data = r.item.data || {}; A.docs.open(r.item.template, { lang: data.lang || 'ru', values: data.values || {}, archive: r.item }); }
+        catch (e) { toast(errMsg(e), 'alert'); }
+      }));
+      $$('[data-del]', root).forEach((b) => b.addEventListener('click', async () => {
+        const x = byId(b.dataset.del);
+        if (!(await confirmDialog({ title: 'Удалить документ из архива?', text: `«${x.title}» исчезнет из списка. Запись сохранится в журнале действий.`, okText: 'Удалить', danger: true }))) return;
+        try { await API.del('/archive/' + x.id); toast('Документ удалён'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); }
+      }));
+      $('[data-add]', root).addEventListener('click', () => archiveUpload(d));
+    },
+  };
+  function archiveUpload(d) {
+    const t0 = new Date(); const todayIso = `${t0.getFullYear()}-${String(t0.getMonth() + 1).padStart(2, '0')}-${String(t0.getDate()).padStart(2, '0')}`;
+    openModal({ title: 'Добавить документ', desc: 'PDF, DOC или DOCX до 10 МБ. Автор и дата добавления фиксируются автоматически.',
+      body: `<form class="stack" data-f novalidate>
+        <div class="field"><label>Файл</label><input class="input" type="file" name="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
+        <div class="field"><label>Название документа</label><input class="input" name="title" maxlength="255" placeholder="Например, Протокол заседания профкома № 3"></div>
+        <div class="form-grid"><div class="field"><label>Категория</label><select class="select" name="category">${Object.entries(d.categories).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+          <div class="field"><label>Дата документа</label><input class="input" type="date" name="doc_date" value="${todayIso}"></div></div>
+        ${d.targets.length > 1 ? `<div class="field"><label>Уровень архива</label><select class="select" name="target">${d.targets.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select></div>` : ''}
+        <p class="hint">Автор: ${esc(fullName(me()))}${d.targets[0] ? ' · ' + esc(d.targets[0].name) : ''}</p></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>${icon('upload')}Загрузить</button>`,
+      onMount: (md, close) => {
+        const form = $('[data-f]', md);
+        form.file.addEventListener('change', () => { const f = form.file.files[0]; if (f && !form.title.value) form.title.value = f.name.replace(/\.(pdf|docx?)$/i, ''); });
+        $('[data-ok]', md).addEventListener('click', async (e) => {
+          const f = form.file.files[0];
+          if (!f) { showErrors(form, { message: 'Выберите файл', fields: { file: 'Обязательно' } }); return; }
+          if (!/\.(pdf|docx?)$/i.test(f.name)) { showErrors(form, { message: 'Допустимы только PDF, DOC и DOCX', fields: { file: 'Неверный формат' } }); return; }
+          if (f.size > 10 * 1024 * 1024) { showErrors(form, { message: 'Файл больше 10 МБ', fields: { file: 'Слишком большой' } }); return; }
+          const fd = new FormData(); fd.append('file', f); fd.append('title', form.title.value.trim()); fd.append('category', form.category.value); fd.append('doc_date', form.doc_date.value);
+          const tg = d.targets[form.target ? +form.target.value : 0]; if (tg) { fd.append('scope_type', tg.scope_type); if (tg.scope_id !== null) fd.append('scope_id', tg.scope_id); }
+          const btn = e.currentTarget; busy(btn, true);
+          try { await API.post('/archive', fd); close(); toast('Документ добавлен в архив', 'archive'); refresh(); } catch (err) { showErrors(form, err); busy(btn, false); }
+        });
+      } });
+  }
 
   /* ------------------------------------------------------------ раздел «Документы» */
   const CATS = [

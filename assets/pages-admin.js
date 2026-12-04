@@ -163,12 +163,12 @@
         <div class="field"><label>Отчество</label><input class="input" name="middle_name" value="${esc(m?.middle_name || '')}"></div><div class="field"><label>Дата рождения</label><input class="input" type="date" name="birth_date" value="${esc(m?.birth_date || '')}"></div>
         <div class="field"><label>Email</label><input class="input" name="email" value="${esc(m?.email || '')}"></div><div class="field"><label>Телефон</label><input class="input" name="phone" value="${esc(m?.phone || '')}"></div>
         <div class="field full"><label>Организация образования</label><select class="select" name="organization_id">${orgOptions(orgs, m?.organization_id)}</select></div>
-        <div class="field full"><label>Должность</label><div data-pos></div></div>
+        ${A.ui.registryFields()}
         <div class="field"><label>Дата первого вступления</label><input class="input" type="date" name="union_joined_at" value="${esc(m?.union_joined_at || '')}"></div>
         <label class="check" style="align-self:end;height:38px"><input type="checkbox" name="dues_deduction" ${m?.dues_deduction ? 'checked' : ''}> Удержание взносов оформлено</label></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${m ? 'Сохранить' : 'Добавить'}</button>`,
       onMount: (md, close) => {
-        positionCombo($('[data-pos]', md), m?.position_id);
+        A.ui.mountRegistry(md, m?.position_id);
         $('[data-save]', md).addEventListener('click', async () => {
           const form = $('[data-f]', md); const f = Object.fromEntries(new FormData(form)); f.dues_deduction = !!f.dues_deduction; if (!f.union_joined_at) delete f.union_joined_at;
           try {
