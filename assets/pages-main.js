@@ -314,16 +314,21 @@
   /* Электронный профсоюзный билет: вверху — логотип и название платформы Kasipodak, справа — официальный
      логотип РК Профсоюза (файл assets/img/rk-union-logo.png). Номер — ровно 9 цифр. */
   const UNION_LOGO = (window.KS_CONFIG && window.KS_CONFIG.unionLogo) || '';
+  // орнамент «қошқар мүйіз» для левой полосы билета
+  const ORN = (() => { const curl = (y) => `<g transform="translate(31 ${y})"><path d="M0 0c0-9 10-12 13-6 2 4-2 8-6 6"/><path d="M0 0c0-9-10-12-13-6-2 4 2 8 6 6"/><path d="M0 0v16"/><path d="M0 16c0 9 10 12 13 6 2-4-2-8-6-6"/><path d="M0 16c0 9-10 12-13 6-2-4 2-8 6-6"/></g>`;
+    let g = ''; for (let y = 12; y < 300; y += 46) g += curl(y);
+    return `<svg viewBox="0 0 62 290" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><line x1="6" y1="0" x2="6" y2="290" class="ol"/><line x1="56" y1="0" x2="56" y2="290" class="ol"/><g class="oc">${g}</g></svg>`; })();
   function ticketHTML(u) {
     const orgName = u.organization ? (u.organization.short_name || u.organization.name) : '—';
+    const ini = ((u.last_name || '')[0] || '') + ((u.first_name || '')[0] || '');
     return `<div class="ticket">
-      <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${icon('logo')}</span><b>Kasipodak</b></span><span class="ticket-label">Профсоюзный билет</span></div>
-      <div class="ticket-body">
-        <div class="ticket-main">
-          <div class="ticket-no num" aria-label="Номер профбилета">${esc(A.ticketNo(u.ticket_number) || '—')}</div>
-          <div class="ticket-name">${esc(fullName(u))}</div>
-          <div class="ticket-meta"><div><span>Организация</span><b>${esc(orgName)}</b></div><div><span>В Профсоюзе с</span><b>${dateRu(u.union_joined_at || u.joined_current_at)}</b></div></div>
-        </div>
+      <div class="ticket-orn">${ORN}</div>
+      <div class="ticket-in">
+        <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${icon('logo')}</span><b>Kasipodak</b></span><span class="ticket-label">Профсоюзный билет</span></div>
+        <div class="ticket-person"><span class="ticket-av">${esc(ini.toUpperCase())}</span><div class="ticket-who"><div class="ticket-name">${esc(fullName(u))}</div><div class="ticket-org">${esc(orgName)}</div></div></div>
+        <div class="ticket-label gold">№ билета</div>
+        <div class="ticket-no num" aria-label="Номер профбилета">${esc(A.ticketNo(u.ticket_number) || '—')}</div>
+        <div class="ticket-since">В Профсоюзе с ${dateRu(u.union_joined_at || u.joined_current_at)}</div>
         ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан" onerror="this.closest('.ticket-union').classList.add('missing')"></div>` : ''}
       </div></div>`;
   }
@@ -331,13 +336,13 @@
     if (u.member_status !== 'active') return `<div class="card card-pad"><div class="row" style="gap:12px"><span class="ico-box amber">${icon('clock')}</span><div><b>${esc(MEMBER_STATUS[u.member_status])}</b><div class="subtle" style="font-size:12.5px">${u.ticket_number ? 'Профбилет № ' + esc(A.ticketNo(u.ticket_number)) + (u.member_status === 'pending' ? ' — начнёт действовать после приёма Профкомом' : ' (неактивен)') : 'Профбилет будет выдан после приёма'}</div></div></div></div>`;
     return `<div class="ticket-wrap">${ticketHTML(u)}<button class="btn btn-sm ticket-print" type="button" data-ticket-print>${icon('download', 'i-sm')}Печать / сохранить в PDF</button></div>`;
   }
-  /** Печать билета в размере банковской карты (85,6 × 54 мм); «Сохранить как PDF» — в диалоге печати браузера. */
+  /** Печать билета (105 × 66 мм, пропорции банковской карты); «Сохранить как PDF» — в диалоге печати браузера. */
   function printTicket(u) {
     const css = Array.from(document.styleSheets).map((sh) => { try { return Array.from(sh.cssRules).map((r) => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n');
     const w = window.open('', '_blank'); if (!w) { toast('Разрешите всплывающие окна для печати', 'alert'); return; }
     const logo = UNION_LOGO ? new URL(UNION_LOGO, location.href).href : '';
     w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Профбилет ${esc(A.ticketNo(u.ticket_number))}</title><style>${css}
-      @page { size: A4; margin: 20mm; } body { background: #fff; padding: 0; } .ticket { width: 85.6mm; min-height: 54mm; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      @page { size: A4; margin: 20mm; } body { background: #fff; padding: 0; } .ticket { width: 105mm; min-height: 66mm; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       </style></head><body>${UNION_LOGO ? ticketHTML(u).replace(esc(UNION_LOGO), esc(logo)) : ticketHTML(u)}<script>window.onload=()=>{setTimeout(()=>{window.print();},300)}<\/script></body></html>`);
     w.document.close();
   }
