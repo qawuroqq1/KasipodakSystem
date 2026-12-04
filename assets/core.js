@@ -66,6 +66,7 @@
     star: '<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
     loader: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+    palette: '<circle cx="13.5" cy="6.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="8.5" cy="7.5" r="1.2"/><circle cx="6.5" cy="12.5" r="1.2"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H16c3.1 0 5.6-2.5 5.6-5.6C21.6 6 17.3 2 12 2z"/>',
     sparkles: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   };
   /** Логотип платформы Kasipodak — «Нео-шаңырақ» (купол юрты). Градиент с уникальным id на каждый вызов. */
@@ -417,6 +418,7 @@
       { id: 'documents', label: 'Документы', icon: 'file' },
       { id: 'proposals', label: 'Предложения', icon: 'lightbulb' },
     ];
+    const tail = [{ id: 'appearance', label: 'Оформление', icon: 'palette' }];
     if (can('birthdays.view') && (u.member_status === 'active' || can('members.view'))) cabinet.push({ id: 'birthdays', label: 'Дни рождения', icon: 'cake' });
     const manage = [];
     if (can('members.view')) manage.push({ id: 'members', label: 'Члены профсоюза', icon: 'users' });
@@ -426,6 +428,7 @@
     if (can('content.manage')) manage.push({ id: 'archive', label: 'Архив документов', icon: 'archive' });
     if (can('roles.assign')) manage.push({ id: 'admins', label: 'Администраторы', icon: 'key' });
     if (can('audit.view')) manage.push({ id: 'audit', label: 'Журнал действий', icon: 'history' });
+    cabinet.push(...tail);
     const groups = [{ label: 'Личный кабинет', items: cabinet, logout: true }];
     if (manage.length) groups.push({ label: 'Управление', items: manage });
     return groups;
@@ -574,12 +577,42 @@
   }
 
   /* ------------------------------ Глобальные действия ------------------------------ */
+  /* Темы оформления: режим (светлая/тёмная) + выбранная тема для каждого режима. Это настройка интерфейса этого браузера, не данные. */
+  const SKINS = {
+    light: [
+      { id: 'base', name: 'Основная', d: 'Фирменный дизайн Kasipodak' },
+      { id: 'tamyr', name: 'Тамыр', d: 'Бирюзовое меню с орнаментом и золотом' },
+      { id: 'avrora', name: 'Аврора', d: 'Стекло на мягком градиенте' },
+      { id: 'dala', name: 'Дала', d: 'Молочный «бумажный» стиль' },
+      { id: 'zharkyn', name: 'Жарқын', d: 'Яркие цветные плитки' },
+      { id: 'ak', name: 'Ақ', d: 'Строгий минимализм' },
+      { id: 'aral', name: 'Арал', d: 'Меню-остров, бирюза → индиго' },
+      { id: 'zhibek', name: 'Жібек', d: 'Мягкий объём' },
+      { id: 'oyu', name: 'Ою', d: 'Бирюза, красный и золото' },
+      { id: 'marzhan', name: 'Маржан', d: 'Бирюза и коралл' },
+    ],
+    dark: [
+      { id: 'base-dark', name: 'Тёмная', d: 'Фирменная тёмная тема' },
+      { id: 'kara', name: 'Қара', d: 'Чистый чёрный' },
+      { id: 'tun', name: 'Түн', d: 'Бирюза со свечением' },
+      { id: 'altyn', name: 'Алтын', d: 'Графит, бирюза и золото' },
+      { id: 'oyu-tun', name: 'Ою түн', d: 'Орнамент, красный и золото' },
+      { id: 'avrora-tun', name: 'Аврора түн', d: 'Северное сияние и стекло' },
+    ],
+  };
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const skinFor = (mode) => { const id = lsGet('kp.skin.' + mode); return SKINS[mode].some((x) => x.id === id) ? id : SKINS[mode][0].id; };
+  function applyTheme(mode) {
+    const root = document.documentElement; root.dataset.theme = mode;
+    const sk = skinFor(mode); if (sk === 'base' || sk === 'base-dark') delete root.dataset.skin; else root.dataset.skin = sk;
+    const btn = $('[data-act="theme"]'); if (btn) btn.innerHTML = icon(mode === 'dark' ? 'sun' : 'moon');
+    drawCharts();
+  }
+  function setSkin(mode, id) { lsSet('kp.skin.' + mode, id); lsSet('kp.theme', mode); applyTheme(mode); }
   function toggleTheme() {
     const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = t;
-    try { localStorage.setItem('kp.theme', t); } catch (e) {}
-    const btn = $('[data-act="theme"]'); if (btn) btn.innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
-    drawCharts();
+    lsSet('kp.theme', t); applyTheme(t);
   }
   function openSidebar() {
     const sb = $('#sidebar'); sb.classList.add('open');
@@ -626,7 +659,7 @@
       const groups = [];
       const pg = pagesList.filter((x) => !q || x.label.toLowerCase().includes(q)).map((x) => ({ t: x.label, s: 'Раздел', icon: x.icon, go: '#/' + x.id }));
       if (pg.length) groups.push(['Разделы', pg.slice(0, q ? 6 : 10)]);
-      if (!q) groups.push(['Действия', [{ t: 'Подать заявку на матпомощь', s: 'Заявки', icon: 'heart', go: '#/requests/new?type=aid' }, { t: 'Оставить предложение', s: 'Предложения', icon: 'lightbulb', go: '#/proposals?compose=1' }, { t: 'Переключить тему', s: 'Интерфейс', icon: 'moon', fn: toggleTheme }]]);
+      if (!q) groups.push(['Действия', [{ t: 'Подать заявку на матпомощь', s: 'Заявки', icon: 'heart', go: '#/requests/new?type=aid' }, { t: 'Оставить предложение', s: 'Предложения', icon: 'lightbulb', go: '#/proposals?compose=1' }, { t: 'Переключить тему', s: 'Интерфейс', icon: 'moon', fn: toggleTheme }, { t: 'Оформление: выбрать тему', s: 'Интерфейс', icon: 'palette', go: '#/appearance' }]]);
       draw(groups, q);
       if (q.length >= 2 && (can('members.view') || can('structure.view'))) {
         try {
@@ -673,9 +706,9 @@
     loadNotifications(true);
   }
   async function boot() {
-    let theme = null; try { theme = localStorage.getItem('kp.theme'); } catch (e) {}
-    if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    document.documentElement.dataset.theme = theme;
+    let theme = lsGet('kp.theme');
+    if (theme !== 'light' && theme !== 'dark') theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    applyTheme(theme);
     $('#root').innerHTML = `<div class="boot">${brandMark('boot-mark')}</div>`;
     if (API.token.get()) {
       try { const r = await API.get('/auth/me'); await setUser(r.user); } catch (e) { if (e.status !== 401) toast(errMsg(e), 'alert'); API.token.set(null); }
@@ -690,7 +723,7 @@
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
     state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
-    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
+    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, viewPdf, go, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme, SKINS, setSkin, skinFor,
     boot, setUser, reloadMe, logout, loadNotifications,
   });
   window.App = App;

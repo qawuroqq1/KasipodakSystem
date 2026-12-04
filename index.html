@@ -11,7 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css">
-  <script>try{var t=localStorage.getItem('kp.theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="assets/skins.css">
+  <script>try{var t=localStorage.getItem('kp.theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var d=document.documentElement;d.dataset.theme=t;var k=localStorage.getItem('kp.skin.'+t);if(k&&k!=='base'&&k!=='base-dark')d.dataset.skin=k}catch(e){}</script>
 </head>
 <body>
   <div id="root"></div>

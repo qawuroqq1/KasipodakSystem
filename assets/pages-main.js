@@ -374,6 +374,34 @@
   /* ================================================================
      Мой профиль
      ================================================================ */
+  /* ------------------------------ Оформление ------------------------------ */
+  pages.appearance = {
+    title: 'Оформление',
+    render() {
+      const mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      const section = (m, title, sub) => {
+        const cur = A.skinFor(m);
+        return `<section class="skin-section"><div class="skin-section-head"><div><h3>${title}</h3><p class="subtle">${sub}</p></div>${mode === m ? '<span class="badge paid">Сейчас включены</span>' : ''}</div>
+          <div class="skin-grid">${A.SKINS[m].map((x) => `<button type="button" class="skin-card ${x.id === cur ? 'on' : ''}" data-skin-pick="${m}:${x.id}" aria-pressed="${x.id === cur}">
+            <span class="skin-thumb"><img src="assets/img/themes/${x.id}.jpg" alt="" loading="lazy" width="480" height="232"></span>
+            <span class="skin-meta"><b>${esc(x.name)}</b><span>${esc(x.d)}</span></span>
+            <span class="skin-check" aria-hidden="true">${icon('check', 'i-sm')}</span></button>`).join('')}</div></section>`;
+      };
+      return `<div class="page-head"><div><h1>Оформление</h1><p>Выберите тему: светлую для дня и тёмную для вечера. Кнопка ${icon('moon', 'i-sm')} в шапке переключает между ними.</p></div>
+        <div class="segmented skin-mode" role="group" aria-label="Режим"><button type="button" class="${mode === 'light' ? 'active' : ''}" data-skin-mode="light">${icon('sun', 'i-sm')}Светлая</button><button type="button" class="${mode === 'dark' ? 'active' : ''}" data-skin-mode="dark">${icon('moon', 'i-sm')}Тёмная</button></div></div>
+        ${section('light', 'Светлые темы', 'Основная — фирменный дизайн Kasipodak')}
+        ${section('dark', 'Тёмные темы', 'Включаются кнопкой с луной или здесь')}
+        <p class="subtle" style="font-size:12.5px;margin-top:18px">Выбор сохраняется в этом браузере и не влияет на других пользователей. Профбилет и печатные документы выглядят одинаково во всех темах.</p>`;
+    },
+    mount(root) {
+      root.addEventListener('click', (e) => {
+        const p = e.target.closest('[data-skin-pick]');
+        if (p) { const [m, id] = p.dataset.skinPick.split(':'); A.setSkin(m, id); A.refresh(); return; }
+        const md = e.target.closest('[data-skin-mode]');
+        if (md && md.dataset.skinMode !== document.documentElement.dataset.theme) { A.toggleTheme(); A.refresh(); }
+      });
+    },
+  };
   pages.profile = {
     title: 'Мой профиль',
     load: () => API.get('/profile'),
