@@ -14,6 +14,8 @@ if not exist ".git" (
   git branch -q --set-upstream-to=origin/main main
 ) else (
   echo Забираю обновления с GitHub...
+  rem картинки, пересохранённые при копировании (те же пиксели, другие байты), к версии из репозитория
+  git checkout -q -- assets/img 2>nul
   git pull --ff-only origin main || goto :fail
 )
 echo.
