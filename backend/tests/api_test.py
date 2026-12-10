@@ -284,6 +284,60 @@ def t_requests():
     assert call('GET', '/requests?scope=org', token=t2)[0] == 403
 check('матпомощь: стаж, раз в год по одному основанию, документы, профком → горком (одобрить/отказать с причиной), файлы закрыты', t_requests)
 
+WORD = '\ufeff<html><head><meta charset="utf-8"></head><body><p>Заявление</p></body></html>'.encode()
+
+def t_statements():
+    ppo, city, mem = S['ppo'], S['city'], S['mem']
+    st = {'statement': ('Заявление.doc', WORD, 'application/msword')}
+    # заявление о вступлении: ЧП (ожидает) → профком ППО
+    j = reg('join1@test.kz', '+77010000077', S['A'], 'Вступающая', 'Асель')['user']['id']
+    tj = login('join1@test.kz')
+    assert call('POST', '/requests', {'type': 'dues'}, tj)[0] == 403                     # взносы — только после вступления
+    rid = call('POST', '/requests', {'type': 'join'}, tj, files=st, expect=200)[1]['id']
+    assert call('POST', '/requests', {'type': 'join'}, tj, files=st)[0] == 422           # повторно, пока рассматривается
+    rq = call('GET', f'/requests/{rid}', token=ppo, expect=200)[1]['request']
+    assert rq['status'] == 'pending' and rq['actions'] == ['review', 'approved', 'rejected'] and rq['files'][0]['mime'] == 'application/msword', rq
+    assert call('GET', f'/requests/{rid}', token=mem)[0] == 404
+    s, body = call('GET', f'/requests/{rid}/files/{rq["files"][0]["id"]}', token=ppo)
+    assert s == 200 and 'Заявление'.encode() in body
+    call('POST', f'/requests/{rid}/status', {'status': 'rejected', 'comment': 'Нет подписи'}, ppo, expect=200)
+    rq = call('GET', f'/requests/{rid}', token=tj, expect=200)[1]['request']
+    assert rq['status_label'] == 'Отказано' and 'Профком вашей организации' in (rq['reviewed_note'] or ''), rq
+    assert call('GET', '/auth/me', token=tj)[1]['user']['member_status'] == 'rejected'
+    # повторное заявление → снова «ожидает»; приём в «Членах профсоюза» закрывает заявление как «Подтверждено»
+    rid2 = call('POST', '/requests', {'type': 'join'}, tj, files=st, expect=200)[1]['id']
+    assert call('GET', '/auth/me', token=tj)[1]['user']['member_status'] == 'pending'
+    call('POST', f'/members/{j}/approve', {}, ppo, expect=200)
+    rq = call('GET', f'/requests/{rid2}', token=tj, expect=200)[1]['request']
+    assert rq['status'] == 'approved' and rq['status_label'] == 'Подтверждено' and rq['reviewed_note'], rq
+    # одобрение заявления о вступлении в «Заявках» принимает в Профсоюз
+    j2 = reg('join2@test.kz', '+77010000078', S['A'], 'Новая', 'Дина')['user']['id']
+    tj2 = login('join2@test.kz')
+    rid3 = call('POST', '/requests', {'type': 'join'}, tj2, files=st, expect=200)[1]['id']
+    call('POST', f'/requests/{rid3}/status', {'status': 'approved'}, ppo, expect=200)
+    me2 = call('GET', '/auth/me', token=tj2)[1]['user']
+    assert me2['member_status'] == 'active' and re.fullmatch(r'\d{9}', me2['ticket_number'] or ''), me2
+    assert call('POST', '/requests', {'type': 'join'}, tj2)[0] == 422                    # уже член Профсоюза
+    # заявление на удержание взносов: профком подтверждает
+    rid4 = call('POST', '/requests', {'type': 'dues'}, tj2, files=st, expect=200)[1]['id']
+    call('POST', f'/requests/{rid4}/status', {'status': 'approved'}, ppo, expect=200)
+    assert call('GET', f'/requests/{rid4}', token=tj2)[1]['request']['status_label'] == 'Подтверждено'
+    assert call('GET', '/profile', token=tj2)[1]['profile']['dues_deduction']
+    # заявление председателя ППО — сразу в горком; профком сам не решает
+    rid5 = call('POST', '/requests', {'type': 'dues'}, ppo, files=st, expect=200)[1]['id']
+    rq = call('GET', f'/requests/{rid5}', token=ppo, expect=200)[1]['request']
+    assert rq['status'] == 'sent' and rq['sent_at'] and rq['actions'] == [], rq
+    assert any(i['id'] == rid5 for i in call('GET', '/requests?scope=org&status=city', token=city, expect=200)[1]['items'])
+    assert call('GET', f'/requests/{rid5}', token=city, expect=200)[1]['request']['actions'] == ['approved', 'rejected']
+    call('POST', f'/requests/{rid5}/status', {'status': 'approved'}, city, expect=200)
+    assert call('GET', f'/requests/{rid5}', token=ppo)[1]['request']['status_label'] == 'Подтверждено'
+    # руководитель организации — для заявления на удержание взносов
+    assert call('PATCH', f'/organizations/{S["A"]}/director', {'director_name': 'Сарсенова Гульмира Ерлановна'}, mem)[0] == 403
+    call('PATCH', f'/organizations/{S["A"]}/director', {'director_name': 'Сарсенова Гульмира Ерлановна'}, ppo, expect=200)
+    assert call('GET', '/auth/me', token=tj2)[1]['user']['organization']['director_name'] == 'Сарсенова Гульмира Ерлановна'
+    assert call('PATCH', f'/organizations/{S["B"]}/director', {'director_name': 'Чужой Директор Тестович'}, ppo)[0] == 403
+check('заявления о вступлении и об удержании взносов: ЧП → профком, «Подтверждено»/«Отказано»; заявления председателя ППО → горком; руководитель организации', t_statements)
+
 def t_archive():
     ppo, city, mem = S['ppo'], S['city'], S['mem']
     pdf = {'file': ('protokol.pdf', PDF, 'application/pdf')}

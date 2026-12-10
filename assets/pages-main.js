@@ -14,9 +14,12 @@
   const empty = (ic, title, text, action = '') => `<div class="empty"><span class="ico-box">${icon(ic, 'i-lg')}</span><h4>${esc(title)}</h4><p>${esc(text)}</p>${action ? `<div class="mt-8">${action}</div>` : ''}</div>`;
   const dt = (s) => new Date(String(s).replace(' ', 'T'));
   const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'; };
-  const REQ_TYPES = { aid: 'Материальная помощь', dues: 'Удержание членских взносов', leave: 'Выход из Профсоюза' };
+  const GORKOM = 'горком (Профсоюз работников образования города Астаны)';
+  const REQ_TYPES = { aid: 'Материальная помощь', join: 'Заявление о вступлении в Профсоюз', dues: 'Заявление на удержание членских профсоюзных взносов', leave: 'Выход из Профсоюза' };
   const reqTitle = (r) => r.type === 'aid' ? (r.aid_label || 'Материальная помощь') : REQ_TYPES[r.type];
-  const reqIcon = (r) => ({ aid: 'heart', dues: 'percent', leave: 'logout' }[r.type] || 'inbox');
+  const reqIcon = (r) => ({ aid: 'heart', join: 'user-plus', dues: 'percent', leave: 'logout' }[r.type] || 'inbox');
+  /** Заявления (не матпомощь) после одобрения — «Подтверждено», как просил заказчик. */
+  const reqBadge = (r) => r.type !== 'aid' && r.status === 'approved' ? '<span class="badge approved">Подтверждено</span>' : statusBadge(r.status);
   const UNION = 'ОО «Профессиональный союз работников образования города Астаны»';
   const OFFICIAL_ACTS = 'https://bilimkasipodaq.kz/#page/legal-acts';
 
@@ -31,7 +34,7 @@
     toast(errMsg(e), 'alert');
   }
   const busy = (btn, on) => { if (!btn) return; btn.disabled = on; btn.classList.toggle('is-busy', on); };
-  A.ui = { head, empty, showErrors, busy, dt, reqTitle };
+  A.ui = { head, empty, showErrors, busy, dt, reqTitle, reqBadge };
 
   /**
    * Поле с поиском по справочнику (должности, организации). Свободный ввод не принимается:
@@ -163,7 +166,7 @@
       const form = $('[data-form]', root);
       const submit = async (login, password) => {
         const btn = $('button[type=submit]', form); busy(btn, true);
-        try { const r = await API.post('/auth/login', { login, password }); await A.setUser(r.user, r.token); location.hash = '#/dashboard'; render(); }
+        try { const r = await API.post('/auth/login', { login, password }); await A.setUser(r.user, r.token); location.hash = '#/' + A.homeRoute(); render(); }
         catch (e) { showErrors(form, e); } finally { busy(btn, false); }
       };
       form.addEventListener('submit', (e) => { e.preventDefault(); submit(form.login.value.trim(), form.password.value); });
@@ -229,7 +232,7 @@
           organization_type_id: f.organization_type_id, organization_id: f.organization_id, registry_category_id: f.registry_category_id || '', position_id: f.position_id || '', previous_member: !!f.previous_member,
           union_joined_at: f.union_joined_at || '', previous_ticket: f.previous_ticket || '', consent: !!f.consent };
         const btn = $('button[type=submit]', form); busy(btn, true);
-        try { const r = await API.post('/auth/register', body); await A.setUser(r.user, r.token); location.hash = '#/dashboard'; render(); toast('Заявление отправлено в Профком'); }
+        try { const r = await API.post('/auth/register', body); await A.setUser(r.user, r.token); location.hash = '#/' + A.homeRoute(); render(); toast('Заявление отправлено в Профком'); }
         catch (err) { showErrors(form, err); } finally { busy(btn, false); }
       });
     },
@@ -294,7 +297,7 @@
       <div class="grid g-main mt-16">
         <div class="stack">
           <div class="card"><div class="card-head"><h3>Мои заявки</h3><a class="link" href="#/requests">Все ${icon('chevron-right', 'i-sm')}</a></div>
-            <div class="list mt-8">${d.reqs.length ? d.reqs.slice(0, 4).map((r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${relTime(dt(r.updated_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${statusBadge(r.status)}</a>`).join('') : empty('inbox', 'Заявок пока нет', isPending ? 'Подача заявок станет доступна после вступления' : 'Подайте первую заявку — это займёт пару минут')}</div></div>
+            <div class="list mt-8">${d.reqs.length ? d.reqs.slice(0, 4).map((r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${relTime(dt(r.updated_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${reqBadge(r)}</a>`).join('') : empty('inbox', 'Заявок пока нет', isPending ? 'Подача заявок станет доступна после вступления' : 'Подайте первую заявку — это займёт пару минут')}</div></div>
           <div class="card"><div class="card-head"><h3>Объявления</h3><a class="link" href="#/announcements">Все ${icon('chevron-right', 'i-sm')}</a></div>
             <div class="list mt-8">${d.anns.slice(0, 4).map((a) => `<a class="list-item" href="#/announcements"><span class="ico-box ${a.pinned ? 'accent' : ''}">${icon(a.pinned ? 'pin' : 'megaphone')}</span><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.scope_name)} · ${relTime(dt(a.created_at))}</div></div>${icon('chevron-right', 'subtle')}</a>`).join('') || empty('megaphone', 'Объявлений нет', 'Новости Профкома появятся здесь')}</div></div>
         </div>
@@ -374,34 +377,6 @@
   /* ================================================================
      Мой профиль
      ================================================================ */
-  /* ------------------------------ Оформление ------------------------------ */
-  pages.appearance = {
-    title: 'Оформление',
-    render() {
-      const mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-      const section = (m, title, sub) => {
-        const cur = A.skinFor(m);
-        return `<section class="skin-section"><div class="skin-section-head"><div><h3>${title}</h3><p class="subtle">${sub}</p></div>${mode === m ? '<span class="badge paid">Сейчас включены</span>' : ''}</div>
-          <div class="skin-grid">${A.SKINS[m].map((x) => `<button type="button" class="skin-card ${x.id === cur ? 'on' : ''}" data-skin-pick="${m}:${x.id}" aria-pressed="${x.id === cur}">
-            <span class="skin-thumb"><img src="assets/img/themes/${x.id}.jpg" alt="" loading="lazy" width="480" height="232"></span>
-            <span class="skin-meta"><b>${esc(x.name)}</b><span>${esc(x.d)}</span></span>
-            <span class="skin-check" aria-hidden="true">${icon('check', 'i-sm')}</span></button>`).join('')}</div></section>`;
-      };
-      return `<div class="page-head"><div><h1>Оформление</h1><p>Выберите тему: светлую для дня и тёмную для вечера. Кнопка ${icon('moon', 'i-sm')} в шапке переключает между ними.</p></div>
-        <div class="segmented skin-mode" role="group" aria-label="Режим"><button type="button" class="${mode === 'light' ? 'active' : ''}" data-skin-mode="light">${icon('sun', 'i-sm')}Светлая</button><button type="button" class="${mode === 'dark' ? 'active' : ''}" data-skin-mode="dark">${icon('moon', 'i-sm')}Тёмная</button></div></div>
-        ${section('light', 'Светлые темы', 'Основная — фирменный дизайн Kasipodak')}
-        ${section('dark', 'Тёмные темы', 'Включаются кнопкой с луной или здесь')}
-        <p class="subtle" style="font-size:12.5px;margin-top:18px">Выбор сохраняется в этом браузере и не влияет на других пользователей. Профбилет и печатные документы выглядят одинаково во всех темах.</p>`;
-    },
-    mount(root) {
-      root.addEventListener('click', (e) => {
-        const p = e.target.closest('[data-skin-pick]');
-        if (p) { const [m, id] = p.dataset.skinPick.split(':'); A.setSkin(m, id); A.refresh(); return; }
-        const md = e.target.closest('[data-skin-mode]');
-        if (md && md.dataset.skinMode !== document.documentElement.dataset.theme) { A.toggleTheme(); A.refresh(); }
-      });
-    },
-  };
   pages.profile = {
     title: 'Мой профиль',
     load: () => API.get('/profile'),
@@ -419,7 +394,7 @@
             </dl></div></div>
           <div class="card"><div class="card-head"><h3>Место работы</h3></div>
             <div class="card-body"><dl class="kv">
-              ${row('Организация образования', esc(p.organization_full || '—'))}${row('Вид организации', esc(u.organization ? u.organization.type_name : '—'))}${row('Населённый пункт', esc(p.territory || '—'))}
+              ${row('Наименование организации', esc(p.organization_full || '—'))}${row('Вид организации', esc(u.organization ? u.organization.type_name : '—'))}${row('Населённый пункт', esc(p.territory || '—'))}
               ${row('Должность', esc(p.position || '—'))}${row('Персонал по реестру', p.registry_category ? `<span class="badge plain">${esc(p.registry_category)}</span>` : '—')}
             </dl><p class="hint mt-16">ФИО, дату рождения и организацию изменяет Профком по документам. Контакты и должность вы можете изменить сами.</p></div></div>
           <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body"><form class="form-grid" data-pw novalidate>
@@ -434,7 +409,7 @@
             ${row('Статус', statusBadge(p.member_status, MEMBER_STATUS))}${row('Первое вступление', dateRu(p.union_joined_at))}${row('Стаж', esc(stazh(p.union_joined_at || p.joined_current_at)))}
             ${row('В этой ППО с', dateRu(p.joined_current_at))}${row('Взносы', p.dues_deduction ? '<span class="badge approved">Удерживаются 1%</span>' : '<span class="badge pending">Не оформлены</span>')}
           </dl>
-          ${p.member_status === 'active' && !p.dues_deduction ? `<a class="btn btn-sm btn-block mt-16" href="#/requests/new?type=dues">${icon('percent')}Оформить удержание взносов</a>` : ''}
+          ${p.member_status === 'active' && !p.dues_deduction ? `<button class="btn btn-sm btn-block mt-16" data-doc="dues">${icon('percent')}Оформить удержание взносов</button>` : ''}
           ${p.member_status === 'left' ? `<button class="btn btn-primary btn-block mt-16" data-rejoin>${icon('user-plus')}Вступить повторно</button>` : ''}
           </div></div>
           <div class="card card-pad stack" style="gap:10px"><b>Заявления по утверждённым формам</b>
@@ -612,7 +587,7 @@
      Предложения
      ================================================================ */
   const PR_STATUS = { new: 'Новое', review: 'Рассматривается', done: 'Реализовано' };
-  const prState = { sort: 'top' };
+  const prState = { tab: 'list' };
   /* Подсчёт слов: «Предложения» — до 200, комментарий к заявке на матпомощь — до 100 (проверяется и на сервере) */
   const PROPOSAL_WORDS = 200; const AID_COMMENT_WORDS = 100;
   const countWords = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
@@ -622,28 +597,33 @@
     title: 'Предложения',
     load: () => API.get('/proposals'),
     render(ctx, d) {
-      const list = d.items.slice().sort((a, b) => prState.sort === 'top' ? b.votes - a.votes : dt(b.created_at) - dt(a.created_at));
+      if (ctx.query.compose) prState.tab = 'write';
+      const tab = prState.tab === 'write' ? 'write' : 'list';
+      const list = d.items.slice().sort((a, b) => dt(b.created_at) - dt(a.created_at));
       const active = me().member_status === 'active';
-      return `${head('Предложения', 'Идеи по улучшению работы коллектива и Профкома.')}
-      <div class="grid g-main"><div class="stack">
-        <div class="segmented"><button class="${prState.sort === 'top' ? 'active' : ''}" data-sort="top">Популярные</button><button class="${prState.sort === 'new' ? 'active' : ''}" data-sort="new">Новые</button></div>
-        ${list.map((p) => `<article class="card card-pad row" style="align-items:flex-start;gap:16px"><button class="vote ${p.voted ? 'voted' : ''}" data-vote="${p.id}" ${active ? '' : 'disabled'}>${icon('arrow-up', 'i-sm')}<span>${p.votes}</span></button>
+      const tabs = `<div class="segmented pr-tabs" role="tablist"><button role="tab" class="${tab === 'list' ? 'active' : ''}" data-tab="list">${icon('inbox', 'i-sm')}Поступившие предложения<span class="cnt">${list.length}</span></button><button role="tab" class="${tab === 'write' ? 'active' : ''}" data-tab="write">${icon('edit', 'i-sm')}Написать предложение</button></div>`;
+      const listHTML = list.map((p) => `<article class="card card-pad row" style="align-items:flex-start;gap:16px"><button class="vote ${p.voted ? 'voted' : ''}" data-vote="${p.id}" ${active ? '' : 'disabled'} title="Поддержать">${icon('arrow-up', 'i-sm')}<span>${p.votes}</span></button>
           <div style="flex:1;min-width:0"><div class="row-between wrap" style="gap:8px"><span class="subtle" style="font-size:12.5px">${p.anon ? 'Анонимно' : esc(p.author)} · ${relTime(dt(p.created_at))}</span><span class="row" style="gap:6px">${statusBadge(p.status === 'done' ? 'approved' : p.status === 'review' ? 'review' : 'new', { approved: 'Реализовано', review: 'Рассматривается', new: 'Новое' })}${d.can_reply ? `<button class="btn btn-sm btn-ghost" data-reply="${p.id}">${icon('message', 'i-sm')}Ответить</button>` : ''}</span></div>
-          <p style="margin-top:8px">${esc(p.text)}</p>${p.reply ? `<div class="reply"><b>Профком:</b> ${esc(p.reply)}</div>` : ''}</div></article>`).join('') || `<div class="card">${empty('lightbulb', 'Предложений пока нет', 'Будьте первым!')}</div>`}
-      </div><div>${active ? `<div class="card card-pad stack" id="composer" style="position:sticky;top:76px;gap:14px"><div><h3 style="font-size:15px">Новое предложение</h3><p class="subtle" style="font-size:12.5px;margin-top:2px">Всё, что сделает работу лучше</p></div>
-        <textarea class="textarea" data-text maxlength="3000" placeholder="Например: организовать зону отдыха в учительской…" style="min-height:120px"></textarea>
+          <p style="margin-top:8px">${esc(p.text)}</p>${p.reply ? `<div class="reply"><b>Профком:</b> ${esc(p.reply)}</div>` : ''}</div></article>`).join('')
+        || `<div class="card">${empty('lightbulb', 'Предложений пока нет', active ? 'Будьте первым — откройте вкладку «Написать предложение»' : '')}</div>`;
+      const writeHTML = active ? `<div class="card card-pad stack pr-composer" style="gap:14px"><div><h3 style="font-size:15px">Новое предложение</h3><p class="subtle" style="font-size:12.5px;margin-top:2px">Всё, что сделает работу коллектива и Профкома лучше</p></div>
+        <textarea class="textarea" data-text maxlength="3000" placeholder="Например: организовать зону отдыха в учительской…" style="min-height:160px"></textarea>
         <div class="row-between"><label class="row" style="gap:8px;font-size:13px;cursor:pointer"><span class="switch"><input type="checkbox" data-anon><span></span></span>Анонимно</label><span class="subtle num" style="font-size:12px" data-count>${wordsLeftText(0, PROPOSAL_WORDS)}</span></div>
-        <button class="btn btn-primary btn-block" data-send>${icon('send')}Отправить</button><p class="hint">При анонимной отправке автор не виден никому, включая Профком.</p></div>` : ''}</div></div>`;
+        <div class="row" style="justify-content:flex-end"><button class="btn btn-primary" data-send>${icon('send')}Отправить предложение</button></div><p class="hint">При анонимной отправке автор не виден никому, включая Профком.</p></div>`
+        : `<div class="card">${empty('lock', 'Писать предложения могут действующие члены Профсоюза', '')}</div>`;
+      return `${head('Предложения', 'Идеи по улучшению работы коллектива и Профкома.')}
+      <div class="stack">${tabs}${tab === 'list' ? `<div class="stack pr-list">${listHTML}</div>` : writeHTML}</div>`;
     },
     mount(root, ctx, d) {
-      $$('[data-sort]', root).forEach((b) => b.addEventListener('click', () => { prState.sort = b.dataset.sort; refresh(); }));
+      if (ctx.query.compose) setHashSilently('#/proposals');
+      $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { prState.tab = b.dataset.tab; refresh(); }));
       $$('[data-vote]', root).forEach((b) => b.addEventListener('click', async () => { try { await API.post(`/proposals/${b.dataset.vote}/vote`, {}); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } }));
       $$('[data-reply]', root).forEach((b) => b.addEventListener('click', () => replyProposal(d.items.find((x) => x.id === +b.dataset.reply))));
       const ta = $('[data-text]', root);
       if (ta) {
         ta.addEventListener('input', () => wordCounter(ta, $('[data-count]', root), PROPOSAL_WORDS));
-        $('[data-send]', root).addEventListener('click', async () => { if (countWords(ta.value) > PROPOSAL_WORDS) { toast(`Предложение — не более ${PROPOSAL_WORDS} слов`, 'alert'); return; } try { await API.post('/proposals', { text: ta.value, anon: $('[data-anon]', root).checked }); prState.sort = 'new'; toast('Спасибо! Предложение отправлено'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
-        if (ctx.query.compose) { setHashSilently('#/proposals'); setTimeout(() => ta.focus(), 80); }
+        $('[data-send]', root).addEventListener('click', async () => { if (!ta.value.trim()) { ta.focus(); return; } if (countWords(ta.value) > PROPOSAL_WORDS) { toast(`Предложение — не более ${PROPOSAL_WORDS} слов`, 'alert'); return; } try { await API.post('/proposals', { text: ta.value, anon: $('[data-anon]', root).checked }); prState.tab = 'list'; toast('Спасибо! Предложение отправлено'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
+        setTimeout(() => ta.focus(), 80);
       }
     },
   };
@@ -672,7 +652,7 @@
       return `${head(org ? 'Заявки членов профсоюза' : 'Мои заявки', org ? 'Рассмотрение заявок на материальную помощь и заявлений' : 'Материальная помощь, заявления и их статусы', u.member_status === 'active' ? `<a class="btn btn-primary" href="#/requests/new">${icon('plus')}Новая заявка</a>` : '')}
       ${can('requests.review') || can('requests.final') ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}
       <div class="card"><div class="toolbar"><div class="segmented">${[['all', 'Все'], ['open', 'В работе'], ...(org && can('requests.final') ? [['city', 'В горкоме']] : []), ['done', 'Одобрены'], ['rejected', 'Отказано']].map(([k, l]) => `<button class="${rqState.status === k ? 'active' : ''}" data-status="${k}">${l}</button>`).join('')}</div><span style="flex:1"></span>${org ? `<div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО или номер" value="${esc(rqState.q)}"></div>` : ''}${org ? `<button class="btn btn-sm" data-export>${icon('download', 'i-sm')}CSV</button>` : ''}</div>
-        <div class="list">${list.map((r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${statusBadge(r.status)}</a>`).join('') || empty('inbox', 'Здесь пусто', 'Заявок с таким статусом нет')}</div></div>`;
+        <div class="list">${list.map((r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${reqBadge(r)}</a>`).join('') || empty('inbox', 'Здесь пусто', 'Заявок с таким статусом нет')}</div></div>`;
     },
     mount(root, ctx, d) {
       $$('[data-scope]', root).forEach((b) => b.addEventListener('click', () => { rqState.scope = b.dataset.scope; setHashSilently('#/requests'); refresh(); }));
@@ -689,18 +669,19 @@
       const tl = { pending: 'plus', review: 'eye', sent: 'send', approved: 'check', paid: 'wallet', rejected: 'x' };
       const acts = (r.actions || []).filter(() => r.user_id !== u.id); const canAct = acts.length > 0;
       const has = (st) => acts.includes(st);
-      const city = r.type === 'aid' && (has('approved') || has('paid'));   // решение принимает горком
+      const upper = r.type === 'aid' || !!r.sent_at;                         // заявка проходит через горком
+      const city = upper && (has('approved') || has('paid'));               // решение принимает горком
       const ppoStage = r.type === 'aid' && has('sent');                     // профком отправляет в горком
       const who = (x) => x ? esc(x.first_name + ' ' + x.last_name) : '';
-      const stageInfo = r.type === 'aid' && (r.sent_at || r.decided_at) ? `<div class="card"><div class="card-head"><h3>Рассмотрение</h3></div><div class="card-body"><dl class="kv">
+      const stageInfo = (r.sent_at || r.decided_at) ? `<div class="card"><div class="card-head"><h3>Рассмотрение</h3></div><div class="card-body"><dl class="kv">
           ${r.sent_at ? `<dt>Отправлена в горком</dt><dd>${dateRu(r.sent_at)}${r.sent_by ? ' · ' + who(r.sent_by) : ''}</dd>` : ''}${r.petition ? `<dt>Ходатайство профкома</dt><dd>${esc(r.petition)}</dd>` : ''}
-          ${r.decided_at ? `<dt>Решение горкома</dt><dd>${statusBadge(r.status === 'paid' ? 'approved' : r.status)} ${dateRu(r.decided_at)}${r.decided_by ? ' · ' + who(r.decided_by) : ''}</dd>` : ''}
+          ${r.decided_at ? `<dt>${upper ? 'Решение горкома' : 'Решение профкома'}</dt><dd>${r.status === 'paid' ? statusBadge('approved') : reqBadge(r)} ${dateRu(r.decided_at)}${r.decided_by ? ' · ' + who(r.decided_by) : ''}</dd>` : ''}
           ${r.reject_reason ? `<dt>Причина отказа</dt><dd>${esc(r.reject_reason)}</dd>` : ''}</dl></div></div>` : '';
       const btns = [
         has('review') ? `<button class="btn" data-st="review">${icon('eye')}Взять в работу</button>` : '',
         has('rejected') ? `<button class="btn btn-danger" data-st="rejected">${icon('x')}Отказать</button>` : '',
         has('sent') ? `<button class="btn btn-primary" data-st="sent">${icon('send')}Отправить заявку</button>` : '',
-        has('approved') ? `<button class="btn btn-success" data-st="approved">${icon('check')}Одобрить</button>` : '',
+        has('approved') ? `<button class="btn btn-success" data-st="approved">${icon('check')}${r.type === 'aid' ? 'Одобрить' : 'Подтвердить'}</button>` : '',
         has('paid') ? `<button class="btn btn-primary" data-st="paid">${icon('wallet')}Отметить выплату</button>` : '',
       ].join('');
       const decisionCard = canAct ? `<div class="card card-pad stack"><b>${ppoStage ? 'Решение профкома' : city ? 'Решение горкома' : 'Решение'}</b>
@@ -708,20 +689,26 @@
             <div class="field"><label>Ходатайство профкома <span class="subtle">(необязательно, увидит горком)</span></label><textarea class="textarea" data-petition style="min-height:72px" placeholder="Например: Профком ходатайствует об оказании благотворительной помощи…"></textarea><span class="hint">Форму ходатайства (Прил. 1) можно скачать кнопкой вверху страницы.</span></div>` : ''}
           ${has('approved') || has('rejected') || !ppoStage ? `<div class="field"><label>${has('rejected') ? 'Комментарий / причина отказа' : 'Комментарий'}</label><textarea class="textarea" data-comment style="min-height:72px" placeholder="${has('rejected') ? 'При отказе причина обязательна — её увидит заявитель' : 'Необязательно'}"></textarea></div>` : ''}
           <div class="row wrap" style="justify-content:flex-end">${btns}</div></div>` : '';
-      return `<div class="page-head"><div><div class="row wrap" style="gap:8px;margin-bottom:8px"><span class="subtle num">№${r.id}</span>${statusBadge(r.status)}</div><h1>${esc(reqTitle(r))}</h1><p>${esc(REQ_TYPES[r.type])}</p></div>
+      return `<div class="page-head"><div><div class="row wrap" style="gap:8px;margin-bottom:8px"><span class="subtle num">№${r.id}</span>${reqBadge(r)}</div><h1>${esc(reqTitle(r))}</h1><p>${esc(r.type === 'aid' ? REQ_TYPES.aid : 'ЧП → Профком ППО' + (r.sent_at ? ' → Горком' : ''))}</p></div>
         <div class="page-actions">${r.type === 'aid' ? `<button class="btn" data-doc="app">${icon('download')}Заявление (Прил. 2)</button>${canAct ? `<button class="btn" data-doc="pet">${icon('download')}Ходатайство (Прил. 1)</button>` : ''}` : ''}</div></div>
       <div class="grid g-main"><div class="stack">
         ${r.amount ? `<div class="card card-pad row-between"><span class="muted">Размер помощи по Положению</span><div style="text-align:right"><b class="num" style="font-size:22px;letter-spacing:-.02em">${money(r.amount)}</b>${t && t.amount_note ? `<div class="subtle" style="font-size:12px">${esc(t.amount_note)}</div>` : ''}</div></div>` : ''}
         <div class="card"><div class="card-head"><h3>Сведения</h3></div><div class="card-body"><dl class="kv"><dt>Заявитель</dt><dd>${esc(r.applicant)}</dd><dt>Должность</dt><dd>${esc(r.position || '—')}</dd><dt>Организация</dt><dd>${esc(r.organization || '—')}</dd><dt>Подана</dt><dd>${dateRu(r.created_at)}</dd>${r.reason ? `<dt>Обоснование</dt><dd>${esc(r.reason)}</dd>` : ''}</dl></div></div>
-        ${r.files.length ? `<div class="card"><div class="card-head"><h3>Приложенные документы</h3></div><div class="list mt-8">${r.files.map((f) => `<div class="list-item clickable" data-file="${f.id}" data-name="${esc(f.original_name)}"><span class="doc-icon" style="width:32px;height:38px;font-size:8px">${/pdf/i.test(f.mime) ? 'PDF' : 'IMG'}</span><div class="grow"><div class="t">${esc(f.doc_label)}</div><div class="s">${esc(f.original_name)}</div></div>${icon('eye', 'subtle')}</div>`).join('')}</div></div>` : ''}
-        ${stageInfo}${r.type === 'aid' && r.status === 'sent' && !canAct && r.user_id !== u.id ? `<div class="callout">${icon('send')}<div><div class="t">Заявка в горкоме</div><p>Решение примет городской профсоюз. Вы получите уведомление.</p></div></div>` : ''}
+        ${r.files.length ? `<div class="card"><div class="card-head"><h3>Приложенные документы</h3></div><div class="list mt-8">${r.files.map((f) => `<div class="list-item clickable" data-file="${f.id}" data-name="${esc(f.original_name)}"><span class="doc-icon" style="width:32px;height:38px;font-size:8px">${/pdf/i.test(f.mime) ? 'PDF' : /word|msword/i.test(f.mime) ? 'DOC' : 'IMG'}</span><div class="grow"><div class="t">${esc(f.doc_label)}</div><div class="s">${esc(f.original_name)}</div></div>${icon('eye', 'subtle')}</div>`).join('')}</div></div>` : ''}
+        ${r.user_id === u.id && r.reviewed_note ? `<div class="callout ${r.status === 'rejected' ? 'callout-danger' : 'callout-success'}">${icon(r.status === 'rejected' ? 'alert' : 'check-circle')}<div><div class="t">${r.status === 'rejected' ? 'Отказано' : r.type === 'aid' ? esc(STATUS[r.status]) : 'Подтверждено'}</div><p>${esc(r.reviewed_note)}</p>${r.reject_reason ? `<p class="subtle">Причина отказа: ${esc(r.reject_reason)}</p>` : ''}</div></div>` : ''}
+        ${r.user_id === u.id && r.status === 'sent' ? `<div class="callout">${icon('send')}<div><div class="t">Заявление в горкоме</div><p>Рассматривает ${GORKOM}. Вы получите уведомление о решении.</p></div></div>` : ''}
+        ${stageInfo}${upper && r.status === 'sent' && !canAct && r.user_id !== u.id ? `<div class="callout">${icon('send')}<div><div class="t">Заявка в горкоме</div><p>Решение примет ${GORKOM}. Вы получите уведомление.</p></div></div>` : ''}
         ${decisionCard}
         ${r.user_id === u.id && r.status === 'pending' ? `<div class="row" style="justify-content:flex-end"><button class="btn btn-danger" data-withdraw>Отозвать заявку</button></div>` : ''}
-      </div><div class="card"><div class="card-head"><h3>История</h3></div><div class="card-body"><div class="timeline">${r.history.slice().reverse().map((h) => `<div class="tl-item"><span class="tl-dot ${h.status}">${icon(tl[h.status] || 'check')}</span><div><div class="t">${esc(STATUS[h.status])}</div><div class="s">${dateRu(h.created_at)}${h.last_name ? ' · ' + esc(h.first_name + ' ' + h.last_name) : ''}</div>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ''}</div></div>`).join('')}</div></div></div></div>`;
+      </div><div class="card"><div class="card-head"><h3>История</h3></div><div class="card-body"><div class="timeline">${r.history.slice().reverse().map((h) => `<div class="tl-item"><span class="tl-dot ${h.status}">${icon(tl[h.status] || 'check')}</span><div><div class="t">${esc(h.status === 'approved' && r.type !== 'aid' ? 'Подтверждено' : STATUS[h.status])}</div><div class="s">${dateRu(h.created_at)}${h.last_name ? ' · ' + esc(h.first_name + ' ' + h.last_name) : ''}</div>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ''}</div></div>`).join('')}</div></div></div></div>`;
     },
     mount(root, ctx, d) {
       const r = d.request;
-      $$('[data-file]', root).forEach((el) => el.addEventListener('click', () => viewPdf(el.dataset.name, { apiPath: `/requests/${r.id}/files/${el.dataset.file}` })));
+      $$('[data-file]', root).forEach((el) => el.addEventListener('click', async () => {
+        const f = r.files.find((x) => String(x.id) === el.dataset.file) || {}; const path = `/requests/${r.id}/files/${el.dataset.file}`;
+        if (!/word|msword/i.test(f.mime || '')) return viewPdf(el.dataset.name, { apiPath: path });
+        try { const url = await API.blobUrl(path); const a = document.createElement('a'); a.href = url; a.download = el.dataset.name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 300); } catch (e) { toast(errMsg(e), 'alert'); }
+      }));
       $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => { if (b.dataset.doc === 'app') { const ch = (me().organization && me().organization.committee || [])[0]; docAidApplication(r, ch && ch.name); } else docAidPetition(r); toast('Документ сформирован по форме Положения', 'download'); }));
       $$('[data-st]', root).forEach((b) => b.addEventListener('click', async () => {
         const st = b.dataset.st; const ci = $('[data-comment]', root); const comment = ci ? ci.value.trim() : ''; const petition = ($('[data-petition]', root) || {}).value || '';

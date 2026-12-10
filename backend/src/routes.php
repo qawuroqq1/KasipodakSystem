@@ -50,6 +50,7 @@ $router->post('/organizations', [S::class, 'createOrganization']);
 $router->post('/organizations/import', [S::class, 'importOrganizations']);
 $router->get('/organizations/{id}', [S::class, 'organization']);
 $router->patch('/organizations/{id}', [S::class, 'updateOrganization']);
+$router->patch('/organizations/{id}/director', [S::class, 'setDirector']);
 
 // Роли и права
 $router->get('/roles', [RL::class, 'catalog']);

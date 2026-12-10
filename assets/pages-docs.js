@@ -77,13 +77,16 @@
   const numbered = (t, hint) => { const l = lines(t); return (l.length ? l : ['', '', '']).map((x, i, arr) => ({ raw: `<p>${i + 1}. ${x ? esc(x) : '_'.repeat(60)}${i === arr.length - 1 ? '.' : ';'}</p>${x ? '' : `<p class="cc"><small>(${hint})</small></p>`}` })); };
   const signs = (pairs) => ({ raw: `<table style="border:0;margin-top:30pt">${pairs.map(([l, n]) => `<tr><td style="border:0;width:45%">${esc(l)}</td><td style="border:0">_____________________ ${esc(n || '')}</td></tr>`).join('')}</table>` });
   const myOrg = () => (me().organization ? me().organization.name : '');
+  const myDirector = () => (me().organization && me().organization.director_name) || '';
+  const myChair = () => ((me().organization && me().organization.committee || [])[0] || {}).name || '';
   const myPos = () => (me().position ? me().position.name : '');
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   const F = {
-    org: (lang) => ({ k: 'org', label: lang === 'kz' ? 'Білім беру ұйымының толық атауы' : 'Наименование организации образования', value: myOrg, full: true }),
-    fio: (lang) => ({ k: 'fio', label: lang === 'kz' ? 'Тегі, аты, әкесінің аты' : 'ФИО', value: () => fullName(me()) }),
-    position: (lang) => ({ k: 'position', label: lang === 'kz' ? 'Лауазымы' : 'Должность', value: myPos }),
+    // Наименование организации, ФИО заявителя и получателя подставляются из системы и не редактируются (единое написание)
+    org: (lang) => ({ k: 'org', label: lang === 'kz' ? 'Білім беру ұйымының толық атауы' : 'Наименование организации образования', value: myOrg, full: true, lock: true }),
+    fio: (lang, free) => ({ k: 'fio', label: lang === 'kz' ? 'Тегі, аты, әкесінің аты' : 'ФИО заявителя', value: () => fullName(me()), lock: !free }),
+    position: (lang, free) => ({ k: 'position', label: lang === 'kz' ? 'Лауазымы' : 'Должность', value: myPos, lock: !free }),
     proto: (lang) => [
       { k: 'no', label: lang === 'kz' ? 'Хаттама №' : '№ протокола', value: '1' }, { k: 'date', label: lang === 'kz' ? 'Күні' : 'Дата', type: 'date', value: today },
       { k: 'city', label: lang === 'kz' ? 'Қала' : 'Город', value: lang === 'kz' ? 'Астана қ.' : 'г. Астана' }, { k: 'present', label: lang === 'kz' ? 'Қатысушылар саны' : 'Присутствовало, чел.', type: 'number' },
@@ -97,7 +100,7 @@
     join: {
       group: 'Заявления', icon: 'user-plus', langs: ['ru', 'kz'],
       title: { ru: 'Заявление о вступлении в Профсоюз', kz: 'Кәсіподаққа кіру туралы өтініш' },
-      desc: 'Утверждённая форма — в Профсоюзный комитет ППО',
+      desc: 'Утверждённая форма — в Профсоюзный комитет ППО', send: 'join',
       fields: (l) => [F.org(l), F.fio(l), F.position(l)],
       build: (f, l) => l === 'kz' ? [
         { right: `${u(f.org)}<br><small>(ұйымның атауы)</small><br>Бастауыш кәсіподақ ұйымының кәсіподақ комитетіне` },
@@ -114,8 +117,8 @@
     dues: {
       group: 'Заявления', icon: 'percent', langs: ['ru', 'kz'],
       title: { ru: 'Заявление на удержание членских профсоюзных взносов', kz: 'Мүшелік жарнаны ұстау туралы өтініш' },
-      desc: 'Утверждённая форма — директору организации образования',
-      fields: (l) => [F.org(l), { k: 'director', label: l === 'kz' ? 'Директордың Т.А.Ә.' : 'ФИО директора' }, F.fio(l), F.position(l)],
+      desc: 'Утверждённая форма — директору организации образования', send: 'dues',
+      fields: (l) => [F.org(l), { k: 'director', label: l === 'kz' ? 'Директордың Т.А.Ә.' : 'ФИО директора', value: myDirector, lock: true, missing: 'Руководитель организации не указан — его указывает Профком в разделе «Структура». Пока можно вписать вручную.' }, F.fio(l), F.position(l)],
       build: (f, l) => l === 'kz' ? [
         { right: `${u(f.org)}<br><small>(ұйымның атауы)</small><br>директоры ${u(f.director)}<br><small>(тегі, аты, әкесінің аты)</small>` },
         { right: `${u(f.fio)}<br><small>(тегі, аты, әкесінің аты)</small><br>${u(f.position)}<br><small>(лауазымы)</small>` },
@@ -131,7 +134,7 @@
     aidApp: {
       group: 'Матпомощь', icon: 'heart', langs: ['ru'], admin: true,
       title: { ru: 'Заявление на благотворительную помощь (Приложение № 2)' }, desc: 'Форма из Положения о матпомощи от 19.12.2025',
-      fields: () => [F.org('ru'), { k: 'chair', label: 'ФИО председателя ППО', value: () => ((me().organization && me().organization.committee || [])[0] || {}).name || '' }, F.fio('ru'), F.position('ru'),
+      fields: () => [F.org('ru'), { k: 'chair', label: 'ФИО председателя ППО', value: myChair, lock: true }, F.fio('ru', true), F.position('ru', true),
         { k: 'reason', label: 'Основание (п. 12 Положения)', type: 'select', options: () => A.ref().aid_types.map((t) => t.label), full: true },
         { k: 'extra', label: 'Дополнительные приложения (каждое с новой строки)', type: 'textarea', full: true, value: () => '' }],
       build: (f) => { const t = A.ref().aid_types.find((x) => x.label === f.reason) || { docs: [] }; return [
@@ -145,7 +148,7 @@
     aidPet: {
       group: 'Матпомощь', icon: 'file', langs: ['ru'], admin: true,
       title: { ru: 'Ходатайство председателя ППО (Приложение № 1)' }, desc: 'Ходатайство в городской профсоюз',
-      fields: () => [F.org('ru'), { k: 'chair', label: 'ФИО председателя ППО', value: () => fullName(me()) }, { k: 'member', label: 'Должность, ФИО члена Профсоюза', full: true },
+      fields: () => [F.org('ru'), { k: 'chair', label: 'ФИО председателя ППО', value: () => fullName(me()), lock: true }, { k: 'member', label: 'Должность, ФИО члена Профсоюза', full: true },
         { k: 'reason', label: 'Основание (п. 12 Положения)', type: 'select', options: () => A.ref().aid_types.map((t) => t.label), full: true }],
       build: (f) => [
         { right: `Председателю<br>${esc(UNION_RU)}` },
@@ -342,17 +345,26 @@
         state.values[pk] = state.values[pk] ?? '0'; state.values[vk] = state.values[vk] ?? '0';
         return `<div class="field full vote-row"><label>${esc(fd.label)}</label><div class="vote-inputs"><span>${kz ? 'қарсы' : 'против'}</span><input class="input" type="number" min="0" name="${pk}" value="${esc(state.values[pk])}"><span>${kz ? 'қалыс' : 'воздерж.'}</span><input class="input" type="number" min="0" name="${vk}" value="${esc(state.values[vk])}"><b class="vote-za" data-za="${fd.id}">${esc(zaText(fd.id))}</b></div></div>`;
       }
-      const val = state.values[fd.k] ?? (typeof fd.value === 'function' ? fd.value() : (fd.value ?? ''));
+      const def = typeof fd.value === 'function' ? fd.value() : (fd.value ?? '');
+      const locked = fd.lock && !archive && String(def).trim() !== '';
+      const val = locked ? def : (state.values[fd.k] ?? def);
       state.values[fd.k] = val;
+      if (locked) return `<div class="field full"><label>${esc(fd.label)}</label><div class="input-locked"><input class="input" name="${fd.k}" value="${esc(val)}" readonly aria-readonly="true">${icon('lock', 'i-sm')}</div></div>`;
       const inp = fd.type === 'textarea' ? `<textarea class="textarea" name="${fd.k}" rows="${fd.rows || 3}">${esc(val)}</textarea>`
         : fd.type === 'select' ? `<select class="select" name="${fd.k}">${fd.options().map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
         : `<input class="input" name="${fd.k}" type="${fd.type || 'text'}" value="${esc(val)}">`;
-      return `<div class="field ${fd.full ? 'full' : ''}"><label>${esc(fd.label)}</label>${inp}${fd.odd ? `<span class="hint" data-odd="${fd.k}"></span>` : ''}</div>`;
+      return `<div class="field ${fd.full ? 'full' : ''}"><label>${esc(fd.label)}</label>${inp}${fd.odd ? `<span class="hint" data-odd="${fd.k}"></span>` : ''}${fd.lock && fd.missing && !archive ? `<span class="hint">${esc(fd.missing)}</span>` : ''}</div>`;
     };
     const canArchive = can('content.manage');
+    const u0 = me();
+    const sendState = !t.send || archive ? null : t.send === 'join'
+      ? (u0.member_status === 'active' ? 'Вы уже состоите в Профсоюзе' : !u0.organization ? 'Укажите организацию в профиле' : '')
+      : (u0.member_status !== 'active' ? 'Удержание оформляется после вступления в Профсоюз' : u0.dues_deduction ? 'Удержание взносов уже оформлено' : '');
+    // председатель / администратор своей ППО: его заявление рассматривает горком
+    const ppoSelf = (u0.roles || []).some((r) => r.code !== 'member' && r.scope_type === 'organization' && u0.organization && +r.scope_id === +u0.organization.id);
     openModal({ title: t.title[state.lang], desc: archive ? `Из архива: ${archive.title}` : 'Документ обновляется сразу по мере заполнения', wide: true,
-      body: `<div class="builder"><div class="builder-form">${t.langs.length > 1 ? `<div class="segmented" data-langs>${t.langs.map((l) => `<button type="button" data-l="${l}" class="${l === state.lang ? 'active' : ''}">${l === 'kz' ? 'Қазақша' : 'Русский'}</button>`).join('')}</div>` : ''}<form class="form-grid" data-f></form></div><div class="builder-preview"><div class="paper" data-paper></div></div></div>`,
-      foot: `<span class="subtle builder-note">Формат Word (.doc) открывается в MS Word и Google Документах</span>${canArchive ? `<button class="btn" data-arch>${icon('archive')}Сохранить в архив</button>` : ''}<button class="btn" data-print>${icon('file')}Печать</button><button class="btn btn-primary" data-dl>${icon('download')}Скачать Word</button>`,
+      body: `<div class="builder"><div class="builder-form">${sendState === '' ? `<div class="callout" style="margin-bottom:12px">${icon('send')}<div><div class="t">Заполните и отправьте заявление</div><p>${ppoSelf ? 'Заявление председателя (администратора) ППО направляется на рассмотрение в горком — Профсоюз работников образования города Астаны.' : 'Заявление поступит в Профком вашей организации. Решение («подтверждено» или «отказано») появится в разделе «Мои заявки».'}</p></div></div>` : ''}${t.langs.length > 1 ? `<div class="segmented" data-langs>${t.langs.map((l) => `<button type="button" data-l="${l}" class="${l === state.lang ? 'active' : ''}">${l === 'kz' ? 'Қазақша' : 'Русский'}</button>`).join('')}</div>` : ''}<form class="form-grid" data-f></form></div><div class="builder-preview"><div class="paper" data-paper></div></div></div>`,
+      foot: `<span class="subtle builder-note">Формат Word (.doc) открывается в MS Word и Google Документах</span>${canArchive ? `<button class="btn" data-arch>${icon('archive')}Сохранить в архив</button>` : ''}<button class="btn" data-print>${icon('file')}Печать</button><button class="btn ${sendState === '' ? '' : 'btn-primary'}" data-dl>${icon('download')}Скачать Word</button>${sendState === '' ? `<button class="btn btn-primary" data-send>${icon('send')}Отправить заявление</button>` : ''}`,
       onMount: (m, close) => {
         m.classList.add('modal-builder');
         const form = $('[data-f]', m); const paper = $('[data-paper]', m);
@@ -405,6 +417,14 @@
         $('[data-dl]', m).addEventListener('click', () => { downloadWord(filename(), t.build(clean(state.values), state.lang)); toast('Документ сформирован', 'download'); });
         $('[data-print]', m).addEventListener('click', () => printWord(filename(), t.build(clean(state.values), state.lang)));
         $('[data-arch]', m)?.addEventListener('click', () => saveToArchive(key, state, filename(), t));
+        $('[data-send]', m)?.addEventListener('click', async (e) => {
+          const blocks = t.build(clean(state.values), state.lang);
+          const fd = new FormData(); fd.append('type', t.send); fd.append('reason', '');
+          fd.append('statement', new Blob(['\ufeff', A.wordHtml(t.title[state.lang], blocks)], { type: 'application/msword' }), (t.title[state.lang] + ' — ' + fullName(me())).replace(/[\\/:*?"<>|]+/g, '_') + '.doc');
+          const btn = e.currentTarget; busy(btn, true);
+          try { const r = await API.post('/requests', fd); close(); toast(r.status === 'sent' || ppoSelf ? 'Заявление направлено в горком' : 'Заявление отправлено в Профком'); await A.reloadMe?.().catch(() => null); location.hash = '#/requests/' + r.id; }
+          catch (err) { toast(errMsg(err), 'alert'); busy(btn, false); }
+        });
       } });
   }
   /** «Сохранить в архив»: Word-документ уходит в хранилище, данные формы — в базу (документ можно открыть и доработать). */
@@ -502,7 +522,7 @@
   /* ------------------------------------------------------------ раздел «Документы» */
   const CATS = [
     ['all', 'Все документы', 'grid'], ['regulation', 'Положения', 'shield'], ['kd', 'Коллективный договор', 'file'], ['aid', 'Материальная помощь', 'heart'],
-    ['builder', 'Конструктор документов', 'edit'], ['samples', 'Образцы (оригиналы)', 'download'], ['committee', 'Документы Профкома', 'inbox'],
+    ['builder', 'Конструктор документов', 'edit'], ['samples', 'Образцы заявлений', 'download'], ['committee', 'Документы Профкома', 'inbox'],
   ];
   const dState = { cat: 'all', q: '', lang: '' };
   pages.documents = {
@@ -541,7 +561,7 @@
           me().member_status === 'active' ? `<a class="btn btn-sm btn-primary" href="#/requests/new?type=aid">${icon('heart', 'i-sm')}Подать заявку</a>` : ''),
         sec('builder', 'edit', 'amber', adminTpl ? 'Конструктор документов' : 'Заявления о вступлении в Профсоюз', adminTpl ? 'Протоколы, постановления, план работы и заявления по утверждённым образцам. Заполните поля — документ формируется сразу, с предпросмотром, на русском или казахском.' : 'Заявление о вступлении в Профсоюз и заявление на удержание членских профсоюзных взносов по утверждённым формам. Заполните поля и скачайте в Word.',
           groups.map((g) => `<div class="tpl-group"><div class="section-title">${esc(g)}</div><div class="tpl-grid">${tplCards.filter(([, t]) => t.group === g).map(([k, t]) => `<button class="tpl" data-tpl="${k}">${icon(t.icon)}<b>${esc(t.title.ru)}</b><span>${esc(t.desc)}</span><span class="tpl-langs">${t.langs.map((l) => `<em>${l === 'kz' ? 'ҚАЗ' : 'РУС'}</em>`).join('')}</span></button>`).join('')}</div></div>`).join('') || '<p class="subtle">Ничего не найдено</p>'),
-        sec('samples', 'download', '', 'Образцы (оригиналы)', 'Исходные файлы профсоюза в формате Word — для заполнения вручную.',
+        sec('samples', 'download', '', 'Образцы заявлений', 'Исходные файлы профсоюза в формате Word — для заполнения вручную.',
           `<div class="doc-list">${samples.map(([t, file, l]) => item({ kind: 'doc', title: t, lang: l, meta: 'Образец профсоюза · Word', actions: `<a class="btn btn-sm" href="assets/docs/samples/${file}" download>${icon('download', 'i-sm')}Скачать</a>` })).join('') || '<p class="subtle">Ничего не найдено</p>'}</div>`),
         sec('committee', 'inbox', 'blue', 'Документы Профкома', adminTpl ? 'Подписанные протоколы, постановления и планы вашей ППО (сканы в PDF). Члены профсоюза видят их здесь после загрузки.' : 'Подписанные протоколы, постановления и планы вашей ППО в PDF. Документы оформляет и загружает Профком.',
           `<div class="doc-list">${by('committee').map(dbItem).join('') || `<div class="doc-empty">${icon('inbox')}<span>${adminTpl ? 'Подписанных документов пока нет. Сформируйте документ в конструкторе, подпишите и загрузите скан.' : 'Профком ещё не загрузил подписанные документы.'}</span></div>`}</div>`,

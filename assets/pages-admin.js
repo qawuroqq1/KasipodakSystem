@@ -120,7 +120,7 @@
   async function openMember(id) {
     let d; try { d = await API.get('/members/' + id); } catch (e) { toast(errMsg(e), 'alert'); return; }
     const m = d.member; const manage = can('members.manage');
-    const reqLabel = (r) => r.type === 'aid' ? (A.aidType(r.aid_type).label) : ({ dues: 'Удержание взносов', leave: 'Выход из Профсоюза' }[r.type] || r.type);
+    const reqLabel = (r) => r.type === 'aid' ? (A.aidType(r.aid_type).label) : ({ join: 'Вступление в Профсоюз', dues: 'Удержание взносов', leave: 'Выход из Профсоюза' }[r.type] || r.type);
     openDrawer({
       title: `${statusBadge(m.member_status, MEMBER_STATUS)}${m.is_blocked ? '<span class="tag tag-hot">заблокирован</span>' : ''}`,
       headExtra: manage ? `<button class="icon-btn" data-more aria-label="Действия">${icon('more')}</button>` : '',
@@ -131,7 +131,7 @@
           <dt>Профбилет</dt><dd class="num">${esc(m.ticket_number || '—')}</dd><dt>Первое вступление</dt><dd>${dateRu(m.union_joined_at)}</dd><dt>В этой ППО с</dt><dd>${dateRu(m.joined_current_at)}</dd>
           <dt>Взносы</dt><dd>${m.dues_deduction ? 'Удерживаются 1%' : 'Не оформлены'}</dd><dt>Последний вход</dt><dd>${m.last_login_at ? dateRu(m.last_login_at) : '—'}</dd></dl>
         ${d.roles.filter((r) => r.code !== 'member').length ? `<div><div class="section-title">Роли</div>${d.roles.filter((r) => r.code !== 'member').map((r) => `<span class="tag" style="margin:0 6px 6px 0">${esc(r.name)}</span>`).join('')}</div>` : ''}
-        <div><div class="section-title">Заявки</div><div class="card list">${d.requests.map((r) => `<a class="list-item" href="#/requests/${r.id}"><div class="grow"><div class="t">${esc(reqLabel(r))}</div><div class="s">${dateRu(r.created_at)}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${statusBadge(r.status)}</a>`).join('') || empty('inbox', 'Заявок нет', '')}</div></div>
+        <div><div class="section-title">Заявки</div><div class="card list">${d.requests.map((r) => `<a class="list-item" href="#/requests/${r.id}"><div class="grow"><div class="t">${esc(reqLabel(r))}</div><div class="s">${dateRu(r.created_at)}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${A.ui.reqBadge(r)}</a>`).join('') || empty('inbox', 'Заявок нет', '')}</div></div>
         <div><div class="section-title">История членства</div><div class="timeline">${d.history.map((h) => `<div class="tl-item"><span class="tl-dot ${h.event === 'joined' ? 'approved' : ['left', 'rejected'].includes(h.event) ? 'rejected' : 'pending'}">${icon('check')}</span><div><div class="t">${esc({ applied: 'Заявление', joined: 'Принят(а)', left: 'Выбыл(а)', rejected: 'Отклонено', transferred: 'Перевод' }[h.event] || h.event)}</div><div class="s">${dateRu(h.created_at)}</div>${h.note ? `<div class="c">${esc(h.note)}</div>` : ''}</div></div>`).join('')}</div></div>`,
       foot: !manage ? '' : m.member_status === 'pending' || m.member_status === 'rejected' ? `<button class="btn btn-danger" data-reject ${m.member_status === 'rejected' ? 'hidden' : ''}>Отклонить</button><span style="flex:1"></span><button class="btn btn-success" data-approve>${icon('check')}Принять в Профсоюз</button>` : `<button class="btn" data-edit>${icon('edit')}Редактировать</button>`,
       onMount: (dr, close) => {
@@ -236,6 +236,7 @@
     const total = d.by_category.reduce((s, c) => s + +c.n, 0) || 1;
     openDrawer({ title: `<span class="tag">${esc(o.type_name)}</span>`,
       body: `<div><h3 style="font-size:18px">${esc(o.name)}</h3><div class="muted mt-8">${esc(o.territory_name)}${o.address ? ' · ' + esc(o.address) : ''}${o.bin ? ' · БИН ' + esc(o.bin) : ''}</div></div>
+        <div class="card card-pad row-between" style="gap:10px"><div><div class="subtle" style="font-size:12px">Руководитель (директор)</div><b>${o.director_name ? esc(o.director_name) : '<span class="subtle">не указан</span>'}</b><div class="subtle" style="font-size:12px">Подставляется в заявление на удержание взносов</div></div>${d.can_set_director ? `<button class="btn btn-sm" data-director>${icon('edit', 'i-sm')}${o.director_name ? 'Изменить' : 'Указать'}</button>` : ''}</div>
         <div class="grid g-3" style="gap:10px"><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Действующих</div><b class="num" style="font-size:20px">${st.active || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Ожидают</div><b class="num" style="font-size:20px">${st.pending || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Выбыли</div><b class="num" style="font-size:20px">${st.left || 0}</b></div></div>
         <div><div class="section-title">Персонал по реестру</div><div class="hbar">${d.by_category.map((c) => `<div class="hbar-row"><div class="row-between"><span>${esc(c.category)}</span><span class="num subtle">${c.n}</span></div><div class="progress"><span style="width:${(c.n / total) * 100}%"></span></div></div>`).join('') || '<p class="subtle">Нет данных</p>'}</div></div>
         <div><div class="section-title">Администраторы ППО</div><div class="card list">${d.admins.map((a) => `<div class="list-item">${avatar({ id: a.id, full_name: a.last_name + ' ' + a.first_name }, 'sm')}<div class="grow"><div class="t">${esc(a.last_name + ' ' + a.first_name + ' ' + (a.middle_name || ''))}</div><div class="s">${esc(a.role)}</div></div></div>`).join('') || empty('key', 'Администратор не назначен', d.can_assign ? 'Назначьте председателя ППО' : '')}</div></div>`,
@@ -243,12 +244,20 @@
       onMount: (dr, close) => {
         $('[data-assign]', dr)?.addEventListener('click', () => { close(); assignRole({ org: o }); });
         $('[data-edit]', dr)?.addEventListener('click', () => { close(); orgForm(o); });
+        $('[data-director]', dr)?.addEventListener('click', () => { close(); directorForm(o); });
       } });
+  }
+  function directorForm(o) {
+    openModal({ title: 'Руководитель организации', desc: o.short_name || o.name,
+      body: `<form class="stack" data-f novalidate><div class="field"><label>ФИО руководителя (директора) полностью</label><input class="input" name="director_name" value="${esc(o.director_name || '')}" placeholder="Фамилия Имя Отчество" maxlength="190"><span class="hint">Подставляется в заявления членов Профсоюза — единое написание для всех.</span></div></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Сохранить</button>`,
+      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => { const form = $('[data-f]', m); try { await API.patch('/organizations/' + o.id + '/director', { director_name: form.director_name.value.trim() }); await A.reloadMe().catch(() => null); close(); toast('Руководитель указан'); openOrg(o.id); } catch (e) { showErrors(form, e); } }) });
   }
   function orgForm(o, node) {
     openModal({ title: o ? 'Изменить организацию' : 'Новая организация образования', desc: o ? '' : (node ? node.name : ''), wide: true,
       body: `<form class="form-grid" data-f novalidate><div class="field full"><label>Полное наименование (по Уставу)</label><input class="input" name="name" value="${esc(o?.name || '')}"></div>
         <div class="field"><label>Краткое наименование</label><input class="input" name="short_name" value="${esc(o?.short_name || '')}"></div>
+        <div class="field"><label>ФИО руководителя (директора)</label><input class="input" name="director_name" value="${esc(o?.director_name || '')}"></div>
         <div class="field"><label>Вид организации образования</label><select class="select" name="type_id">${ref().organization_types.map((t) => `<option value="${t.id}" ${o?.type_id == t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
         <div class="field"><label>БИН</label><input class="input num" name="bin" maxlength="12" value="${esc(o?.bin || '')}"></div><div class="field"><label>Адрес</label><input class="input" name="address" value="${esc(o?.address || '')}"></div>
         <input type="hidden" name="territory_id" value="${o ? o.territory_id : node.id}"></form>`,

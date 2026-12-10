@@ -159,25 +159,35 @@ final class MembersController
         $row = self::loadInZone($u, $req->params['id'], 'members.manage');
         if (!in_array($row['member_status'], ['pending', 'rejected'], true)) throw new HttpError(400, 'Участник уже принят или выбыл');
         $d = (new V($req->body))->date('union_joined_at', 'Дата первого вступления', false, '1950-01-01', date('Y-m-d'))->bool('use_previous_ticket')->done();
+        $ticket = self::activate($u, $row, $d['union_joined_at'] ?? null, (bool) $d['use_previous_ticket']);
+        RequestsController::closeJoin((int) $row['id'], 'approved', $u['id'], 'Принят(а) в Профсоюз');
+        Audit::log($u['id'], 'member.approve', 'user', (int) $row['id'], ['ticket' => $ticket], $req->ip);
+        return ['ok' => true, 'ticket_number' => $ticket];
+    }
+
+    /**
+     * Приём в профсоюз (из раздела «Члены профсоюза» или по заявлению о вступлении).
+     * Профбилет один на всю жизнь: если Профком подтвердил прежний билет, он восстанавливается вместо выданного при регистрации.
+     */
+    public static function activate(array $u, array $row, ?string $joinedAt, bool $usePrevious): string
+    {
         $id = (int) $row['id'];
         $ticket = $row['ticket_number'];
-        // Профбилет один на всю жизнь: если Профком подтвердил прежний билет, он восстанавливается вместо выданного при регистрации
         $prev = Tickets::normalize($row['previous_ticket']);
-        if ($d['use_previous_ticket'] && $prev && $prev !== $ticket) {
+        if ($usePrevious && $prev && $prev !== $ticket) {
             if (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$prev, $id])) throw new HttpError(409, 'Указанный прежний профбилет закреплён за другим человеком — проверьте данные');
             $ticket = $prev;
         }
         $today = date('Y-m-d');
-        $ticket = Db::tx(function () use ($id, $ticket, $today, $d, $row, $u) {
+        $ticket = Db::tx(function () use ($id, $ticket, $today, $joinedAt, $row, $u) {
             $ticket = $ticket ?: Tickets::issue($id); // заявления, поданные до появления автонумерации
             Db::update('user_profiles', ['member_status' => 'active', 'ticket_number' => $ticket, 'joined_current_at' => $today, 'left_at' => null,
-                'union_joined_at' => $d['union_joined_at'] ?? $row['union_joined_at'] ?? $today], 'user_id = ?', [$id]);
+                'union_joined_at' => $joinedAt ?? $row['union_joined_at'] ?? $today], 'user_id = ?', [$id]);
             Db::insert('membership_history', ['user_id' => $id, 'organization_id' => (int) $row['organization_id'], 'event' => 'joined', 'note' => 'Профбилет ' . $ticket, 'actor_id' => $u['id'], 'created_at' => Db::now()]);
             return $ticket;
         });
         Notify::user($id, 'Добро пожаловать в Профсоюз! Ваш профбилет: ' . $ticket, '#/profile', 'check-circle');
-        Audit::log($u['id'], 'member.approve', 'user', $id, ['ticket' => $ticket], $req->ip);
-        return ['ok' => true, 'ticket_number' => $ticket];
+        return $ticket;
     }
 
     public static function reject(Request $req): array
@@ -188,6 +198,7 @@ final class MembersController
         $reason = (new V($req->body))->str('reason', 'Причина', true, 255)->done()['reason'];
         Db::update('user_profiles', ['member_status' => 'rejected'], 'user_id = ?', [$row['id']]);
         Db::insert('membership_history', ['user_id' => (int) $row['id'], 'organization_id' => (int) $row['organization_id'], 'event' => 'rejected', 'note' => $reason, 'actor_id' => $u['id'], 'created_at' => Db::now()]);
+        RequestsController::closeJoin((int) $row['id'], 'rejected', $u['id'], $reason);
         Notify::user((int) $row['id'], 'Заявление на вступление отклонено: ' . $reason, '#/profile', 'alert');
         Audit::log($u['id'], 'member.reject', 'user', (int) $row['id'], ['reason' => $reason], $req->ip);
         return ['ok' => true];
@@ -324,6 +335,8 @@ final class MembersController
         for ($i = 0; $i < 8; $i++) $s .= $alphabet[random_int(0, strlen($alphabet) - 1)];
         return $s . random_int(10, 99);
     }
+
+    public static function row(int $id): ?array { return Db::one(self::SELECT . ' WHERE u.id = ?', [$id]); }
 
     /** Загружает участника, только если его организация в зоне доступа; иначе 404 (не раскрываем существование). */
     public static function loadInZone(array $u, int $id, string $perm): array

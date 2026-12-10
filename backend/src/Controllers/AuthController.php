@@ -151,7 +151,7 @@ final class AuthController
     /** Данные текущего пользователя для фронтенда: профиль, роли, права и зоны. */
     public static function publicUser(array $u): array
     {
-        $org = $u['organization_id'] ? Db::one('SELECT o.id, o.name, o.short_name, o.type_id, o.territory_id, ot.name AS type_name, t.name AS territory_name
+        $org = $u['organization_id'] ? Db::one('SELECT o.id, o.name, o.short_name, o.director_name, o.type_id, o.territory_id, ot.name AS type_name, t.name AS territory_name
             FROM organizations o JOIN organization_types ot ON ot.id = o.type_id JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$u['organization_id']]) : null;
         if ($org) {
             // Председатель / администраторы ППО — для кнопки «Связаться с Профкомом»

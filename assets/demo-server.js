@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v4'; // v4: профбилеты 9 цифр, реестр должностей, матпомощь профком → горком, архив документов
+  const KEY = 'ks.demo.v5'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -69,7 +69,7 @@
       ['Средняя школа № 4 (демо)', 2, 'район Байконыр'], ['Дворец школьников (демо)', 6, 'г. Астана'], ['Средняя школа № 5 (демо)', 2, 'Бостандыкский район'],
       ['Колледж (демо)', 4, 'Медеуский район'], ['Средняя школа № 6 (демо)', 2, 'г. Караганда'], ['Средняя школа № 7 (демо)', 2, 'район Туран'],
     ];
-    orgs.forEach(([name, type, terr], i) => d.orgs.push({ id: i + 1, name, short_name: name, type_id: type, territory_id: T(terr), bin: null, address: null, has_ppo: 1, is_active: 1, created_at: daysAgo(900) }));
+    orgs.forEach(([name, type, terr], i) => d.orgs.push({ id: i + 1, name, short_name: name, director_name: i === 0 ? 'Сарсенова Гульмира Ерлановна' : null, type_id: type, territory_id: T(terr), bin: null, address: null, has_ppo: 1, is_active: 1, created_at: daysAgo(900) }));
     d.finCats = FIN_CATS.map(([type, name], i) => ({ id: i + 1, type, name, is_system: 1 }));
     const FF = ['Айгуль', 'Динара', 'Гульнар', 'Асель', 'Жанар', 'Сауле', 'Мадина', 'Алия', 'Айжан', 'Назира', 'Елена', 'Ольга', 'Камила', 'Ботагоз', 'Индира', 'Татьяна', 'Ляззат', 'Анара', 'Дана', 'Аружан'];
     const FM = ['Ерлан', 'Арман', 'Нурлан', 'Данияр', 'Бауыржан', 'Тимур', 'Сергей', 'Асхат', 'Ержан', 'Руслан'];
@@ -185,7 +185,7 @@
       id: u.id, email: u.email, phone: u.phone, last_name: u.last_name, first_name: u.first_name, middle_name: u.middle_name, birth_date: u.birth_date,
       member_status: u.member_status, ticket_number: u.ticket_number, union_joined_at: u.union_joined_at, joined_current_at: u.joined_current_at, left_at: u.left_at,
       previous_member: u.previous_member, dues_deduction: u.dues_deduction,
-      organization: o ? { id: o.id, name: o.name, short_name: o.short_name, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
+      organization: o ? { id: o.id, name: o.name, short_name: o.short_name, director_name: o.director_name || null, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
       position: p ? { id: p.id, name: p.name, category_id: p.category_id, category: catOf(p.category_id).name_ru } : null,
       roles: u.roles.map((r) => ({ id: r.id, code: r.code, name: r.name, level: r.level, scope_type: r.scope_type, scope_id: r.scope_id, scope_name: scopeName(r.scope_type, r.scope_id) })),
       permissions: [...new Set(u.roles.flatMap((r) => r.permissions))], created_at: u.created_at,
@@ -200,10 +200,11 @@
       previous_member: !!u.previous_member, previous_ticket: u.previous_ticket, dues_deduction: !!u.dues_deduction, last_login_at: u.last_login_at, created_at: u.created_at };
   }
   const aidT = (id) => REF.aid_types.find((t) => t.id === id);
+  const REVIEWED_NOTE = 'Ваше заявление рассмотрено. Для ознакомления и подписания необходимых документов обратитесь, пожалуйста, в Профком вашей организации.';
   const shapeReq = (r) => { const u = db.users.find((x) => x.id === r.user_id); const t = r.aid_type && aidT(r.aid_type); const o = org(r.organization_id) || {};
     return { id: r.id, user_id: r.user_id, type: r.type, aid_type: r.aid_type, aid_label: t ? t.label : null, amount: r.amount, amount_note: t ? t.amount_note : null, reason: r.reason, status: r.status,
       applicant: fullName(u), position: (posOf(u.position_id) || {}).name, organization: o.short_name || o.name, organization_id: r.organization_id, created_at: r.created_at, updated_at: r.updated_at,
-      status_label: STATUS[r.status], sent_at: r.sent_at || null, decided_at: r.decided_at || null, reject_reason: r.reject_reason || null }; };
+      status_label: (r.type !== 'aid' && r.status === 'approved') ? 'Подтверждено' : STATUS[r.status], reviewed_note: ['approved', 'rejected', 'paid'].includes(r.status) ? REVIEWED_NOTE : null, sent_at: r.sent_at || null, decided_at: r.decided_at || null, reject_reason: r.reject_reason || null }; };
 
   /* ------------------------------------------------------------ handlers */
   const R = [];
@@ -320,12 +321,23 @@
     const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (!['pending', 'rejected'].includes(m.member_status)) throw new E(400, 'Участник уже принят или выбыл');
     let ticket = m.ticket_number; const prev = normTicket(m.previous_ticket);
     if (c.b.use_previous_ticket && prev && prev !== ticket) { if (db.users.some((x) => x.ticket_number === prev && x.id !== m.id)) throw new E(409, 'Прежний профбилет закреплён за другим человеком'); ticket = prev; }
-    ticket = ticket || issueTicket();
-    Object.assign(m, { member_status: 'active', ticket_number: ticket, joined_current_at: today(), left_at: null, union_joined_at: c.b.union_joined_at || m.union_joined_at || today() });
-    db.mh.push({ user_id: m.id, organization_id: m.organization_id, event: 'joined', note: 'Профбилет ' + ticket, created_at: nowStr() });
-    notify(m.id, 'Добро пожаловать в Профсоюз! Ваш профбилет: ' + ticket, '#/profile', 'check-circle'); audit(u, 'member.approve', 'user', m.id, { ticket }); return { ok: true, ticket_number: ticket };
+    ticket = activateMember(m, ticket, c.b.union_joined_at); closeJoin(m.id, 'approved', u.id, 'Принят(а) в Профсоюз');
+    audit(u, 'member.approve', 'user', m.id, { ticket }); return { ok: true, ticket_number: ticket };
   });
-  on('POST', '/members/{id}/reject', (c) => { const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (m.member_status !== 'pending') throw new E(400, 'Отклонить можно только заявление в статусе «ожидает»'); const r = req(c.b, 'reason', 'Причина'); m.member_status = 'rejected'; db.mh.push({ user_id: m.id, event: 'rejected', note: r, created_at: nowStr() }); notify(m.id, 'Заявление на вступление отклонено: ' + r, '#/profile', 'alert'); audit(u, 'member.reject', 'user', m.id, { reason: r }); return { ok: true }; });
+  function activateMember(m, ticket, joinedAt) {
+    ticket = ticket || m.ticket_number || issueTicket();
+    Object.assign(m, { member_status: 'active', ticket_number: ticket, joined_current_at: today(), left_at: null, union_joined_at: joinedAt || m.union_joined_at || today() });
+    db.mh.push({ user_id: m.id, organization_id: m.organization_id, event: 'joined', note: 'Профбилет ' + ticket, created_at: nowStr() });
+    notify(m.id, 'Добро пожаловать в Профсоюз! Ваш профбилет: ' + ticket, '#/profile', 'check-circle'); return ticket;
+  }
+  /** Решение по вступлению из «Членов профсоюза» закрывает открытое заявление о вступлении (как RequestsController::closeJoin). */
+  function closeJoin(userId, to, actorId, comment) {
+    const now = nowStr();
+    db.requests.filter((r) => r.user_id === userId && r.type === 'join' && ['pending', 'review', 'sent'].includes(r.status)).forEach((r) => {
+      Object.assign(r, { status: to, updated_at: now, decided_at: now, decided_by: actorId, reject_reason: to === 'rejected' ? comment : null });
+      db.history.push({ request_id: r.id, status: to, comment, actor_id: actorId, created_at: now }); });
+  }
+  on('POST', '/members/{id}/reject', (c) => { const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (m.member_status !== 'pending') throw new E(400, 'Отклонить можно только заявление в статусе «ожидает»'); const r = req(c.b, 'reason', 'Причина'); m.member_status = 'rejected'; db.mh.push({ user_id: m.id, event: 'rejected', note: r, created_at: nowStr() }); closeJoin(m.id, 'rejected', u.id, r); notify(m.id, 'Заявление на вступление отклонено: ' + r, '#/profile', 'alert'); audit(u, 'member.reject', 'user', m.id, { reason: r }); return { ok: true }; });
   on('POST', '/members/{id}/exclude', (c) => { const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (m.id === u.id) throw new E(400, 'Нельзя исключить самого себя'); if (m.member_status !== 'active') throw new E(400, 'Участник не является действующим членом'); const r = req(c.b, 'reason', 'Основание'); Object.assign(m, { member_status: 'left', left_at: today(), dues_deduction: false }); db.roles = db.roles.filter((x) => !(x.user_id === m.id && x.code !== 'member')); db.mh.push({ user_id: m.id, event: 'left', note: r, created_at: nowStr() }); audit(u, 'member.exclude', 'user', m.id, { reason: r }); return { ok: true }; });
   const block = (val) => (c) => { const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (m.id === u.id) throw new E(400, 'Нельзя заблокировать самого себя'); const tl = Math.max(0, ...userRoles(m.id).map((r) => r.level)); const ml = Math.max(0, ...u.roles.map((r) => r.level)); if (tl >= ml) throw new E(403, 'Нельзя заблокировать пользователя с равными или более высокими правами'); if (val) req(c.b, 'reason', 'Причина блокировки'); m.is_blocked = val; if (val) Object.keys(db.sessions).forEach((t) => { if (db.sessions[t] === m.id) delete db.sessions[t]; }); audit(u, val ? 'member.block' : 'member.unblock', 'user', m.id); return { ok: true }; };
   on('POST', '/members/{id}/block', block(true)); on('POST', '/members/{id}/unblock', block(false));
@@ -362,10 +374,11 @@
     const stats = Object.entries(ms.reduce((a, m) => { a[m.member_status] = (a[m.member_status] || 0) + 1; return a; }, {})).map(([member_status, n]) => ({ member_status, n }));
     const byCat = Object.entries(ms.filter((m) => m.member_status === 'active').reduce((a, m) => { const cname = catOf((posOf(m.position_id) || {}).category_id || 1).name_ru; a[cname] = (a[cname] || 0) + 1; return a; }, {})).map(([category, n]) => ({ category, n })).sort((a, b) => b.n - a.n);
     const admins = db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === id && r.code !== 'member').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, last_name: x.last_name, first_name: x.first_name, middle_name: x.middle_name, role: ROLES.find((y) => y.code === r.code).name, code: r.code }; });
-    return { organization: { ...o, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name }, admins, stats, by_category: byCat, can_manage: canOrg(u, 'organizations.manage', id), can_assign: canOrg(u, 'roles.assign', id) };
+    return { organization: { ...o, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name }, admins, stats, by_category: byCat, can_manage: canOrg(u, 'organizations.manage', id), can_assign: canOrg(u, 'roles.assign', id), can_set_director: canOrg(u, 'organizations.manage', id) || canOrg(u, 'members.manage', id) };
   });
-  const validateOrg = (b) => { const name = req(b, 'name', 'Полное наименование'); if (!REF.organization_types.some((t) => t.id === +b.type_id)) throw new E(422, 'Выберите вид организации из справочника'); if (!terr(b.territory_id)) throw new E(422, 'Территория не найдена'); if (b.bin && !/^\d{12}$/.test(b.bin)) throw new E(422, 'БИН должен состоять из 12 цифр'); return { name, short_name: b.short_name || null, type_id: +b.type_id, territory_id: +b.territory_id, bin: b.bin || null, address: b.address || null }; };
+  const validateOrg = (b) => { const name = req(b, 'name', 'Полное наименование'); if (!REF.organization_types.some((t) => t.id === +b.type_id)) throw new E(422, 'Выберите вид организации из справочника'); if (!terr(b.territory_id)) throw new E(422, 'Территория не найдена'); if (b.bin && !/^\d{12}$/.test(b.bin)) throw new E(422, 'БИН должен состоять из 12 цифр'); return { name, short_name: b.short_name || null, director_name: b.director_name || null, type_id: +b.type_id, territory_id: +b.territory_id, bin: b.bin || null, address: b.address || null }; };
   on('POST', '/organizations', (c) => { const u = me(c); const d = validateOrg(c.b); if (!canTerr(u, 'organizations.manage', d.territory_id)) throw new E(403, 'Нет прав добавлять организации в этот населённый пункт'); const id = nextId('orgs'); db.orgs.push({ id, ...d, has_ppo: 1, is_active: 1, created_at: nowStr() }); audit(u, 'organization.create', 'organization', id, { name: d.name }); return { id }; });
+  on('PATCH', '/organizations/{id}/director', (c) => { const u = me(c); if (!canOrg(u, 'organizations.manage', c.p.id) && !canOrg(u, 'members.manage', c.p.id)) throw new E(403, 'Недостаточно прав'); const o = org(c.p.id); if (!o) throw new E(404, 'Организация не найдена'); const v = req(c.b, 'director_name', 'ФИО руководителя'); if (v.length < 5) throw new E(422, 'Укажите ФИО полностью', { director_name: 'Укажите ФИО полностью' }); o.director_name = v; audit(u, 'organization.director', 'organization', o.id, { director_name: v }); return { ok: true }; });
   on('PATCH', '/organizations/{id}', (c) => { const u = me(c); if (!canOrg(u, 'organizations.manage', c.p.id)) throw new E(403, 'Нет доступа'); const d = validateOrg(c.b); if (!canTerr(u, 'organizations.manage', d.territory_id)) throw new E(403, 'Нельзя перенести организацию за пределы своей зоны'); Object.assign(org(c.p.id), d); audit(u, 'organization.update', 'organization', +c.p.id); return { ok: true }; });
   on('POST', '/organizations/import', (c) => { const u = me(c); need(u, 'organizations.manage'); throw new E(400, 'Импорт CSV работает на сервере. В демо-режиме он отключён.'); });
 
@@ -434,17 +447,17 @@
 
   // заявки: матпомощь — профком (ППО) отправляет в горком, горком одобряет или отказывает (как RequestsController.php)
   const FLOW_AID = { pending: ['review', 'sent', 'rejected'], review: ['sent', 'rejected'], sent: ['approved', 'rejected'], approved: ['paid'], paid: [], rejected: [] };
-  const FLOW_OTHER = { pending: ['review', 'approved', 'rejected'], review: ['approved', 'rejected'], sent: [], approved: [], paid: [], rejected: [] };
+  const FLOW_OTHER = { pending: ['review', 'approved', 'rejected'], review: ['approved', 'rejected'], sent: ['approved', 'rejected'], approved: [], paid: [], rejected: [] };
   const flowOf = (r) => r.type === 'aid' ? FLOW_AID : FLOW_OTHER;
   const isPpoReviewer = (u, oid) => u.roles.some((x) => x.scope_type === 'organization' && x.scope_id === +oid && x.permissions.includes('requests.review'));
   const allowedTo = (u, r, to) => {
     if (r.user_id === u.id) return false;
-    if (r.type !== 'aid') return canOrg(u, 'requests.review', r.organization_id);
+    if (r.type !== 'aid') return r.status === 'sent' ? canOrg(u, 'requests.final', r.organization_id) : canOrg(u, 'requests.review', r.organization_id);
     if (['pending', 'review'].includes(r.status)) return isPpoReviewer(u, r.organization_id);
     if (['sent', 'approved'].includes(r.status)) return canOrg(u, 'requests.final', r.organization_id);
     return false;
   };
-  const finalSees = (u, r) => r.type === 'aid' && ['sent', 'approved', 'paid', 'rejected'].includes(r.status) && canOrg(u, 'requests.final', r.organization_id);
+  const finalSees = (u, r) => (r.type === 'aid' || r.sent_at) && ['sent', 'approved', 'paid', 'rejected'].includes(r.status) && canOrg(u, 'requests.final', r.organization_id);
   const reqLoad = (u, id) => { const r = db.requests.find((x) => x.id === +id); if (!r || (r.user_id !== u.id && !canOrg(u, 'requests.review', r.organization_id) && !finalSees(u, r))) throw new E(404, 'Заявка не найдена'); return r; };
   const addMonths = (s, n) => { const d = new Date(String(s).replace(' ', 'T')); d.setMonth(d.getMonth() + n); return d; };
   const dRu = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
@@ -482,8 +495,10 @@
       history: db.history.filter((h) => h.request_id === r.id).map((h) => { const a = db.users.find((x) => x.id === h.actor_id) || {}; return { ...h, last_name: a.last_name, first_name: a.first_name }; }) } };
   });
   on('POST', '/requests', (c) => {
-    const u = me(c); if (u.member_status !== 'active') throw new E(403, 'Подавать заявки могут действующие члены профсоюза');
-    const type = c.b.type; if (!['aid', 'dues', 'leave'].includes(type)) throw new E(422, 'Выберите тип заявки');
+    const u = me(c); const type = c.b.type; if (!['aid', 'join', 'dues', 'leave'].includes(type)) throw new E(422, 'Выберите тип заявки');
+    if (type === 'join') { if (u.member_status === 'active') throw new E(422, 'Вы уже состоите в Профсоюзе'); }
+    else if (u.member_status !== 'active') throw new E(403, 'Подавать заявки могут действующие члены профсоюза');
+    if (type !== 'aid' && db.requests.some((r) => r.user_id === u.id && r.type === type && ['pending', 'review', 'sent'].includes(r.status))) throw new E(422, 'Такое заявление уже отправлено и рассматривается');
     let amount = null, aid_type = null; const saved = [];
     if (type === 'aid') {
       const t = aidT(c.b.aid_type); if (!t) throw new E(422, 'Выберите вид помощи из списка'); aid_type = t.id; amount = t.amount;
@@ -491,9 +506,17 @@
       t.docs.forEach((label, i) => { const f = c.files[`files[${i}]`]; if (!f) throw new E(422, 'Приложите документ: ' + label); if (!/pdf|jpe?g|png/i.test(f.type + f.name)) throw new E(422, 'Допустимы только PDF, JPG и PNG: «' + f.name + '»'); const fid = 'f' + Date.now() + i; files.set(fid, { url: URL.createObjectURL(f), name: f.name, mime: f.type }); saved.push({ id: fid, original_name: f.name, mime: f.type, size: f.size, doc_label: label }); });
     } else if (type === 'dues' && u.dues_deduction) throw new E(422, 'Удержание взносов уже оформлено');
     if (type === 'aid' && (String(c.b.reason || '').trim().match(/\S+/g) || []).length > 100) throw new E(422, 'Комментарий — не более 100 слов');
-    const id = nextId('requests'); db.requests.push({ id, user_id: u.id, organization_id: u.organization_id, type, aid_type, amount, reason: c.b.reason || null, status: 'pending', created_at: nowStr(), updated_at: nowStr(), files: saved });
-    db.history.push({ request_id: id, status: 'pending', comment: 'Заявка создана', actor_id: u.id, created_at: nowStr() });
-    notifyAdmins(u.organization_id, 'requests.review', `Новая заявка от ${u.last_name} ${u.first_name}`, '#/requests/' + id, 'inbox'); audit(u, 'request.create', 'request', id, { type, aid_type }); return { id };
+    const st = c.files.statement; if (st) { const fid = 'f' + Date.now() + 's'; files.set(fid, { url: URL.createObjectURL(st), name: st.name, mime: 'application/msword' }); saved.push({ id: fid, original_name: st.name, mime: 'application/msword', size: st.size, doc_label: 'Заявление (утверждённая форма)' }); }
+    // заявление председателя/администратора ППО по своей организации — сразу в горком
+    const toCity = isPpoReviewer(u, u.organization_id); const now = nowStr();
+    const id = nextId('requests'); db.requests.push({ id, user_id: u.id, organization_id: u.organization_id, type, aid_type, amount, reason: c.b.reason || null, status: toCity ? 'sent' : 'pending', created_at: now, updated_at: now, files: saved, ...(toCity ? { sent_at: now, sent_by: u.id } : {}) });
+    db.history.push({ request_id: id, status: 'pending', comment: 'Заявка создана', actor_id: u.id, created_at: now });
+    if (toCity) db.history.push({ request_id: id, status: 'sent', comment: 'Заявление председателя (администратора) ППО — направлено в горком', actor_id: u.id, created_at: now });
+    if (type === 'join' && u.member_status !== 'pending') { u.member_status = 'pending'; db.mh.push({ user_id: u.id, organization_id: u.organization_id, event: 'applied', note: 'Заявление о вступлении', created_at: now }); }
+    const what = { join: 'Новое заявление о вступлении', dues: 'Новое заявление на удержание взносов', leave: 'Новое заявление о выходе', aid: 'Новая заявка на матпомощь' }[type];
+    if (toCity) notifyUpper(u.organization_id, `${what} от председателя ППО: ${u.last_name} ${u.first_name}`, '#/requests/' + id, 'inbox');
+    else notifyAdmins(u.organization_id, 'requests.review', `${what} от ${u.last_name} ${u.first_name}`, '#/requests/' + id, 'inbox');
+    audit(u, 'request.create', 'request', id, { type, aid_type }); return { id, status: toCity ? 'sent' : 'pending' };
   });
   on('POST', '/requests/{id}/status', (c) => {
     const u = me(c); const r = reqLoad(u, c.p.id); const st = c.b.status; const comment = String(c.b.comment || '').trim();
@@ -511,12 +534,15 @@
     db.history.push({ request_id: r.id, status: st, comment: withdraw ? 'Отозвана заявителем' : (comment || null), actor_id: u.id, created_at: now });
     const ap = db.users.find((x) => x.id === r.user_id);
     if (st === 'approved' && r.type === 'dues') ap.dues_deduction = true;
+    if (st === 'approved' && r.type === 'join' && ['pending', 'rejected'].includes(ap.member_status)) activateMember(ap, null, null);
+    if (st === 'rejected' && r.type === 'join' && !withdraw && ap.member_status === 'pending') { ap.member_status = 'rejected'; db.mh.push({ user_id: ap.id, organization_id: ap.organization_id, event: 'rejected', note: comment, created_at: now }); }
     if (st === 'approved' && r.type === 'leave') { Object.assign(ap, { member_status: 'left', left_at: today(), dues_deduction: false }); db.roles = db.roles.filter((x) => !(x.user_id === ap.id && x.code !== 'member')); }
     if (!withdraw) {
       const link = '#/requests/' + r.id;
-      notify(r.user_id, `Заявка №${r.id}: ${STATUS[st].toLowerCase()}${st === 'rejected' && comment ? '. Причина: ' + comment : ''}`, link, st === 'rejected' ? 'alert' : 'check-circle');
+      const lbl = r.type !== 'aid' && st === 'approved' ? 'Подтверждено' : STATUS[st]; const fin = ['approved', 'rejected', 'paid'].includes(st);
+      notify(r.user_id, `Заявка №${r.id}: ${lbl.toLowerCase()}${st === 'rejected' && comment ? '. Причина: ' + comment : ''}${fin ? '. ' + REVIEWED_NOTE : ''}`, link, st === 'rejected' ? 'alert' : 'check-circle');
       if (st === 'sent') notifyUpper(r.organization_id, `Новая заявка на матпомощь из ${(org(r.organization_id) || {}).short_name}: ${ap.last_name} ${ap.first_name}`, link, 'inbox');
-      if (['approved', 'rejected', 'paid'].includes(st) && r.type === 'aid' && from !== 'pending') notifyAdmins(r.organization_id, 'requests.review', `Горком: заявка №${r.id} — ${STATUS[st].toLowerCase()}`, link, st === 'rejected' ? 'alert' : 'check-circle');
+      if (['approved', 'rejected', 'paid'].includes(st) && (r.type === 'aid' || r.sent_at) && from !== 'pending') notifyAdmins(r.organization_id, 'requests.review', `Горком: заявка №${r.id} — ${STATUS[st].toLowerCase()}`, link, st === 'rejected' ? 'alert' : 'check-circle');
     }
     audit(u, 'request.status', 'request', r.id, { from, to: st }); return { ok: true };
   });
