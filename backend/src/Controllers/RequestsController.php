@@ -286,7 +286,9 @@ final class RequestsController
             'amount' => $r['amount'] !== null ? (float) $r['amount'] : null, 'amount_note' => $t['amount_note'] ?? null, 'reason' => $r['reason'], 'status' => $r['status'],
             'applicant' => trim("{$r['last_name']} {$r['first_name']} {$r['middle_name']}"), 'position' => $r['position'] ?? null, 'organization' => $r['organization'] ?? null,
             'organization_id' => $r['organization_id'] !== null ? (int) $r['organization_id'] : null, 'created_at' => $r['created_at'], 'updated_at' => $r['updated_at'],
-            'status_label' => self::label($r['type'], $r['status']), 'reviewed_note' => in_array($r['status'], ['approved', 'rejected', 'paid'], true) ? self::REVIEWED_NOTE : null, 'sent_at' => $r['sent_at'] ?? null, 'decided_at' => $r['decided_at'] ?? null, 'reject_reason' => $r['reject_reason'] ?? null];
+            // отозванная заявителем: «отказано» без решения и причины
+            'withdrawn' => ($wd = $r['status'] === 'rejected' && empty($r['decided_at']) && empty($r['reject_reason'])),
+            'status_label' => $wd ? 'Отозвана' : self::label($r['type'], $r['status']), 'reviewed_note' => !$wd && in_array($r['status'], ['approved', 'rejected', 'paid'], true) ? self::REVIEWED_NOTE : null, 'sent_at' => $r['sent_at'] ?? null, 'decided_at' => $r['decided_at'] ?? null, 'reject_reason' => $r['reject_reason'] ?? null];
     }
 
     /** Файлы приходят как files[0], files[1]... в порядке обязательных документов. */

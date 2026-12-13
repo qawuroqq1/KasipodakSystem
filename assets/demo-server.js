@@ -204,7 +204,8 @@
   const shapeReq = (r) => { const u = db.users.find((x) => x.id === r.user_id); const t = r.aid_type && aidT(r.aid_type); const o = org(r.organization_id) || {};
     return { id: r.id, user_id: r.user_id, type: r.type, aid_type: r.aid_type, aid_label: t ? t.label : null, amount: r.amount, amount_note: t ? t.amount_note : null, reason: r.reason, status: r.status,
       applicant: fullName(u), position: (posOf(u.position_id) || {}).name, organization: o.short_name || o.name, organization_id: r.organization_id, created_at: r.created_at, updated_at: r.updated_at,
-      status_label: (r.type !== 'aid' && r.status === 'approved') ? 'Подтверждено' : STATUS[r.status], reviewed_note: ['approved', 'rejected', 'paid'].includes(r.status) ? REVIEWED_NOTE : null, sent_at: r.sent_at || null, decided_at: r.decided_at || null, reject_reason: r.reject_reason || null }; };
+      withdrawn: r.status === 'rejected' && !r.decided_at && !r.reject_reason,
+      status_label: r.status === 'rejected' && !r.decided_at && !r.reject_reason ? 'Отозвана' : (r.type !== 'aid' && r.status === 'approved') ? 'Подтверждено' : STATUS[r.status], reviewed_note: !(r.status === 'rejected' && !r.decided_at && !r.reject_reason) && ['approved', 'rejected', 'paid'].includes(r.status) ? REVIEWED_NOTE : null, sent_at: r.sent_at || null, decided_at: r.decided_at || null, reject_reason: r.reject_reason || null }; };
 
   /* ------------------------------------------------------------ handlers */
   const R = [];

@@ -19,7 +19,7 @@
   const reqTitle = (r) => r.type === 'aid' ? (r.aid_label || 'Материальная помощь') : REQ_TYPES[r.type];
   const reqIcon = (r) => ({ aid: 'heart', join: 'user-plus', dues: 'percent', leave: 'logout' }[r.type] || 'inbox');
   /** Заявления (не матпомощь) после одобрения — «Подтверждено», как просил заказчик. */
-  const reqBadge = (r) => r.type !== 'aid' && r.status === 'approved' ? '<span class="badge approved">Подтверждено</span>' : statusBadge(r.status);
+  const reqBadge = (r) => r.withdrawn ? '<span class="badge">Отозвана</span>' : r.type !== 'aid' && r.status === 'approved' ? '<span class="badge approved">Подтверждено</span>' : statusBadge(r.status);
   const UNION = 'ОО «Профессиональный союз работников образования города Астаны»';
   const OFFICIAL_ACTS = 'https://bilimkasipodaq.kz/#page/legal-acts';
 
@@ -640,6 +640,8 @@
   pages.requests = {
     title: () => can('requests.review') ? 'Заявки' : 'Мои заявки',
     async load(ctx) {
+      // администратор (ППО, горком) по умолчанию видит заявки на рассмотрение, а не свои
+      if (rqState.uid !== me().id) { rqState.uid = me().id; rqState.scope = can('requests.review') || can('requests.final') ? 'org' : 'mine'; }
       if (ctx.query.scope) rqState.scope = ctx.query.scope;
       if (ctx.query.scope) { rqState.org = ctx.query.organization_id || ''; rqState.type = ctx.query.type || ''; }
       if (!can('requests.review') && !can('requests.final')) rqState.scope = 'mine';

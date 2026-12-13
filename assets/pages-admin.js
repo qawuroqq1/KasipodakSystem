@@ -366,7 +366,7 @@
               <dt>Руководитель</dt><dd>${o.director_name ? esc(o.director_name) : '<span class="subtle">не указан</span>'}${d.org.can_set_director ? ` <button class="btn btn-sm btn-ghost" data-director>${icon('edit', 'i-sm')}${o.director_name ? 'Изменить' : 'Указать'}</button>` : ''}</dd>
               <dt>Председатель ППО</dt><dd>${chairs.length ? chairs.map((a) => esc([a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' '))).join('<br>') : '<span class="subtle">не назначен</span>'}${d.org.can_assign ? ` <button class="btn btn-sm btn-ghost" data-assign>${icon('key', 'i-sm')}${chairs.length ? 'Сменить' : 'Назначить'}</button>` : ''}<div class="subtle" style="font-size:12px">Назначается горкомом: ${chairs.length ? 'указан' : 'будет указан'} автоматически при назначении роли</div></dd></dl></div></div>
           <div class="card"><div class="card-head"><h3>Состав по реестру должностей</h3></div><div class="card-body"><div class="hbar">${d.org.by_category.map((c) => `<div class="hbar-row"><div class="row-between"><span>${esc(c.category)}</span><span class="num subtle">${c.n}</span></div><div class="progress"><span style="width:${(c.n / total) * 100}%"></span></div></div>`).join('') || '<p class="subtle">Нет данных</p>'}</div>
-            <div class="grid g-3 mt-16" style="gap:10px"><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Действующих</div><b class="num" style="font-size:20px">${st.active || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Ожидают</div><b class="num" style="font-size:20px">${st.pending || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Выбыли</div><b class="num" style="font-size:20px">${st.left || 0}</b></div></div></div></div>
+            <div class="grid g-3 mt-16 mini-stats" style="gap:10px"><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Действующих</div><b class="num" style="font-size:20px">${st.active || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Ожидают</div><b class="num" style="font-size:20px">${st.pending || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Выбыли</div><b class="num" style="font-size:20px">${st.left || 0}</b></div></div></div></div>
         </div>`;
     },
     mount(root, ctx, d) {
@@ -464,13 +464,14 @@
         if (o) units.push({ key: fnState.unit, type: 'organization', id: o.id, name: 'Касса ППО: ' + (o.short_name || o.name), can_manage: false, audit: true });
       }
       if (!fnState.unit || !units.some((u) => u.key === fnState.unit)) fnState.unit = units[0] && units[0].key;
-      if (!fnState.unit) throw { status: 404, message: 'Выберите ППО в разделе «Профком», чтобы открыть её финансы' };
+      if (!fnState.unit) return { noUnit: true };
       if (fnState.period !== 'custom') [fnState.from, fnState.to] = periodRange(fnState.period);
       const [cats, sum, tx] = await Promise.all([API.get('/finance/categories'), API.get('/finance/summary', { unit: fnState.unit, from: fnState.from, to: fnState.to }),
         API.get('/finance/transactions', { unit: fnState.unit, from: fnState.from, to: fnState.to, type: fnState.type, category_id: fnState.cat, q: fnState.q })]);
       return { units, cats: cats.items, sum, tx: tx.items, unit: units.find((u) => u.key === fnState.unit) };
     },
     render(ctx, d) {
+      if (d.noUnit) return `${head('Финансы', 'Кассы первичных профсоюзных организаций')}<div class="card">${empty('wallet', 'Выберите ППО', 'Финансы ППО открываются из раздела «Профком»: выберите организацию и нажмите «Остаток кассы».')}<div style="text-align:center;padding:0 0 24px"><a class="btn btn-primary" href="#/ppo">${icon('building')}Открыть «Профком»</a></div></div>`;
       const s = d.sum; const exp = s.by_category.filter((c) => c.type === 'expense'); const inc = s.by_category.filter((c) => c.type === 'income');
       const maxE = Math.max(1, ...exp.map((c) => c.sum)); const maxI = Math.max(1, ...inc.map((c) => c.sum));
       const lbl = (ym) => A.MONTHS[+ym.slice(5, 7) - 1];
@@ -499,6 +500,8 @@
       </tbody></table></div></div>`;
     },
     mount(root, ctx, d) {
+      if (d.noUnit) return;
+      if (ctx.query.unit) setHashSilently('#/finance');
       $('[data-unit]', root)?.addEventListener('change', (e) => { fnState.unit = e.target.value; refresh(); });
       $$('[data-period]', root).forEach((b) => b.addEventListener('click', () => { fnState.period = b.dataset.period; refresh(); }));
       $('[data-from]', root)?.addEventListener('change', (e) => { fnState.from = e.target.value; refresh(); });
