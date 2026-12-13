@@ -51,15 +51,15 @@ $permissions = [
     'structure.manage' => 'Управление территориальной структурой', 'organizations.manage' => 'Добавление и правка организаций образования',
     'roles.assign' => 'Назначение ролей нижестоящим администраторам', 'birthdays.view' => 'Просмотр дней рождения',
     'finance.view' => 'Просмотр финансов', 'finance.manage' => 'Внесение и правка финансовых операций',
-    'finance.audit' => 'Просмотр финансов ППО в своей зоне (горком)',
+    'finance.audit' => 'Просмотр финансов ППО в своей зоне (Горком)',
     'requests.review' => 'Рассмотрение заявок на матпомощь и заявлений', 'content.manage' => 'Публикация объявлений, мероприятий, документов, архив документов',
-    'requests.final' => 'Окончательное решение по матпомощи (горком): одобрить или отказать',
+    'requests.final' => 'Окончательное решение по матпомощи (Горком): одобрить или отказать',
     'content.view' => 'Просмотр материалов ППО', 'analytics.view' => 'Аналитика численности', 'audit.view' => 'Журнал действий',
 ];
 $roles = [
     'member' => ['Член профсоюза', 0, 'organization', ['content.view', 'birthdays.view']],
     // Финансы ППО ведёт председатель: отдельная роль «Финансовый пользователь» упразднена (поправки заказчика 01.12.2026)
-    // Поправки 13.12: структуру видит и роли назначает только горком (и выше); ППО загружает членов из Excel; горком видит финансы ППО
+    // Поправки 13.12: структуру видит и роли назначает только Горком (и выше); ППО загружает членов из Excel; Горком видит финансы ППО
     'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage']],
     'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit']],
     'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],

@@ -7,14 +7,14 @@ use KS\Core\{Access, Audit, Auth, Db, Env, HttpError, Notify, RateLimit, Request
 
 /**
  * Заявки ЧП: материальная помощь (по Положению от 19.12.2025), заявление о вступлении, удержание взносов, выход из профсоюза.
- * Цепочка: ЧП → ППО (профком) → горком (Профсоюз работников образования города Астаны).
- * Матпомощь: профком отправляет заявку в горком, горком одобряет или отказывает.
+ * Цепочка: ЧП → ППО (профком) → Горком (Профсоюз работников образования города Астаны).
+ * Матпомощь: профком отправляет заявку в Горком, Горком одобряет или отказывает.
  * Вступление, удержание взносов и выход решает профком. Заявления самого председателя/администратора ППО
- * сразу направляются в горком (по своей заявке решение принимать нельзя).
+ * сразу направляются в Горком (по своей заявке решение принимать нельзя).
  */
 final class RequestsController
 {
-    private const STATUS = ['pending' => 'Новая', 'review' => 'На рассмотрении в профкоме', 'sent' => 'Отправлена в горком', 'approved' => 'Одобрена', 'paid' => 'Выплачено', 'rejected' => 'Отказано'];
+    private const STATUS = ['pending' => 'Новая', 'review' => 'На рассмотрении в профкоме', 'sent' => 'Отправлена в Горком', 'approved' => 'Одобрена', 'paid' => 'Выплачено', 'rejected' => 'Отказано'];
     private const FLOW_AID = ['pending' => ['review', 'sent', 'rejected'], 'review' => ['sent', 'rejected'], 'sent' => ['approved', 'rejected'], 'approved' => ['paid'], 'paid' => [], 'rejected' => []];
     private const FLOW = ['pending' => ['review', 'approved', 'rejected'], 'review' => ['approved', 'rejected'], 'sent' => ['approved', 'rejected'], 'approved' => [], 'paid' => [], 'rejected' => []];
     /** Подпись статуса для заявлений (не матпомощь): «Подтверждено» / «Отказано». */
@@ -123,7 +123,7 @@ final class RequestsController
         if ($d['type'] !== 'aid' && Db::value("SELECT id FROM requests WHERE user_id = ? AND type = ? AND status IN ('pending', 'review', 'sent')", [$u['id'], $d['type']]))
             throw new HttpError(422, 'Такое заявление уже отправлено и рассматривается');
         $statement = self::statementUpload($req);
-        // Заявление председателя/администратора ППО по своей организации — сразу в горком (вышестоящую организацию)
+        // Заявление председателя/администратора ППО по своей организации — сразу в Горком (вышестоящую организацию)
         $toCity = $u['organization_id'] && self::isPpoReviewer($u, (int) $u['organization_id']);
         $id = Db::tx(function () use ($u, $d, $aidType, $amount, $docs, $req, $statement, $toCity) {
             // повторная проверка внутри транзакции с блокировкой пользователя: две одновременные отправки не пройдут обе
@@ -134,7 +134,7 @@ final class RequestsController
                 'reason' => $d['reason'], 'status' => $toCity ? 'sent' : 'pending', 'created_at' => $now, 'updated_at' => $now]
                 + ($toCity ? ['sent_at' => $now, 'sent_by' => $u['id']] : []));
             Db::insert('request_history', ['request_id' => $id, 'status' => 'pending', 'comment' => 'Заявка создана', 'actor_id' => $u['id'], 'created_at' => $now]);
-            if ($toCity) Db::insert('request_history', ['request_id' => $id, 'status' => 'sent', 'comment' => 'Заявление председателя (администратора) ППО — направлено в горком', 'actor_id' => $u['id'], 'created_at' => $now]);
+            if ($toCity) Db::insert('request_history', ['request_id' => $id, 'status' => 'sent', 'comment' => 'Заявление председателя (администратора) ППО — направлено в Горком', 'actor_id' => $u['id'], 'created_at' => $now]);
             if ($d['type'] === 'join' && $u['member_status'] !== 'pending') {
                 // повторное заявление после отказа или выхода — снова «ожидает» в разделе «Члены профсоюза»
                 Db::update('user_profiles', ['member_status' => 'pending'], 'user_id = ?', [$u['id']]);
@@ -167,14 +167,14 @@ final class RequestsController
         $withdraw = $mine && $to === 'rejected' && $r['status'] === 'pending';
         if (!in_array($to, self::flow($r)[$r['status']], true)) {
             if ($r['type'] === 'aid' && $to === 'approved' && in_array($r['status'], ['pending', 'review'], true))
-                throw new HttpError(403, 'Одобрить заявку на матпомощь может только горком (городской профсоюз). Профком отправляет заявку в горком.');
+                throw new HttpError(403, 'Одобрить заявку на матпомощь может только Горком (городской профсоюз). Профком отправляет заявку в Горком.');
             throw new HttpError(400, 'Недопустимый переход статуса');
         }
         if (!$withdraw) {
             if ($mine) throw new HttpError(403, 'Нельзя рассматривать собственную заявку');
             if (!self::allowed($u, $r, $to)) throw new HttpError(403, $r['type'] === 'aid' && in_array($to, ['approved', 'paid'], true)
-                ? 'Одобрить заявку на матпомощь может только горком (городской профсоюз)'
-                : ($r['type'] === 'aid' && $r['status'] === 'sent' ? 'Заявка уже отправлена в горком и рассматривается там' : 'Недостаточно прав'));
+                ? 'Одобрить заявку на матпомощь может только Горком (городской профсоюз)'
+                : ($r['type'] === 'aid' && $r['status'] === 'sent' ? 'Заявка уже отправлена в Горком и рассматривается там' : 'Недостаточно прав'));
         }
         if ($to === 'rejected' && !$withdraw && !$d['comment']) throw new HttpError(422, 'Укажите причину отказа', ['comment' => 'Обязательно']);
         $now = Db::now();
@@ -237,14 +237,14 @@ final class RequestsController
         return ['name' => $f['name'], 'tmp_name' => $f['tmp_name'], 'size' => $f['size']];
     }
 
-    /** Кто какой переход может сделать. Профком — право requests.review в своей организации; горком — requests.final по территории. */
+    /** Кто какой переход может сделать. Профком — право requests.review в своей организации; Горком — requests.final по территории. */
     private static function allowed(array $u, array $r, string $to): bool
     {
         if ((int) $r['user_id'] === $u['id']) return false;
         $org = $r['organization_id'] !== null ? (int) $r['organization_id'] : null;
         if ($r['type'] !== 'aid') return $r['status'] === 'sent' ? Access::canOrg($u, 'requests.final', $org) : Access::canOrg($u, 'requests.review', $org);
-        if (in_array($r['status'], ['pending', 'review'], true)) return self::isPpoReviewer($u, $org);       // профком: в работу, отправить в горком, отказать
-        if (in_array($r['status'], ['sent', 'approved'], true)) return Access::canOrg($u, 'requests.final', $org); // горком: одобрить, отказать, выплата
+        if (in_array($r['status'], ['pending', 'review'], true)) return self::isPpoReviewer($u, $org);       // профком: в работу, отправить в Горком, отказать
+        if (in_array($r['status'], ['sent', 'approved'], true)) return Access::canOrg($u, 'requests.final', $org); // Горком: одобрить, отказать, выплата
         return false;
     }
 

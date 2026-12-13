@@ -109,7 +109,7 @@
   const isMobile = () => window.matchMedia('(max-width: 920px)').matches;
 
   const STATUS = {
-    pending: 'Новая', review: 'На рассмотрении в профкоме', sent: 'Отправлена в горком', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отказано',
+    pending: 'Новая', review: 'На рассмотрении в профкоме', sent: 'Отправлена в Горком', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отказано',
   };
   /** Требование к паролю — совпадает с проверкой на сервере (backend/src/Core/Auth.php: PW_RULE). */
   const PW_RULE = 'Пароль должен содержать не менее 8 символов, включая буквы и цифры';
@@ -536,7 +536,7 @@
     ];
     if (can('birthdays.view') && (u.member_status === 'active' || can('members.view'))) cabinet.push({ id: 'birthdays', label: 'Дни рождения', icon: 'cake' });
     const manage = [];
-    // «Профком» — первым: председатель ППО видит свою организацию, горком — любую ППО своей зоны целиком
+    // «Профком» — первым: председатель ППО видит свою организацию, Горком — любую ППО своей зоны целиком
     if (can('members.manage')) manage.push({ id: 'ppo', label: 'Профком', icon: 'building' });
     if (can('members.view')) manage.push({ id: 'members', label: 'Члены профсоюза', icon: 'users' });
     if (can('structure.view')) manage.push({ id: 'structure', label: 'Структура', icon: 'tree' });

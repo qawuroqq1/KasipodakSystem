@@ -169,7 +169,7 @@ final class Notify
         foreach ($ids as $r) self::user((int) $r['user_id'], $text, $link, $icon);
     }
 
-    /** Тем, у кого есть право $perm на уровне территории (горком) или республики, охватывающем организацию. */
+    /** Тем, у кого есть право $perm на уровне территории (Горком) или республики, охватывающем организацию. */
     public static function upperAdmins(int $orgId, string $perm, string $text, ?string $link = null, string $icon = 'bell'): void
     {
         $path = (string) Db::value('SELECT t.path FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$orgId]);

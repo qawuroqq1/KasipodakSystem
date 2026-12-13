@@ -11,6 +11,16 @@
   const ddmm = (d, m) => `${d} ${MONTHS_FULL[m - 1]}`;
   const ORG_CACHE = { list: null };
   // кэш списка организаций — отдельно для каждого пользователя (смена аккаунта в той же вкладке)
+  /** Районы зоны Горкома — по справочнику территорий (а не по тем, где уже есть ППО): так видны и новые районы, например Сарайшык. */
+  async function zoneDistricts(orgs) {
+    const uid = me() && me().id; if (ORG_CACHE.dUid === uid && ORG_CACHE.districts) return ORG_CACHE.districts;
+    const terr = me().roles.find((r) => r.scope_type === 'territory' && r.code !== 'member');
+    let list;
+    if (terr) { try { list = (await API.get('/ref/territories', { parent_id: terr.scope_id })).items.map((t) => [t.id, t.name]); } catch (e) { list = null; } }
+    if (!list) list = [...new Map(orgs.map((o) => [o.territory_id, o.territory_name])).entries()];
+    list.sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ru'));
+    ORG_CACHE.districts = list; ORG_CACHE.dUid = uid; return list;
+  }
   async function zoneOrgs() { const uid = me() && me().id; if (!ORG_CACHE.list || ORG_CACHE.uid !== uid) { ORG_CACHE.list = (await API.get('/organizations')).items; ORG_CACHE.uid = uid; } return ORG_CACHE.list; }
   const orgOptions = (list, sel) => list.map((o) => `<option value="${o.id}" ${+sel === o.id ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('');
   const KIND = { oblast: 'Область', city_republican: 'Город республиканского значения', city_regional: 'Город', city_district: 'Город районного значения', district: 'Район' };
@@ -182,7 +192,7 @@
         });
       } });
   }
-  /* Загрузка членов профсоюза из Excel (.xlsx) по шаблону: ППО — в свою организацию, горком — указывает код организации. */
+  /* Загрузка членов профсоюза из Excel (.xlsx) по шаблону: ППО — в свою организацию, Горком — указывает код организации. */
   const XL_COLS = [['last_name', 'Фамилия', 18], ['first_name', 'Имя', 16], ['middle_name', 'Отчество', 18], ['birth_date', 'Дата рождения (ДД.ММ.ГГГГ)', 16], ['phone', 'Телефон', 16], ['email', 'Email', 26], ['position', 'Должность (как в справочнике)', 40]];
   function importMembersExcel(orgs) {
     const upper = can('organizations.manage');
@@ -282,7 +292,7 @@
         <div class="grid g-3" style="gap:10px"><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Действующих</div><b class="num" style="font-size:20px">${st.active || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Ожидают</div><b class="num" style="font-size:20px">${st.pending || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Выбыли</div><b class="num" style="font-size:20px">${st.left || 0}</b></div></div>
         <div><div class="section-title">Персонал по реестру</div><div class="hbar">${d.by_category.map((c) => `<div class="hbar-row"><div class="row-between"><span>${esc(c.category)}</span><span class="num subtle">${c.n}</span></div><div class="progress"><span style="width:${(c.n / total) * 100}%"></span></div></div>`).join('') || '<p class="subtle">Нет данных</p>'}</div></div>
         <div><div class="section-title">Администраторы ППО</div><div class="card list">${d.admins.map((a) => `<div class="list-item">${avatar({ id: a.id, full_name: a.last_name + ' ' + a.first_name }, 'sm')}<div class="grow"><div class="t">${esc(a.last_name + ' ' + a.first_name + ' ' + (a.middle_name || ''))}</div><div class="s">${esc(a.role)}</div></div></div>`).join('') || empty('key', 'Администратор не назначен', d.can_assign ? 'Назначьте председателя ППО' : '')}</div></div>`,
-      foot: `<a class="btn" href="#/ppo?org=${o.id}">${icon('building')}Открыть профком</a><a class="btn" href="#/members?organization_id=${o.id}">${icon('users')}Члены профсоюза</a>${d.can_manage ? `<button class="btn" data-edit>${icon('edit')}Изменить</button>` : ''}`,
+      foot: `<a class="btn" href="#/ppo?org=${o.id}">${icon('building')}Открыть Профком</a><a class="btn" href="#/members?organization_id=${o.id}">${icon('users')}Члены профсоюза</a>${d.can_manage ? `<button class="btn" data-edit>${icon('edit')}Изменить</button>` : ''}`,
       onMount: (dr, close) => {
         $('[data-assign]', dr)?.addEventListener('click', () => { close(); assignRole({ org: o, chair: true }); });
         $('[data-edit]', dr)?.addEventListener('click', () => { close(); orgForm(o); });
@@ -302,6 +312,8 @@
     let districts = [];
     if (parentId) { try { districts = (await API.get('/ref/territories', { parent_id: parentId })).items; } catch (e) { districts = []; } }
     const cur = o ? o.territory_id : node ? node.id : '';
+    // адрес хранится одной строкой «улица, № дома»; в форме — два поля
+    const adr = (() => { const a = String(o?.address || '').trim(); const m = /^(.*?),\s*(?:№\s*|д\.\s*)?([^,]+)$/.exec(a); return m ? { street: m[1], house: m[2] } : { street: a, house: '' }; })();
     const terrField = districts.length ? `<div class="field"><label>Район</label><select class="select" name="territory_id">${!o && node && node.level !== 'district' ? '<option value="">— выберите район —</option>' : ''}${districts.map((t) => `<option value="${t.id}" ${+cur === +t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>`
       : `<input type="hidden" name="territory_id" value="${cur}">`;
     openModal({ title: o ? 'Изменить организацию' : 'Новая организация образования (ППО)', desc: o ? '' : (node ? node.name : ''), wide: true,
@@ -310,10 +322,12 @@
         ${terrField}
         <div class="field"><label>Вид организации образования</label><select class="select" name="type_id">${ref().organization_types.map((t) => `<option value="${t.id}" ${o?.type_id == t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
         <div class="field"><label>ФИО руководителя (директора)</label><input class="input" name="director_name" value="${esc(o?.director_name || '')}"></div>
-        <div class="field"><label>БИН</label><input class="input num" name="bin" maxlength="12" value="${esc(o?.bin || '')}"></div><div class="field"><label>Адрес</label><input class="input" name="address" value="${esc(o?.address || '')}"></div>
-        <p class="hint full">Председатель ППО указывается автоматически, когда горком назначает ему роль «Председатель / администратор ППО».</p></form>`,
+        <div class="field"><label>Улица (проспект, переулок)</label><input class="input" name="street" value="${esc(adr.street)}" placeholder="например: проспект Абая"></div><div class="field"><label>№ дома (здания)</label><input class="input" name="house" value="${esc(adr.house)}" placeholder="например: 12/1"></div>
+        <div class="field"><label>БИН</label><input class="input num" name="bin" maxlength="12" value="${esc(o?.bin || '')}"></div>
+        <p class="hint full">Председатель ППО указывается автоматически, когда Горком назначает ему роль «Председатель / администратор ППО».</p></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${o ? 'Сохранить' : 'Добавить'}</button>`,
-      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => { const form = $('[data-f]', m); const f = Object.fromEntries(new FormData(form)); if (!f.territory_id) { toast('Выберите район', 'alert'); return; } try { o ? await API.patch('/organizations/' + o.id, f) : await API.post('/organizations', f); ORG_CACHE.list = null; close(); toast(o ? 'Изменения сохранены' : 'Организация добавлена'); refresh(); } catch (e) { showErrors(form, e); } }) });
+      onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => { const form = $('[data-f]', m); const f = Object.fromEntries(new FormData(form)); if (!f.territory_id) { toast('Выберите район', 'alert'); return; }
+        f.address = [f.street.trim(), f.house.trim() ? '№ ' + f.house.trim().replace(/^№\s*/, '') : ''].filter(Boolean).join(', '); delete f.street; delete f.house; try { o ? await API.patch('/organizations/' + o.id, f) : await API.post('/organizations', f); ORG_CACHE.list = null; close(); toast(o ? 'Изменения сохранены' : 'Организация добавлена'); refresh(); } catch (e) { showErrors(form, e); } }) });
   }
   function addTerritory(node) {
     const lv = !node ? [['region', 'oblast', 'Область'], ['region', 'city_republican', 'Город республиканского значения']] : node.level === 'region' ? [['city', 'city_regional', 'Город'], ['district', 'district', 'Район']] : [['district', 'district', 'Район'], ['city', 'city_district', 'Город районного значения']];
@@ -324,7 +338,7 @@
 
   /* ================================================================
      Профком: «админка» ППО. Председатель ППО видит свою организацию,
-     горком — любую ППО своей зоны целиком (профиль, члены, заявки, финансы).
+     Горком — любую ППО своей зоны целиком (профиль, члены, заявки, финансы).
      ================================================================ */
   const pkState = { org: null, district: '' };
   const ownPpo = () => { const r = me().roles.find((x) => x.code === 'ppo_admin' && x.scope_type === 'organization'); return r ? +r.scope_id : null; };
@@ -334,17 +348,18 @@
       if (ctx.query.org) pkState.org = +ctx.query.org;
       const upper = can('organizations.manage');
       const orgs = upper ? await zoneOrgs() : [];
+      const districts = upper ? await zoneDistricts(orgs) : [];
       if (!upper) pkState.org = ownPpo() || (me().organization && me().organization.id);
       if (upper && (!pkState.org || !orgs.some((o) => o.id === pkState.org))) pkState.org = null;
-      if (!pkState.org) return { orgs, upper };
+      if (!pkState.org) return { orgs, upper, districts };
       const year = new Date().getFullYear();
       const [org, req, fin] = await Promise.all([API.get('/organizations/' + pkState.org),
         API.get('/requests', { scope: 'org', organization_id: pkState.org, status: 'open' }).catch(() => ({ items: [] })),
         API.get('/finance/summary', { unit: 'organization:' + pkState.org, from: year + '-01-01', to: year + '-12-31' }).catch(() => null)]);
-      return { orgs, upper, org, openReq: req.items.length, fin };
+      return { orgs, upper, districts, org, openReq: req.items.length, fin };
     },
     render(ctx, d) {
-      const districts = [...new Map(d.orgs.map((o) => [o.territory_id, o.territory_name])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ru'));
+      const districts = d.districts;
       const shown = d.orgs.filter((o) => !pkState.district || +o.territory_id === +pkState.district);
       const picker = d.upper ? `<div class="card card-pad row wrap" style="gap:10px;margin-bottom:16px"><div class="field" style="min-width:200px;flex:1"><label>Район</label><select class="select" data-district><option value="">Все районы</option>${districts.map(([id, n]) => `<option value="${id}" ${+pkState.district === +id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
         <div class="field" style="min-width:260px;flex:2"><label>Первичная профсоюзная организация</label><select class="select" data-org><option value="">— выберите организацию —</option>${shown.map((o) => `<option value="${o.id}" ${o.id === pkState.org ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('')}</select></div></div>` : '';
@@ -360,11 +375,17 @@
           ${fin ? tile('#/finance?unit=organization:' + o.id, 'wallet', 'Остаток кассы', money(fin.total.balance), 'с начала года: +' + money(fin.period.income) + ' / −' + money(fin.period.expense), 'green') : tile('#/finance', 'wallet', 'Финансы', '—', 'нет доступа', 'green')}
           ${tile('#/requests?scope=org&organization_id=' + o.id + '&type=aid', 'heart', 'Матпомощь', '', 'заявки и выплаты', 'rose')}
         </div>
+        <div class="row wrap mt-16" style="gap:8px">
+          <a class="btn" href="#/analytics?organization_id=${o.id}">${icon('chart')}Аналитика ППО</a>
+          <a class="btn" href="#/members?organization_id=${o.id}">${icon('users')}Члены профсоюза</a>
+          <a class="btn" href="#/requests?scope=org&organization_id=${o.id}">${icon('inbox')}Заявки по годам</a>
+          ${fin ? `<a class="btn" href="#/finance?unit=organization:${o.id}">${icon('wallet')}Финансы</a>` : ''}
+        </div>
         <div class="grid g-wide mt-16">
           <div class="card"><div class="card-head"><h3>Профиль ППО</h3>${d.org.can_manage ? `<button class="btn btn-sm" data-edit>${icon('edit', 'i-sm')}Изменить</button>` : ''}</div><div class="card-body">
-            <dl class="kv"><dt>Наименование</dt><dd>${esc(o.name)}</dd>${o.short_name ? `<dt>Краткое</dt><dd>${esc(o.short_name)}</dd>` : ''}<dt>Вид организации</dt><dd>${esc(o.type_name)}</dd><dt>Район</dt><dd>${esc(o.territory_name)}</dd>${o.bin ? `<dt>БИН</dt><dd class="num">${esc(o.bin)}</dd>` : ''}${o.address ? `<dt>Адрес</dt><dd>${esc(o.address)}</dd>` : ''}
+            <dl class="kv"><dt>Наименование</dt><dd>${esc(o.name)}</dd>${o.short_name ? `<dt>Краткое</dt><dd>${esc(o.short_name)}</dd>` : ''}<dt>Вид организации</dt><dd>${esc(o.type_name)}</dd><dt>Район</dt><dd>${esc(o.territory_name)}</dd><dt>Адрес</dt><dd>${o.address ? esc(o.address) : '<span class="subtle">не указан</span>'}</dd>${o.bin ? `<dt>БИН</dt><dd class="num">${esc(o.bin)}</dd>` : ''}
               <dt>Руководитель</dt><dd>${o.director_name ? esc(o.director_name) : '<span class="subtle">не указан</span>'}${d.org.can_set_director ? ` <button class="btn btn-sm btn-ghost" data-director>${icon('edit', 'i-sm')}${o.director_name ? 'Изменить' : 'Указать'}</button>` : ''}</dd>
-              <dt>Председатель ППО</dt><dd>${chairs.length ? chairs.map((a) => esc([a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' '))).join('<br>') : '<span class="subtle">не назначен</span>'}${d.org.can_assign ? ` <button class="btn btn-sm btn-ghost" data-assign>${icon('key', 'i-sm')}${chairs.length ? 'Сменить' : 'Назначить'}</button>` : ''}<div class="subtle" style="font-size:12px">Назначается горкомом: ${chairs.length ? 'указан' : 'будет указан'} автоматически при назначении роли</div></dd></dl></div></div>
+              <dt>Председатель ППО</dt><dd>${chairs.length ? chairs.map((a) => esc([a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' '))).join('<br>') : '<span class="subtle">не назначен</span>'}${d.org.can_assign ? ` <button class="btn btn-sm btn-ghost" data-assign>${icon('key', 'i-sm')}${chairs.length ? 'Сменить' : 'Назначить'}</button>` : ''}<div class="subtle" style="font-size:12px">Назначается Горкомом: ${chairs.length ? 'указан' : 'будет указан'} автоматически при назначении роли</div></dd></dl></div></div>
           <div class="card"><div class="card-head"><h3>Состав по реестру должностей</h3></div><div class="card-body"><div class="hbar">${d.org.by_category.map((c) => `<div class="hbar-row"><div class="row-between"><span>${esc(c.category)}</span><span class="num subtle">${c.n}</span></div><div class="progress"><span style="width:${(c.n / total) * 100}%"></span></div></div>`).join('') || '<p class="subtle">Нет данных</p>'}</div>
             <div class="grid g-3 mt-16 mini-stats" style="gap:10px"><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Действующих</div><b class="num" style="font-size:20px">${st.active || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Ожидают</div><b class="num" style="font-size:20px">${st.pending || 0}</b></div><div class="card" style="padding:12px"><div class="subtle" style="font-size:12px">Выбыли</div><b class="num" style="font-size:20px">${st.left || 0}</b></div></div></div></div>
         </div>`;
@@ -388,15 +409,15 @@
     title: 'Администраторы', perm: 'roles.assign',
     load: async () => { const [a, r] = await Promise.all([API.get('/role-assignments'), API.get('/roles')]); return { items: a.items, roles: r.roles }; },
     render(ctx, d) {
-      return `${head('Администраторы', 'Роли назначает только горком (и вышестоящий уровень). Председатель ППО становится им автоматически при назначении роли.', `<button class="btn" data-assign>${icon('key')}Другая роль</button><button class="btn btn-primary" data-assign-chair>${icon('plus')}Председатель ППО</button>`)}
+      return `${head('Администраторы', 'Роли назначает только Горком (и вышестоящий уровень). Председатель ППО становится им автоматически при назначении роли.', (can('structure.manage') ? `<button class="btn btn-primary" data-assign>${icon('plus')}Назначить роль</button>` : `<button class="btn btn-primary" data-assign-chair>${icon('plus')}Председатель ППО</button>`))}
       <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Сотрудник</th><th>Роль</th><th class="hide-m">Зона</th><th></th></tr></thead><tbody>
         ${d.items.map((a) => `<tr><td><div class="cell-user">${avatar({ id: a.user_id, full_name: a.full_name }, 'sm')}<div class="t">${esc(a.full_name)}</div></div></td><td><span class="tag">${esc(a.role)}</span></td><td class="hide-m subtle">${esc(a.scope_name)}</td><td style="text-align:right">${a.user_id !== me().id ? `<button class="btn btn-sm btn-danger" data-revoke="${a.id}">Снять</button>` : '<span class="subtle" style="font-size:12px">вы</span>'}</td></tr>`).join('') || `<tr><td colspan="4">${empty('key', 'Назначений нет', '')}</td></tr>`}
       </tbody></table></div></div>
       <div class="section-title mt-24">Роли и права</div><div class="grid g-3">${d.roles.filter((r) => r.code !== 'member').map((r) => `<div class="card card-pad"><b>${esc(r.name)}</b><div class="subtle" style="font-size:12.5px;margin:2px 0 10px">Уровень: ${{ global: 'республика', territory: 'территория (город, область)', organization: 'ППО', any: 'любая касса — ППО, территория или республика' }[r.scope_type]}</div><ul class="perm-list">${r.permissions.map((p) => `<li>${icon('check', 'i-sm')}${esc(p.name)}</li>`).join('')}</ul></div>`).join('')}</div>`;
     },
     mount(root, ctx, d) {
-      $('[data-assign]', root).addEventListener('click', () => assignRole({}));
-      $('[data-assign-chair]', root).addEventListener('click', () => assignRole({ chair: true }));
+      $('[data-assign]', root)?.addEventListener('click', () => assignRole({}));
+      $('[data-assign-chair]', root)?.addEventListener('click', () => assignRole({ chair: true }));
       $$('[data-revoke]', root).forEach((b) => b.addEventListener('click', async () => { if (!(await confirmDialog({ title: 'Снять роль?', text: 'Пользователь потеряет связанные права.', okText: 'Снять', danger: true }))) return; try { await API.del('/role-assignments/' + b.dataset.revoke); toast('Роль снята'); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } }));
     },
   };
@@ -405,7 +426,7 @@
     const my = Math.max(...me().roles.filter((r) => r.code !== 'member').map((r) => r.level), 0);
     const roles = (await API.get('/roles')).roles.filter((r) => r.code !== 'member' && r.level < my);
     if (!roles.length) { toast('В вашей зоне нет ролей для назначения: администраторов ППО назначает городской профсоюз', 'alert'); return; }
-    const orgs = await zoneOrgs();
+    const orgs = await zoneOrgs(); const districts = await zoneDistricts(orgs);
     const terrs = me().roles.filter((r) => ['city_admin', 'republic_admin'].includes(r.code));
     openModal({ title: 'Назначить роль', wide: true,
       body: `<form class="stack" data-f novalidate>
@@ -413,7 +434,7 @@
         <div class="field"><label>Роль</label><select class="select" name="role">${roles.map((r) => `<option value="${r.code}" data-scope="${r.scope_type}" ${(chair || !user) && r.code === 'ppo_admin' ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
         <div class="form-grid" data-scope-org style="gap:12px">
           ${org ? '' : `<div class="field"><label>Вид организации</label><select class="select" name="otype"><option value="">Все виды</option>${ref().organization_types.map((t) => `<option value="${t.id}" ${t.id === 2 ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
-          <div class="field"><label>Район</label><select class="select" name="odistrict"><option value="">Все районы</option>${[...new Map(orgs.map((o) => [o.territory_id, o.territory_name])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ru')).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</select></div>`}
+          <div class="field"><label>Район</label><select class="select" name="odistrict"><option value="">Все районы</option>${districts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</select></div>`}
           <div class="field full"><label>Организация (ППО)</label><select class="select" name="org">${orgOptions(org ? orgs.filter((o) => o.id === org.id) : orgs.filter((o) => +o.type_id === 2), org ? org.id : user ? user.organization_id : '')}</select></div></div>
         <div class="field" data-scope-terr hidden><label>Территория</label><div data-terr></div>${terrs.some((r) => r.scope_type === 'territory') ? '<span class="hint">Только в пределах вашей территории.</span>' : ''}</div>
         <div class="field" data-scope-fin hidden><label>Касса</label><select class="select" name="fin"><option value="organization">Касса ППО (выбранная выше организация)</option>${terrs.map((r) => `<option value="${r.scope_type}:${r.scope_id || ''}">${esc(r.scope_type === 'global' ? 'Республиканская касса' : 'Касса: ' + r.scope_name)}</option>`).join('')}</select></div>
@@ -457,7 +478,7 @@
     async load(ctx) {
       if (ctx.query.unit) fnState.unit = ctx.query.unit;
       const units = can('finance.view') ? (await API.get('/finance/units')).items : [];
-      // горком: просмотр кассы ППО своей зоны (только чтение) — касса выбирается в разделе «Профком»
+      // Горком: просмотр кассы ППО своей зоны (только чтение) — касса выбирается в разделе «Профком»
       const m = /^organization:(\d+)$/.exec(fnState.unit || '');
       if (m && !units.some((u) => u.key === fnState.unit) && can('finance.audit')) {
         const o = (await zoneOrgs()).find((x) => x.id === +m[1]);
@@ -579,16 +600,21 @@
   }
   pages.analytics = {
     title: 'Аналитика', perm: 'analytics.view',
-    async load() {
+    async load(ctx) {
+      // Горком открывает аналитику конкретной ППО из раздела «Профком»
+      if (ctx.query.organization_id) anState.org = +ctx.query.organization_id;
+      if (anState.uid !== me().id) { anState.uid = me().id; if (!ctx.query.organization_id) anState.org = ''; }
       const isRep = me().roles.some((r) => r.code === 'republic_admin');
-      const [an, roots, paid] = await Promise.all([API.get('/analytics', { territory_id: anState.territory }), isRep ? API.get('/ref/territories') : null,
-        can('requests.review') || can('requests.final') ? API.get('/requests', { scope: 'org', type: 'aid', status: 'paid' }).catch(() => ({ items: [] })) : { items: [] }]);
-      return { an, roots: roots ? roots.items : null, paid: paid.items };
+      const oid = anState.org || undefined;
+      const [an, roots, paid, orgs] = await Promise.all([API.get('/analytics', { territory_id: oid ? undefined : anState.territory, organization_id: oid }), isRep ? API.get('/ref/territories') : null,
+        can('requests.review') || can('requests.final') ? API.get('/requests', { scope: 'org', type: 'aid', status: 'paid', organization_id: oid }).catch(() => ({ items: [] })) : { items: [] },
+        oid ? zoneOrgs() : []]);
+      return { an, roots: roots ? roots.items : null, paid: paid.items, orgName: oid ? ((orgs.find((o) => o.id === oid) || {}).name || '') : '' };
     },
     render(ctx, d) {
       const a = d.an; const act = a.members.active || 0;
       const bars = (rows, color) => { const max = Math.max(1, ...rows.map((r) => +r.n)); return `<div class="hbar">${rows.map((r, i) => `<div class="hbar-row"><div class="row-between"><span>${esc(r.label)}</span><span class="num subtle">${r.n}</span></div><div class="progress" style="height:8px"><span style="width:${(r.n / max) * 100}%;background:${color || `var(--chart-${(i % 5) + 1})`}"></span></div></div>`).join('') || '<p class="subtle">Нет данных</p>'}</div>`; };
-      return `${head('Аналитика численности', 'Показатели в пределах вашей зоны доступа', d.roots ? `<select class="select" data-terr><option value="">Весь Казахстан</option>${d.roots.map((t) => `<option value="${t.id}" ${+anState.territory === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : '')}
+      return `${head('Аналитика численности', d.orgName ? `ППО: ${esc(d.orgName)} <button class="btn btn-sm btn-ghost" data-all-orgs>${icon('x', 'i-sm')}Вся зона</button>` : 'Показатели в пределах вашей зоны доступа', d.orgName ? `<a class="btn" href="#/ppo?org=${anState.org}">${icon('building')}Профком этой ППО</a>` : d.roots ? `<select class="select" data-terr><option value="">Весь Казахстан</option>${d.roots.map((t) => `<option value="${t.id}" ${+anState.territory === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : '')}
       <div class="grid g-4">
         <div class="card stat"><div class="stat-label"><span class="stat-icon">${icon('users')}</span>Действующих членов</div><div class="stat-value">${act}</div><div class="stat-foot">ожидают: ${a.members.pending || 0} · выбыли: ${a.members.left || 0}</div></div>
         <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--blue-soft);color:var(--blue)">${icon('building')}</span>Организаций</div><div class="stat-value">${a.organizations}</div><div class="stat-foot">в среднем ${a.organizations ? Math.round(act / a.organizations) : 0} членов на ППО</div></div>
@@ -606,6 +632,8 @@
       ${aidPaidSection(d.paid)}`;
     },
     mount(root, ctx, d) {
+      if (ctx.query.organization_id) setHashSilently('#/analytics');
+      $('[data-all-orgs]', root)?.addEventListener('click', () => { anState.org = ''; refresh(); });
       $('[data-terr]', root)?.addEventListener('change', (e) => { anState.territory = e.target.value; refresh(); });
       $('[data-aid-year]', root)?.addEventListener('change', (e) => { anState.aidYear = +e.target.value; refresh(); });
       $('[data-aid-type]', root)?.addEventListener('change', (e) => { anState.aidType = e.target.value; refresh(); });

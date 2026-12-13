@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v6'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → горком
+  const KEY = 'ks.demo.v7'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -31,7 +31,7 @@
     'members.view': 'Просмотр членов профсоюза', 'members.manage': 'Управление членами', 'members.import': 'Массовый импорт членов',
     'structure.view': 'Просмотр структуры', 'structure.manage': 'Управление территориальной структурой', 'organizations.manage': 'Добавление и правка организаций',
     'roles.assign': 'Назначение ролей', 'birthdays.view': 'Дни рождения', 'finance.view': 'Просмотр финансов', 'finance.manage': 'Внесение финансовых операций', 'finance.audit': 'Просмотр финансов ППО своей зоны',
-    'requests.review': 'Рассмотрение заявок', 'requests.final': 'Решение по матпомощи (горком)', 'content.manage': 'Публикация материалов и архив', 'content.view': 'Просмотр материалов ППО', 'analytics.view': 'Аналитика', 'audit.view': 'Журнал действий',
+    'requests.review': 'Рассмотрение заявок', 'requests.final': 'Решение по матпомощи (Горком)', 'content.manage': 'Публикация материалов и архив', 'content.view': 'Просмотр материалов ППО', 'analytics.view': 'Аналитика', 'audit.view': 'Журнал действий',
   };
   const FIN_CATS = [['income', 'Членские профсоюзные взносы'], ['income', 'Средства вышестоящей организации'], ['income', 'Спонсорская и благотворительная помощь'], ['income', 'Прочие поступления'],
     ['expense', 'Материальная (благотворительная) помощь'], ['expense', 'Культурно-массовые мероприятия'], ['expense', 'Спортивные мероприятия, спартакиада'],
@@ -66,10 +66,10 @@
     const orgs = [
       ['Школа-лицей № 1 (демо)', 2, 'район Есиль'], ['Ясли-сад «Айгөлек» (демо)', 1, 'район Есиль'], ['Школа-гимназия № 2 (демо)', 2, 'район Сарыарка'],
       ['Высший колледж (демо)', 4, 'район Сарыарка'], ['Средняя школа № 3 (демо)', 2, 'район Алматы'], ['Ясли-сад «Балапан» (демо)', 1, 'район Нура'],
-      ['Средняя школа № 4 (демо)', 2, 'район Байконыр'], ['Дворец школьников (демо)', 6, 'г. Астана'], ['Средняя школа № 5 (демо)', 2, 'Бостандыкский район'],
+      ['Средняя школа № 4 (демо)', 2, 'район Байконыр'], ['Дворец школьников (демо)', 6, 'район Сарайшык'], ['Средняя школа № 5 (демо)', 2, 'Бостандыкский район'],
       ['Колледж (демо)', 4, 'Медеуский район'], ['Средняя школа № 6 (демо)', 2, 'г. Караганда'], ['Средняя школа № 7 (демо)', 2, 'район Туран'],
     ];
-    orgs.forEach(([name, type, terr], i) => d.orgs.push({ id: i + 1, name, short_name: name, director_name: i === 0 ? 'Сарсенова Гульмира Ерлановна' : null, type_id: type, territory_id: T(terr), bin: null, address: null, has_ppo: 1, is_active: 1, created_at: daysAgo(900) }));
+    orgs.forEach(([name, type, terr], i) => d.orgs.push({ id: i + 1, name, short_name: name, director_name: i === 0 ? 'Сарсенова Гульмира Ерлановна' : null, type_id: type, territory_id: T(terr), bin: null, address: i === 0 ? 'улица Кенесары, № 40' : null, has_ppo: 1, is_active: 1, created_at: daysAgo(900) }));
     d.finCats = FIN_CATS.map(([type, name], i) => ({ id: i + 1, type, name, is_system: 1 }));
     const FF = ['Айгуль', 'Динара', 'Гульнар', 'Асель', 'Жанар', 'Сауле', 'Мадина', 'Алия', 'Айжан', 'Назира', 'Елена', 'Ольга', 'Камила', 'Ботагоз', 'Индира', 'Татьяна', 'Ляззат', 'Анара', 'Дана', 'Аружан'];
     const FM = ['Ерлан', 'Арман', 'Нурлан', 'Данияр', 'Бауыржан', 'Тимур', 'Сергей', 'Асхат', 'Ержан', 'Руслан'];
@@ -107,7 +107,7 @@
     // заявки
     const aid = REF.aid_types;
     const orgMembers = d.users.filter((u) => u.organization_id === 1 && u.member_status === 'active' && u.id > 5);
-    // профком (id 2) отправляет в горком, горком (id 4) одобряет или отказывает
+    // профком (id 2) отправляет в Горком, Горком (id 4) одобряет или отказывает
     [[orgMembers[0], 0, 'pending', 2], [orgMembers[1], 2, 'review', 5], [orgMembers[2], 1, 'paid', 60], [orgMembers[3], 3, 'paid', 120], [orgMembers[4], 0, 'rejected', 90], [orgMembers[5], 2, 'approved', 9], [orgMembers[8], 3, 'sent', 3]].forEach(([u, t, st, age], i) => {
       const id = i + 1; const created = daysAgo(age); const sent = daysAgo(Math.max(0, age - 1)); const decided = daysAgo(Math.max(0, age - 2));
       const r = { id, user_id: u.id, organization_id: 1, type: 'aid', aid_type: aid[t].id, amount: aid[t].amount, reason: 'Прошу оказать благотворительную помощь в связи с указанным основанием.', status: st, created_at: created, updated_at: created, files: [] };
@@ -115,7 +115,7 @@
       d.history.push({ request_id: id, status: 'pending', comment: 'Заявка создана', actor_id: u.id, created_at: created });
       if (st === 'review') d.history.push({ request_id: id, status: 'review', comment: null, actor_id: 2, created_at: sent });
       if (['sent', 'approved', 'paid', 'rejected'].includes(st)) { Object.assign(r, { sent_at: sent, sent_by: 2, petition: 'Профком ходатайствует об оказании благотворительной помощи члену Профсоюза.' }); d.history.push({ request_id: id, status: 'sent', comment: 'Рассмотрено на заседании Профкома', actor_id: 2, created_at: sent }); }
-      if (['approved', 'paid', 'rejected'].includes(st)) { const rej = st === 'rejected'; Object.assign(r, { decided_at: decided, decided_by: 4, reject_reason: rej ? 'Не приложен лист временной нетрудоспособности' : null }); d.history.push({ request_id: id, status: rej ? 'rejected' : 'approved', comment: rej ? 'Не приложен лист временной нетрудоспособности' : 'Одобрено горкомом', actor_id: 4, created_at: decided }); }
+      if (['approved', 'paid', 'rejected'].includes(st)) { const rej = st === 'rejected'; Object.assign(r, { decided_at: decided, decided_by: 4, reject_reason: rej ? 'Не приложен лист временной нетрудоспособности' : null }); d.history.push({ request_id: id, status: rej ? 'rejected' : 'approved', comment: rej ? 'Не приложен лист временной нетрудоспособности' : 'Одобрено Горкомом', actor_id: 4, created_at: decided }); }
       if (st === 'paid') d.history.push({ request_id: id, status: 'paid', comment: 'Перечислено на карту', actor_id: 4, created_at: daysAgo(Math.max(0, age - 6)) });
     });
     const ann = [['Заседание Профкома', 'Повестка: рассмотрение ходатайств на благотворительную помощь, план мероприятий на декабрь. Начало в 15:30, кабинет 214.', 'Собрания', true, 1],
@@ -213,7 +213,7 @@
   const me = (ctx) => { if (!ctx.user) throw new E(401, 'Требуется вход в систему'); return ctx.user; };
   const issue = (uid) => { const t = 'demo_' + Math.random().toString(36).slice(2) + Date.now().toString(36); db.sessions[t] = uid; return t; };
   const loadMember = (u, id, perm) => { const m = db.users.find((x) => x.id === +id); if (!m || !canOrg(u, perm, m.organization_id)) throw new E(404, 'Участник не найден'); return m; };
-  const STATUS = { pending: 'Новая', review: 'На рассмотрении в профкоме', sent: 'Отправлена в горком', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отказано' };
+  const STATUS = { pending: 'Новая', review: 'На рассмотрении в профкоме', sent: 'Отправлена в Горком', approved: 'Одобрена', paid: 'Выплачено', rejected: 'Отказано' };
 
   on('GET', '/health', () => ({ ok: true, demo: true }));
   on('GET', '/ref', () => ({ position_categories: REF.position_categories, positions: REF.positions, organization_types: REF.organization_types, aid_types: REF.aid_types, aid_rule: REF.aid_rule, aid_deadline: REF.aid_deadline, aid_limits: REF.aid_limits }));
@@ -467,7 +467,7 @@
       period: { from, to, income: sum(per, 'income'), expense: sum(per, 'expense'), count: per.length }, series, by_category: Object.values(cats).sort((a, b) => b.sum - a.sum) };
   });
 
-  // заявки: матпомощь — профком (ППО) отправляет в горком, горком одобряет или отказывает (как RequestsController.php)
+  // заявки: матпомощь — профком (ППО) отправляет в Горком, Горком одобряет или отказывает (как RequestsController.php)
   const FLOW_AID = { pending: ['review', 'sent', 'rejected'], review: ['sent', 'rejected'], sent: ['approved', 'rejected'], approved: ['paid'], paid: [], rejected: [] };
   const FLOW_OTHER = { pending: ['review', 'approved', 'rejected'], review: ['approved', 'rejected'], sent: ['approved', 'rejected'], approved: [], paid: [], rejected: [] };
   const flowOf = (r) => r.type === 'aid' ? FLOW_AID : FLOW_OTHER;
@@ -532,11 +532,11 @@
     } else if (type === 'dues' && u.dues_deduction) throw new E(422, 'Удержание взносов уже оформлено');
     if (type === 'aid' && (String(c.b.reason || '').trim().match(/\S+/g) || []).length > 100) throw new E(422, 'Комментарий — не более 100 слов');
     const st = c.files.statement; if (st) { const fid = 'f' + Date.now() + 's'; files.set(fid, { url: URL.createObjectURL(st), name: st.name, mime: 'application/msword' }); saved.push({ id: fid, original_name: st.name, mime: 'application/msword', size: st.size, doc_label: 'Заявление (утверждённая форма)' }); }
-    // заявление председателя/администратора ППО по своей организации — сразу в горком
+    // заявление председателя/администратора ППО по своей организации — сразу в Горком
     const toCity = isPpoReviewer(u, u.organization_id); const now = nowStr();
     const id = nextId('requests'); db.requests.push({ id, user_id: u.id, organization_id: u.organization_id, type, aid_type, amount, reason: c.b.reason || null, status: toCity ? 'sent' : 'pending', created_at: now, updated_at: now, files: saved, ...(toCity ? { sent_at: now, sent_by: u.id } : {}) });
     db.history.push({ request_id: id, status: 'pending', comment: 'Заявка создана', actor_id: u.id, created_at: now });
-    if (toCity) db.history.push({ request_id: id, status: 'sent', comment: 'Заявление председателя (администратора) ППО — направлено в горком', actor_id: u.id, created_at: now });
+    if (toCity) db.history.push({ request_id: id, status: 'sent', comment: 'Заявление председателя (администратора) ППО — направлено в Горком', actor_id: u.id, created_at: now });
     if (type === 'join' && u.member_status !== 'pending') { u.member_status = 'pending'; db.mh.push({ user_id: u.id, organization_id: u.organization_id, event: 'applied', note: 'Заявление о вступлении', created_at: now }); }
     const what = { join: 'Новое заявление о вступлении', dues: 'Новое заявление на удержание взносов', leave: 'Новое заявление о выходе', aid: 'Новая заявка на матпомощь' }[type];
     if (toCity) notifyUpper(u.organization_id, `${what} от председателя ППО: ${u.last_name} ${u.first_name}`, '#/requests/' + id, 'inbox');
@@ -548,10 +548,10 @@
     const mine = r.user_id === u.id; const withdraw = mine && st === 'rejected' && r.status === 'pending';
     if (!STATUS[st]) throw new E(422, 'Некорректный статус');
     if (!flowOf(r)[r.status].includes(st)) {
-      if (r.type === 'aid' && st === 'approved' && ['pending', 'review'].includes(r.status)) throw new E(403, 'Одобрить заявку на матпомощь может только горком (городской профсоюз). Профком отправляет заявку в горком.');
+      if (r.type === 'aid' && st === 'approved' && ['pending', 'review'].includes(r.status)) throw new E(403, 'Одобрить заявку на матпомощь может только Горком (городской профсоюз). Профком отправляет заявку в Горком.');
       throw new E(400, 'Недопустимый переход статуса');
     }
-    if (!withdraw) { if (mine) throw new E(403, 'Нельзя рассматривать собственную заявку'); if (!allowedTo(u, r, st)) throw new E(403, r.type === 'aid' && r.status === 'sent' ? 'Заявка уже отправлена в горком и рассматривается там' : 'Недостаточно прав'); }
+    if (!withdraw) { if (mine) throw new E(403, 'Нельзя рассматривать собственную заявку'); if (!allowedTo(u, r, st)) throw new E(403, r.type === 'aid' && r.status === 'sent' ? 'Заявка уже отправлена в Горком и рассматривается там' : 'Недостаточно прав'); }
     if (st === 'rejected' && !withdraw && !comment) throw new E(422, 'Укажите причину отказа', { comment: 'Обязательно' });
     const from = r.status; const now = nowStr(); r.status = st; r.updated_at = now;
     if (st === 'sent') Object.assign(r, { sent_at: now, sent_by: u.id, petition: String(c.b.petition || '').trim() || null });

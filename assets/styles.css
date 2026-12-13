@@ -855,7 +855,7 @@ details.legal summary::-webkit-details-marker { display: none; }
 .vote-za { margin-left: auto; color: var(--accent-text); font-weight: 600; font-size: 12.5px; }
 .vote-za.bad { color: var(--rose); }
 
-/* ---------- Статусы матпомощи: отправлена в горком ---------- */
+/* ---------- Статусы матпомощи: отправлена в Горком ---------- */
 .badge.sent { background: var(--accent-soft); color: var(--accent-text); }
 .tl-dot.sent { background: var(--accent-soft); color: var(--accent-text); }
 .tl-dot.paid { background: var(--accent-soft); color: var(--accent-text); }

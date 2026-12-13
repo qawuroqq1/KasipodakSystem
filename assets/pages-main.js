@@ -14,7 +14,7 @@
   const empty = (ic, title, text, action = '') => `<div class="empty"><span class="ico-box">${icon(ic, 'i-lg')}</span><h4>${esc(title)}</h4><p>${esc(text)}</p>${action ? `<div class="mt-8">${action}</div>` : ''}</div>`;
   const dt = (s) => new Date(String(s).replace(' ', 'T'));
   const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'; };
-  const GORKOM = 'горком (Профсоюз работников образования города Астаны)';
+  const GORKOM = 'Горком (Профсоюз работников образования города Астаны)';
   const REQ_TYPES = { aid: 'Материальная помощь', join: 'Заявление о вступлении в Профсоюз', dues: 'Заявление на удержание членских профсоюзных взносов', leave: 'Выход из Профсоюза' };
   const reqTitle = (r) => r.type === 'aid' ? (r.aid_label || 'Материальная помощь') : REQ_TYPES[r.type];
   const reqIcon = (r) => ({ aid: 'heart', join: 'user-plus', dues: 'percent', leave: 'logout' }[r.type] || 'inbox');
@@ -268,7 +268,7 @@
         can('analytics.view') ? API.get('/analytics') : null,
       ]);
       const pending = can('members.manage') ? await API.get('/members', { status: 'pending', per_page: 5 }) : null;
-      // горком в первую очередь видит заявки, отправленные профкомами
+      // Горком в первую очередь видит заявки, отправленные профкомами
       const queue = can('requests.review') || can('requests.final') ? await API.get('/requests', { scope: 'org', status: can('requests.final') ? 'city' : 'open' }) : null;
       return { reqs: reqs.items, events: events.items, anns: anns.items, bdays, an, pending, queue };
     },
@@ -366,7 +366,7 @@
     return `<div class="grid g-4 mt-16">
       <div class="card stat"><div class="stat-label"><span class="stat-icon">${icon('users')}</span>Членов профсоюза</div><div class="stat-value">${act}</div><div class="stat-foot">${an.organizations} ${plural(an.organizations, 'организация', 'организации', 'организаций')} в зоне</div></div>
       <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--amber-soft);color:var(--amber)">${icon('user-plus')}</span>Ждут вступления</div><div class="stat-value">${pend}</div><div class="stat-foot"><a href="#/members?status=pending" class="link-sm">Рассмотреть</a></div></div>
-      <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--blue-soft);color:var(--blue)">${icon('inbox')}</span>Заявки в работе</div><div class="stat-value">${an.open_requests}</div><div class="stat-foot"><a href="#/requests?scope=org" class="link-sm">Открыть очередь</a>${d.queue && can('requests.final') ? ` · в горкоме: ${d.queue.items.length}` : ''}</div></div>
+      <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--blue-soft);color:var(--blue)">${icon('inbox')}</span>Заявки в работе</div><div class="stat-value">${an.open_requests}</div><div class="stat-foot"><a href="#/requests?scope=org" class="link-sm">Открыть очередь</a>${d.queue && can('requests.final') ? ` · в Горкоме: ${d.queue.items.length}` : ''}</div></div>
       <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--rose-soft);color:var(--rose)">${icon('heart')}</span>Матпомощь в ${new Date().getFullYear()}</div><div class="stat-value">${A.compact(an.aid_paid.sum)} ₸</div><div class="stat-foot">${an.aid_paid.count} ${plural(an.aid_paid.count, 'выплата', 'выплаты', 'выплат')}</div></div>
     </div>
     ${d.pending && d.pending.items.length ? `<div class="card mt-16"><div class="card-head"><h3>Заявления на вступление</h3><a class="link" href="#/members?status=pending">Все ${icon('chevron-right', 'i-sm')}</a></div><div class="list mt-8">${d.pending.items.map((m) => `<div class="list-item">${avatar(m, 'sm')}<div class="grow"><div class="t">${esc(m.full_name)}</div><div class="s">${esc(m.position || '')} · ${esc(m.organization || '')}${m.previous_member ? ' · ранее состоял(а)' : ''}</div></div><a class="btn btn-sm" href="#/members?open=${m.id}">Открыть</a><button class="btn btn-sm btn-success" data-approve="${m.id}">${icon('check', 'i-sm')}Принять</button></div>`).join('')}</div></div>` : ''}`;
@@ -640,7 +640,7 @@
   pages.requests = {
     title: () => can('requests.review') ? 'Заявки' : 'Мои заявки',
     async load(ctx) {
-      // администратор (ППО, горком) по умолчанию видит заявки на рассмотрение, а не свои
+      // администратор (ППО, Горком) по умолчанию видит заявки на рассмотрение, а не свои
       if (rqState.uid !== me().id) { rqState.uid = me().id; rqState.scope = can('requests.review') || can('requests.final') ? 'org' : 'mine'; }
       if (ctx.query.scope) rqState.scope = ctx.query.scope;
       if (ctx.query.scope) { rqState.org = ctx.query.organization_id || ''; rqState.type = ctx.query.type || ''; }
@@ -659,7 +659,7 @@
       const byYear = !org || rqState.year ? null : list.reduce((a, r) => { const y = r.created_at.slice(0, 4); (a[y] = a[y] || []).push(r); return a; }, {});
       return `${head(org ? 'Заявки членов профсоюза' : 'Мои заявки', org ? 'Рассмотрение заявок на материальную помощь и заявлений' : 'Материальная помощь, заявления и их статусы', u.member_status === 'active' ? `<a class="btn btn-primary" href="#/requests/new">${icon('plus')}Новая заявка</a>` : '')}
       ${can('requests.review') || can('requests.final') ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}
-      <div class="card"><div class="toolbar"><div class="segmented">${[['all', 'Все'], ['open', 'В работе'], ...(org && can('requests.final') ? [['city', 'В горкоме']] : []), ['done', 'Одобрены'], ['rejected', 'Отказано']].map(([k, l]) => `<button class="${rqState.status === k ? 'active' : ''}" data-status="${k}">${l}</button>`).join('')}</div><span style="flex:1"></span>${org ? `<div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО или номер" value="${esc(rqState.q)}"></div>` : ''}${org ? `<button class="btn btn-sm" data-export>${icon('download', 'i-sm')}PDF</button>` : ''}</div>
+      <div class="card"><div class="toolbar"><div class="segmented">${[['all', 'Все'], ['open', 'В работе'], ...(org && can('requests.final') ? [['city', 'В Горкоме']] : []), ['done', 'Одобрены'], ['rejected', 'Отказано']].map(([k, l]) => `<button class="${rqState.status === k ? 'active' : ''}" data-status="${k}">${l}</button>`).join('')}</div><span style="flex:1"></span>${org ? `<div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО или номер" value="${esc(rqState.q)}"></div>` : ''}${org ? `<button class="btn btn-sm" data-export>${icon('download', 'i-sm')}PDF</button>` : ''}</div>
         ${org ? `<div class="toolbar" style="border-top:0;padding-top:0"><div class="segmented year-tabs">${years.map((y) => `<button class="${+rqState.year === y ? 'active' : ''}" data-year="${y}">${y}</button>`).join('')}<button class="${!rqState.year ? 'active' : ''}" data-year="">Все годы</button></div>${rqState.org || rqState.type ? `<span class="tag">${rqState.type === 'aid' ? 'Матпомощь · ' : ''}${rqState.org ? 'одна ППО' : ''}<button class="icon-btn" data-clear-org aria-label="Сбросить" style="width:22px;height:22px;margin-left:4px">${icon('x', 'i-sm')}</button></span>` : ''}</div>` : ''}
         ${byYear ? Object.keys(byYear).sort().reverse().map((y) => `<div class="list-year">${y} <span class="subtle">· ${byYear[y].length}</span></div><div class="list">${byYear[y].map(row).join('')}</div>`).join('') || `<div class="list">${empty('inbox', 'Здесь пусто', 'Заявок с таким статусом нет')}</div>`
           : `<div class="list">${list.map(row).join('') || empty('inbox', 'Здесь пусто', org && rqState.year ? `За ${rqState.year} год заявок с таким статусом нет` : 'Заявок с таким статусом нет')}</div>`}</div>`;
@@ -671,7 +671,7 @@
       $('[data-clear-org]', root)?.addEventListener('click', (e) => { e.preventDefault(); rqState.org = ''; rqState.type = ''; refresh(); });
       if (ctx.query.scope) setHashSilently('#/requests');
       const qi = $('[data-q]', root); qi && qi.addEventListener('input', A.debounce(() => { rqState.q = qi.value; refresh().then(() => { const n = $('[data-q]'); n && (n.focus(), n.setSelectionRange(n.value.length, n.value.length)); }); }, 250));
-      $('[data-export]', root)?.addEventListener('click', () => A.exportPdf('Заявки членов профсоюза', { subtitle: (rqState.year ? rqState.year + ' год' : 'все годы') + (rqState.status !== 'all' ? ' · ' + ({ open: 'в работе', city: 'в горкоме', done: 'одобрены', rejected: 'отказано' }[rqState.status] || '') : ''),
+      $('[data-export]', root)?.addEventListener('click', () => A.exportPdf('Заявки членов профсоюза', { subtitle: (rqState.year ? rqState.year + ' год' : 'все годы') + (rqState.status !== 'all' ? ' · ' + ({ open: 'в работе', city: 'в Горкоме', done: 'одобрены', rejected: 'отказано' }[rqState.status] || '') : ''),
         columns: [{ label: '№' }, { label: 'Заявитель' }, { label: 'Организация' }, { label: 'Заявка' }, { label: 'Сумма', right: true }, { label: 'Статус' }, { label: 'Подана' }],
         rows: d.items.map((r) => [r.id, r.applicant, r.organization, reqTitle(r), r.amount ? money(r.amount) : '', r.type !== 'aid' && r.status === 'approved' ? 'Подтверждено' : STATUS[r.status], dateRu(r.created_at)]) }));
     },
@@ -684,13 +684,13 @@
       const tl = { pending: 'plus', review: 'eye', sent: 'send', approved: 'check', paid: 'wallet', rejected: 'x' };
       const acts = (r.actions || []).filter(() => r.user_id !== u.id); const canAct = acts.length > 0;
       const has = (st) => acts.includes(st);
-      const upper = r.type === 'aid' || !!r.sent_at;                         // заявка проходит через горком
-      const city = upper && (has('approved') || has('paid'));               // решение принимает горком
-      const ppoStage = r.type === 'aid' && has('sent');                     // профком отправляет в горком
+      const upper = r.type === 'aid' || !!r.sent_at;                         // заявка проходит через Горком
+      const city = upper && (has('approved') || has('paid'));               // решение принимает Горком
+      const ppoStage = r.type === 'aid' && has('sent');                     // профком отправляет в Горком
       const who = (x) => x ? esc(x.first_name + ' ' + x.last_name) : '';
       const stageInfo = (r.sent_at || r.decided_at) ? `<div class="card"><div class="card-head"><h3>Рассмотрение</h3></div><div class="card-body"><dl class="kv">
-          ${r.sent_at ? `<dt>Отправлена в горком</dt><dd>${dateRu(r.sent_at)}${r.sent_by ? ' · ' + who(r.sent_by) : ''}</dd>` : ''}${r.petition ? `<dt>Ходатайство профкома</dt><dd>${esc(r.petition)}</dd>` : ''}
-          ${r.decided_at ? `<dt>${upper ? 'Решение горкома' : 'Решение профкома'}</dt><dd>${r.status === 'paid' ? statusBadge('approved') : reqBadge(r)} ${dateRu(r.decided_at)}${r.decided_by ? ' · ' + who(r.decided_by) : ''}</dd>` : ''}
+          ${r.sent_at ? `<dt>Отправлена в Горком</dt><dd>${dateRu(r.sent_at)}${r.sent_by ? ' · ' + who(r.sent_by) : ''}</dd>` : ''}${r.petition ? `<dt>Ходатайство профкома</dt><dd>${esc(r.petition)}</dd>` : ''}
+          ${r.decided_at ? `<dt>${upper ? 'Решение Горкома' : 'Решение профкома'}</dt><dd>${r.status === 'paid' ? statusBadge('approved') : reqBadge(r)} ${dateRu(r.decided_at)}${r.decided_by ? ' · ' + who(r.decided_by) : ''}</dd>` : ''}
           ${r.reject_reason ? `<dt>Причина отказа</dt><dd>${esc(r.reject_reason)}</dd>` : ''}</dl></div></div>` : '';
       const btns = [
         has('review') ? `<button class="btn" data-st="review">${icon('eye')}Взять в работу</button>` : '',
@@ -699,9 +699,9 @@
         has('approved') ? `<button class="btn btn-success" data-st="approved">${icon('check')}${r.type === 'aid' ? 'Одобрить' : 'Подтвердить'}</button>` : '',
         has('paid') ? `<button class="btn btn-primary" data-st="paid">${icon('wallet')}Отметить выплату</button>` : '',
       ].join('');
-      const decisionCard = canAct ? `<div class="card card-pad stack"><b>${ppoStage ? 'Решение профкома' : city ? 'Решение горкома' : 'Решение'}</b>
-          ${ppoStage ? `<p class="subtle" style="font-size:13px;margin:-4px 0 0">Профком рассматривает заявку и отправляет её в горком. Окончательное решение (одобрить или отказать) принимает горком.</p>
-            <div class="field"><label>Ходатайство профкома <span class="subtle">(необязательно, увидит горком)</span></label><textarea class="textarea" data-petition style="min-height:72px" placeholder="Например: Профком ходатайствует об оказании благотворительной помощи…"></textarea><span class="hint">Форму ходатайства (Прил. 1) можно скачать кнопкой вверху страницы.</span></div>` : ''}
+      const decisionCard = canAct ? `<div class="card card-pad stack"><b>${ppoStage ? 'Решение профкома' : city ? 'Решение Горкома' : 'Решение'}</b>
+          ${ppoStage ? `<p class="subtle" style="font-size:13px;margin:-4px 0 0">Профком рассматривает заявку и отправляет её в Горком. Окончательное решение (одобрить или отказать) принимает Горком.</p>
+            <div class="field"><label>Ходатайство профкома <span class="subtle">(необязательно, увидит Горком)</span></label><textarea class="textarea" data-petition style="min-height:72px" placeholder="Например: Профком ходатайствует об оказании благотворительной помощи…"></textarea><span class="hint">Форму ходатайства (Прил. 1) можно скачать кнопкой вверху страницы.</span></div>` : ''}
           ${has('approved') || has('rejected') || !ppoStage ? `<div class="field"><label>${has('rejected') ? 'Комментарий / причина отказа' : 'Комментарий'}</label><textarea class="textarea" data-comment style="min-height:72px" placeholder="${has('rejected') ? 'При отказе причина обязательна — её увидит заявитель' : 'Необязательно'}"></textarea></div>` : ''}
           <div class="row wrap" style="justify-content:flex-end">${btns}</div></div>` : '';
       return `<div class="page-head"><div><div class="row wrap" style="gap:8px;margin-bottom:8px"><span class="subtle num">№${r.id}</span>${reqBadge(r)}</div><h1>${esc(reqTitle(r))}</h1><p>${esc(r.type === 'aid' ? REQ_TYPES.aid : 'ЧП → Профком ППО' + (r.sent_at ? ' → Горком' : ''))}</p></div>
@@ -711,8 +711,8 @@
         <div class="card"><div class="card-head"><h3>Сведения</h3></div><div class="card-body"><dl class="kv"><dt>Заявитель</dt><dd>${esc(r.applicant)}</dd><dt>Должность</dt><dd>${esc(r.position || '—')}</dd><dt>Организация</dt><dd>${esc(r.organization || '—')}</dd><dt>Подана</dt><dd>${dateRu(r.created_at)}</dd>${r.reason ? `<dt>Обоснование</dt><dd>${esc(r.reason)}</dd>` : ''}</dl></div></div>
         ${r.files.length ? `<div class="card"><div class="card-head"><h3>Приложенные документы</h3></div><div class="list mt-8">${r.files.map((f) => `<div class="list-item clickable" data-file="${f.id}" data-name="${esc(f.original_name)}"><span class="doc-icon" style="width:32px;height:38px;font-size:8px">${/pdf/i.test(f.mime) ? 'PDF' : /word|msword/i.test(f.mime) ? 'DOC' : 'IMG'}</span><div class="grow"><div class="t">${esc(f.doc_label)}</div><div class="s">${esc(f.original_name)}</div></div>${icon('eye', 'subtle')}</div>`).join('')}</div></div>` : ''}
         ${r.user_id === u.id && r.reviewed_note ? `<div class="callout ${r.status === 'rejected' ? 'callout-danger' : 'callout-success'}">${icon(r.status === 'rejected' ? 'alert' : 'check-circle')}<div><div class="t">${r.status === 'rejected' ? 'Отказано' : r.type === 'aid' ? esc(STATUS[r.status]) : 'Подтверждено'}</div><p>${esc(r.reviewed_note)}</p>${r.reject_reason ? `<p class="subtle">Причина отказа: ${esc(r.reject_reason)}</p>` : ''}</div></div>` : ''}
-        ${r.user_id === u.id && r.status === 'sent' ? `<div class="callout">${icon('send')}<div><div class="t">Заявление в горкоме</div><p>Рассматривает ${GORKOM}. Вы получите уведомление о решении.</p></div></div>` : ''}
-        ${stageInfo}${upper && r.status === 'sent' && !canAct && r.user_id !== u.id ? `<div class="callout">${icon('send')}<div><div class="t">Заявка в горкоме</div><p>Решение примет ${GORKOM}. Вы получите уведомление.</p></div></div>` : ''}
+        ${r.user_id === u.id && r.status === 'sent' ? `<div class="callout">${icon('send')}<div><div class="t">Заявление в Горкоме</div><p>Рассматривает ${GORKOM}. Вы получите уведомление о решении.</p></div></div>` : ''}
+        ${stageInfo}${upper && r.status === 'sent' && !canAct && r.user_id !== u.id ? `<div class="callout">${icon('send')}<div><div class="t">Заявка в Горкоме</div><p>Решение примет ${GORKOM}. Вы получите уведомление.</p></div></div>` : ''}
         ${decisionCard}
         ${r.user_id === u.id && r.status === 'pending' ? `<div class="row" style="justify-content:flex-end"><button class="btn btn-danger" data-withdraw>Отозвать заявку</button></div>` : ''}
       </div><div class="card"><div class="card-head"><h3>История</h3></div><div class="card-body"><div class="timeline">${r.history.slice().reverse().map((h) => `<div class="tl-item"><span class="tl-dot ${h.status}">${icon(tl[h.status] || 'check')}</span><div><div class="t">${esc(h.status === 'approved' && r.type !== 'aid' ? 'Подтверждено' : STATUS[h.status])}</div><div class="s">${dateRu(h.created_at)}${h.last_name ? ' · ' + esc(h.first_name + ' ' + h.last_name) : ''}</div>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ''}</div></div>`).join('')}</div></div></div></div>`;
@@ -728,9 +728,9 @@
       $$('[data-st]', root).forEach((b) => b.addEventListener('click', async () => {
         const st = b.dataset.st; const ci = $('[data-comment]', root); const comment = ci ? ci.value.trim() : ''; const petition = ($('[data-petition]', root) || {}).value || '';
         if (st === 'rejected' && !comment) { if (ci) { ci.focus(); ci.classList.add('invalid'); } toast('Укажите причину отказа', 'alert'); return; }
-        if (st === 'sent' && !(await confirmDialog({ title: 'Отправить заявку в горком?', text: 'Заявка со всеми документами поступит в городской профсоюз. Статус изменится на «Отправлена в горком».', okText: 'Отправить' }))) return;
+        if (st === 'sent' && !(await confirmDialog({ title: 'Отправить заявку в Горком?', text: 'Заявка со всеми документами поступит в городской профсоюз. Статус изменится на «Отправлена в Горком».', okText: 'Отправить' }))) return;
         busy(b, true);
-        try { await API.post(`/requests/${r.id}/status`, { status: st, comment, petition: petition.trim() }); toast(st === 'sent' ? 'Заявка отправлена в горком' : 'Статус обновлён: ' + STATUS[st]); refresh(); } catch (e) { toast(errMsg(e), 'alert'); busy(b, false); }
+        try { await API.post(`/requests/${r.id}/status`, { status: st, comment, petition: petition.trim() }); toast(st === 'sent' ? 'Заявка отправлена в Горком' : 'Статус обновлён: ' + STATUS[st]); refresh(); } catch (e) { toast(errMsg(e), 'alert'); busy(b, false); }
       }));
       $('[data-withdraw]', root)?.addEventListener('click', async () => { if (!(await confirmDialog({ title: 'Отозвать заявку?', text: 'Заявка будет закрыта.', okText: 'Отозвать', danger: true }))) return; try { await API.post(`/requests/${r.id}/status`, { status: 'rejected' }); refresh(); } catch (e) { toast(errMsg(e), 'alert'); } });
     },
@@ -744,7 +744,7 @@
     load: () => me().member_status === 'active' ? API.get('/requests/aid-eligibility').catch(() => ({ items: [] })) : { items: [] },
     render(ctx, d) {
       const u = me();
-      if (u.member_status !== 'active') return `${head('Новая заявка', '')}<div class="card">${empty('clock', 'Подача заявок недоступна', 'Заявки могут подавать действующие члены Профсоюза', '<a class="btn" href="#/dashboard">На главную</a>')}</div>`;
+      if (u.member_status !== 'active' && u.member_status === 'left') return `${head('Новая заявка', '')}<div class="card">${empty('clock', 'Подача заявок недоступна', 'Заявки могут подавать действующие члены Профсоюза', '<a class="btn" href="#/dashboard">На главную</a>')}</div>`;
       if (!wiz || ctx.query.type || wiz.done) wiz = { step: ctx.query.type ? 2 : 1, type: ctx.query.type || '', aid: '', reason: '', files: {}, agree: false };
       wiz.elig = Object.fromEntries(((d && d.items) || []).map((x) => [x.aid_type, x.problem]));
       return wizardHTML();
@@ -753,7 +753,9 @@
   };
   function wizardHTML() {
     const u = me(); const w = wiz; const R = ref();
-    const types = [['aid', 'heart', 'Материальная (благотворительная) помощь', 'По Положению от 19.12.2025: лечение, онкология, смерть близких, ЧС'], ['dues', 'percent', 'Заявление на удержание членских профсоюзных взносов', 'Утверждённая форма — директору: удержание 1% из заработной платы. Заполняется и отправляется в Профком']].filter(([k]) => !(k === 'dues' && u.dues_deduction));
+    // заявления по утверждённым формам продублированы здесь: открываются в конструкторе с кнопкой «Отправить заявление»
+    const types = [['aid', 'heart', 'Материальная (благотворительная) помощь', 'По Положению от 19.12.2025: лечение, онкология, смерть близких, ЧС'], ['join', 'user-plus', 'Заявление о вступлении в Профсоюз', 'Утверждённая форма — в Профсоюзный комитет ППО. Заполняется и отправляется в Профком'], ['dues', 'percent', 'Заявление на удержание членских профсоюзных взносов', 'Утверждённая форма — директору: удержание 1% из заработной платы. Заполняется и отправляется в Профком']]
+      .filter(([k]) => (k === 'join' ? u.member_status !== 'active' : u.member_status === 'active') && !(k === 'dues' && u.dues_deduction));
     const t = w.aid ? aidType(w.aid) : null;
     let body = '';
     if (w.step === 1) body = `<div class="options">${types.map(([k, ic, ti, ds]) => `<button class="option ${w.type === k ? 'selected' : ''}" data-type="${k}"><span class="o-icon">${icon(ic)}</span><span><div class="o-title">${ti}</div><div class="o-desc">${ds}</div></span></button>`).join('')}</div>`;
@@ -779,7 +781,7 @@
     const re = () => { $('.page', root).innerHTML = wizardHTML(); bindWizard(root); };
     $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => {
       // заявление на удержание взносов — утверждённая форма в конструкторе с кнопкой «Отправить заявление»
-      if (b.dataset.type === 'dues') { A.docs.open('dues'); return; }
+      if (b.dataset.type === 'dues' || b.dataset.type === 'join') { A.docs.open(b.dataset.type); return; }
       w.type = b.dataset.type; re(); }));
     $$('[data-aid]', root).forEach((b) => b.addEventListener('click', () => { const pr = (w.elig || {})[b.dataset.aid]; if (pr) { toast(pr, 'alert'); return; } w.aid = b.dataset.aid; w.files = {}; re(); }));
     $$('[data-w]', root).forEach((el) => el.addEventListener('input', () => { w[el.dataset.w] = el.value; if (el.dataset.words) wordCounter(el, $('[data-wcount]', root), +el.dataset.words); }));

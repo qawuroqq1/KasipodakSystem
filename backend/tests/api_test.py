@@ -256,12 +256,12 @@ def t_requests():
     assert call('GET', f'/requests/{rid}', token=t2)[0] == 404
     assert call('POST', f'/requests/{rid}/status', {'status': 'rejected'}, S['ppo'])[0] == 422   # без причины
     s, r = call('POST', f'/requests/{rid}/status', {'status': 'approved'}, S['ppo'])
-    assert s == 403 and 'горком' in r['error'], r                                            # профком больше не одобряет матпомощь
+    assert s == 403 and 'Горком' in r['error'], r                                            # профком больше не одобряет матпомощь
     assert call('POST', f'/requests/{rid}/status', {'status': 'sent'}, S['city'])[0] == 403   # отправляет профком своей ППО
     assert call('GET', f'/requests/{rid}', token=S['ppo'], expect=200)[1]['request']['actions'] == ['review', 'sent', 'rejected']
     call('POST', f'/requests/{rid}/status', {'status': 'sent', 'comment': 'Рассмотрено на заседании профкома', 'petition': 'Ходатайствуем об оказании помощи'}, S['ppo'], expect=200)
     rq = call('GET', f'/requests/{rid}', token=S['city'], expect=200)[1]['request']
-    assert rq['status'] == 'sent' and rq['status_label'] == 'Отправлена в горком' and rq['actions'] == ['approved', 'rejected'] and rq['petition'], rq
+    assert rq['status'] == 'sent' and rq['status_label'] == 'Отправлена в Горком' and rq['actions'] == ['approved', 'rejected'] and rq['petition'], rq
     assert any(i['id'] == rid for i in call('GET', '/requests?scope=org&status=city', token=S['city'], expect=200)[1]['items'])
     assert call('POST', f'/requests/{rid}/status', {'status': 'rejected', 'comment': 'x'}, S['ppo'])[0] == 403   # уже в горкоме
     assert call('POST', f'/requests/{rid}/status', {'status': 'rejected'}, S['city'])[0] == 422               # причина обязательна

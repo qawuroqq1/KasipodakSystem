@@ -130,7 +130,7 @@ final class FinanceController
         foreach ($u['roles'] as $r) {
             if ($r['scope_type'] === $type && $r['scope_id'] === $id && in_array($perm, $r['permissions'], true)) return [$type, $id];
         }
-        // горком: просмотр касс ППО в своей зоне (без права вносить операции)
+        // Горком: просмотр касс ППО в своей зоне (без права вносить операции)
         if ($perm === 'finance.view' && $type === 'organization' && Access::canOrg($u, 'finance.audit', $id)) return [$type, $id];
         throw new HttpError(403, 'Нет доступа к финансам этой кассы');
     }
