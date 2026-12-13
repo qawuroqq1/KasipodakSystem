@@ -386,6 +386,120 @@
   }
   const csvCell = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
+  /* ------------------------------ Экспорт в PDF (печать таблицы → «Сохранить как PDF») ------------------------------ */
+  const PDF_CSS = `@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;color:#111;font-size:10.5pt;margin:0}
+    .h{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f5f63;padding-bottom:6px;margin-bottom:10px}
+    .h b{font-size:15pt}.h small{color:#555;display:block;margin-top:2px}.brand{color:#0f5f63;font-weight:700;text-align:right;font-size:10pt}.brand span{display:block;color:#777;font-weight:400;font-size:8.5pt}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #c9d3d3;padding:4px 6px;vertical-align:top;text-align:left}th{background:#e8f3f2;font-weight:600}
+    td.r,th.r{text-align:right;white-space:nowrap}tr{page-break-inside:avoid}tfoot td{font-weight:700;background:#f5f8f8}.sum{margin-top:8px;color:#333}.foot{margin-top:10px;color:#777;font-size:8.5pt}`;
+  /** Таблица в PDF: открывается диалог печати, где выбирается «Сохранить как PDF». columns: [{label, right}] */
+  function exportPdf(title, { subtitle = '', columns, rows, total = null, note = '' }) {
+    const now = new Date(); const stamp = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+    const th = columns.map((c) => `<th class="${c.right ? 'r' : ''}">${esc(c.label)}</th>`).join('');
+    const body = rows.map((r) => `<tr>${r.map((v, i) => `<td class="${columns[i] && columns[i].right ? 'r' : ''}">${esc(v ?? '')}</td>`).join('')}</tr>`).join('');
+    const tf = total ? `<tfoot><tr>${total.map((v, i) => `<td class="${columns[i] && columns[i].right ? 'r' : ''}">${esc(v ?? '')}</td>`).join('')}</tr></tfoot>` : '';
+    const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PDF_CSS}</style></head><body>
+      <div class="h"><div><b>${esc(title)}</b>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</div><div class="brand">Kasipodak<span>Цифровая система Профсоюза</span></div></div>
+      <table><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${columns.length}">Нет данных</td></tr>`}</tbody>${tf}</table>
+      ${note ? `<div class="sum">${esc(note)}</div>` : ''}<div class="foot">Сформировано ${stamp} · записей: ${rows.length}</div></body></html>`;
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+    toast('В окне печати выберите «Сохранить как PDF»', 'download');
+  }
+
+  /* ------------------------------ Excel (.xlsx) без внешних библиотек ------------------------------ */
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const xmlEsc = (v) => String(v ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  const colName = (i) => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  /** Книга Excel: sheets = [{ name, rows: [[...]], widths: [..] }], первая строка — заголовок (жирный). */
+  function writeXlsx(filename, sheets) {
+    const enc = new TextEncoder();
+    const sheetXml = (sh) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+      + (sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '')
+      + `<sheetData>${sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => `<c r="${colName(ci)}${ri + 1}" t="inlineStr"${ri === 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
+    const files = [
+      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+      ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${xmlEsc(sh.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`],
+      ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)]),
+    ].map(([n, x]) => [enc.encode(n), enc.encode(x)]);
+    const parts = []; const central = []; let off = 0;
+    const u16 = (v) => [v & 255, (v >>> 8) & 255]; const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    for (const [name, data] of files) {
+      const crc = crc32(data);
+      const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+      parts.push(new Uint8Array(head), name, data);
+      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+      off += head.length + name.length + data.length;
+    }
+    const cdSize = central.reduce((a, b) => a + b.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
+    const blob = new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename.replace(/[\\/:*?"<>|]+/g, '_') + '.xlsx';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  /** Чтение первого листа .xlsx → массив строк (массивы значений). Только Excel 2007+ (.xlsx). */
+  async function readXlsx(file) {
+    if (!/\.xlsx$/i.test(file.name)) throw new Error('Загрузите файл Excel в формате .xlsx');
+    const buf = new Uint8Array(await file.arrayBuffer()); const dv = new DataView(buf.buffer);
+    if (dv.getUint32(0, true) !== 0x04034b50) throw new Error('Файл не похож на книгу Excel (.xlsx)');
+    let eocd = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('Повреждённый файл Excel');
+    const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true); const entries = {};
+    const dec = new TextDecoder();
+    for (let k = 0; k < count; k++) {
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), loff = dv.getUint32(p + 42, true);
+      entries[dec.decode(buf.subarray(p + 46, p + 46 + nlen))] = { method, csize, loff }; p += 46 + nlen + xlen + clen;
+    }
+    const read = async (name) => {
+      const e = entries[name]; if (!e) return null;
+      const start = e.loff + 30 + dv.getUint16(e.loff + 26, true) + dv.getUint16(e.loff + 28, true);
+      const raw = buf.subarray(start, start + e.csize);
+      if (e.method === 0) return dec.decode(raw);
+      if (typeof DecompressionStream === 'undefined') throw new Error('Браузер не умеет читать Excel — обновите браузер');
+      const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+      return dec.decode(out);
+    };
+    const xml = (t) => new DOMParser().parseFromString(t, 'application/xml');
+    const ssText = await read('xl/sharedStrings.xml');
+    const shared = ssText ? Array.from(xml(ssText).getElementsByTagName('si')).map((si) => Array.from(si.getElementsByTagName('t')).map((t) => t.textContent).join('')) : [];
+    // первый лист по порядку в книге
+    let sheetPath = 'xl/worksheets/sheet1.xml';
+    const wb = await read('xl/workbook.xml'); const rels = await read('xl/_rels/workbook.xml.rels');
+    if (wb && rels) { const first = xml(wb).getElementsByTagName('sheet')[0]; const rid = first && (first.getAttribute('r:id') || first.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+      const rel = rid && Array.from(xml(rels).getElementsByTagName('Relationship')).find((r) => r.getAttribute('Id') === rid);
+      if (rel) { const t = rel.getAttribute('Target'); sheetPath = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, ''); } }
+    const sx = await read(sheetPath) || await read(Object.keys(entries).find((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)) || '');
+    if (!sx) throw new Error('В книге Excel нет листов');
+    const rows = [];
+    for (const row of Array.from(xml(sx).getElementsByTagName('row'))) {
+      const out = [];
+      for (const c of Array.from(row.getElementsByTagName('c'))) {
+        const ref = c.getAttribute('r') || ''; const letters = ref.replace(/\d+/g, ''); let ci = 0; for (const ch of letters) ci = ci * 26 + (ch.charCodeAt(0) - 64); ci = ci ? ci - 1 : out.length;
+        const t = c.getAttribute('t'); const v = c.getElementsByTagName('v')[0]; let val = '';
+        if (t === 's') val = shared[+(v && v.textContent)] ?? '';
+        else if (t === 'inlineStr') val = Array.from(c.getElementsByTagName('t')).map((x) => x.textContent).join('');
+        else if (t === 'b') val = v && v.textContent === '1' ? 'TRUE' : 'FALSE';
+        else val = v ? (t === 'str' || t === 'e' ? v.textContent : +v.textContent) : '';
+        out[ci] = val;
+      }
+      rows.push(Array.from(out, (x) => x ?? ''));
+    }
+    return rows;
+  }
+  /** Дата из ячейки Excel: число (серийная дата) или «ДД.ММ.ГГГГ» → ГГГГ-ММ-ДД. */
+  function excelDate(v) {
+    if (typeof v === 'number' && v > 1000) { const d = new Date(Math.round((v - 25569) * 86400000)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`; }
+    const s = String(v ?? '').trim(); let m = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/.exec(s);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[0] : s;
+  }
+
   /** Просмотр PDF внутри сайта, без обязательного скачивания. */
   async function viewPdf(title, { url, apiPath }) {
     let src = url;
@@ -422,6 +536,8 @@
     ];
     if (can('birthdays.view') && (u.member_status === 'active' || can('members.view'))) cabinet.push({ id: 'birthdays', label: 'Дни рождения', icon: 'cake' });
     const manage = [];
+    // «Профком» — первым: председатель ППО видит свою организацию, горком — любую ППО своей зоны целиком
+    if (can('members.manage')) manage.push({ id: 'ppo', label: 'Профком', icon: 'building' });
     if (can('members.view')) manage.push({ id: 'members', label: 'Члены профсоюза', icon: 'users' });
     if (can('structure.view')) manage.push({ id: 'structure', label: 'Структура', icon: 'tree' });
     if (can('finance.view')) manage.push({ id: 'finance', label: 'Финансы', icon: 'coins' });
@@ -465,13 +581,13 @@
     $('#sidebar').innerHTML = `
       <a class="brand" href="#/${homeRoute()}">
         <span class="brand-mark">${brandMark()}</span>
-        <span><div class="brand-name">Kasipodak</div><div class="brand-org">${esc(orgName)}</div></span>
+        <span><div class="brand-name">Kasipodak</div><div class="brand-org">Цифровая система Профсоюза</div></span>
       </a>
       <nav class="nav">
         ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`).join('')}${g.logout ? `<a class="nav-item nav-logout" href="#" data-act="logout">${icon('logout')}<span>Выйти</span></a>` : ''}`).join('')}
       </nav>
       <div class="sidebar-foot">
-        <a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>
+        ${u.roles.some((r) => r.code !== 'member') ? '' : `<a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
         <a class="user-chip" href="#/profile">${avatar(u)}<div class="meta"><div class="name">${esc(u.first_name + ' ' + u.last_name)}</div><div class="role">${esc(roleLabel(u))}</div></div></a>
       </div>`;
   }
@@ -493,7 +609,7 @@
 
   function renderCrumbs(page, ctx, data) {
     const title = typeof page.title === 'function' ? page.title(ctx, data) : page.title;
-    const parent = page.parent;
+    const parent = typeof page.parent === 'function' ? page.parent(ctx, data) : page.parent;
     $('#crumbs').innerHTML = (parent ? `<a href="#/${parent[0]}" class="hide-xs">${esc(parent[1])}</a>${icon('chevron-right', 'i-sm hide-xs')}` : '') + `<b>${esc(title || '')}</b>`;
     document.title = `${title} · Kasipodak`;
   }
@@ -517,7 +633,7 @@
     }
     if (!$('.app', root)) root.innerHTML = shellHTML();
     let page = pages[ctx.name + (ctx.parts[1] === 'new' ? '/new' : ctx.parts[1] && pages[ctx.name + '/:id'] ? '/:id' : '')] || pages[ctx.name];
-    if (!page || (page.perm && !can(page.perm))) page = pages.dashboard;
+    if (!page || (page.perm && ![].concat(page.perm).some((p) => can(p)))) page = pages.dashboard;
     const routeKey = ctx.name + (page === pages[ctx.name + '/:id'] ? '/' + ctx.parts[1] : '');
     const sameRoute = routeKey === currentRoute;
     currentRoute = routeKey;
@@ -640,7 +756,7 @@
           const [m, o] = await Promise.all([can('members.view') ? API.get('/members', { q, per_page: 6 }) : { items: [] }, API.get('/organizations', { q })]);
           if (my !== seq) return;
           if (m.items.length) groups.push(['Члены профсоюза', m.items.map((x) => ({ t: x.full_name, s: x.organization || '', av: x, go: '#/members?open=' + x.id }))]);
-          if (o.items.length) groups.push(['Организации', o.items.slice(0, 6).map((x) => ({ t: x.name, s: x.territory_name || '', icon: 'building', go: '#/structure?org=' + x.id }))]);
+          if (o.items.length) groups.push(['Организации', o.items.slice(0, 6).map((x) => ({ t: x.name, s: x.territory_name || '', icon: 'building', go: (can('structure.view') ? '#/structure?org=' : '#/ppo?org=') + x.id }))]);
           draw(groups, q);
         } catch (e) { /* без результатов */ }
       }
@@ -697,7 +813,7 @@
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
     state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
-    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, viewPdf, go, homeRoute, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
+    chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, exportPdf, writeXlsx, readXlsx, excelDate, viewPdf, go, homeRoute, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,
   });
   window.App = App;

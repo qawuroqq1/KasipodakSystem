@@ -1,7 +1,7 @@
 /* ==========================================================================
-[hidden] { display: none !important; }
    Kasipodak Platform — дизайн-система
    ========================================================================== */
+[hidden] { display: none !important; }
 :root {
   --font: 'Onest', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -709,7 +709,9 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--surface-hover)
 .ticket-no { font-size: 22px; font-weight: 650; letter-spacing: .14em; font-variant-numeric: tabular-nums; color: #fff;
   background: linear-gradient(100deg, #fff 0%, #fff 40%, #ffe9a6 50%, #fff 60%, #fff 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: ticket-num 4.5s linear infinite; }
 @keyframes ticket-num { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
-.ticket-since { font-size: 12px; opacity: .75; margin-top: 4px; }
+.ticket-since { font-size: 11.5px; line-height: 1.35; opacity: .85; margin-top: 4px; max-width: 34em; }
+.ticket-no { margin-top: 12px; }
+@media print { .ticket-no { -webkit-text-fill-color: #fff !important; color: #fff !important; background: none !important; animation: none !important; } .ticket-fx { display: none !important; } }
 /* голограмма: радужный слой + проходящий блик + свет за курсором */
 .ticket-fx { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 2; }
 @property --ks-holo { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -920,3 +922,13 @@ details.legal summary::-webkit-details-marker { display: none; }
 .pr-tabs button { height: 34px; padding: 0 14px; }
 .pr-composer { max-width: 720px; }
 @media (max-width: 600px) { .pr-tabs { align-self: stretch; } .pr-tabs button { flex: 1; justify-content: center; padding: 0 8px; font-size: 12.5px; } .pr-tabs .cnt { display: none; } }
+/* кнопки с длинным текстом (названия заявлений) — перенос строк вместо выхода за край */
+.btn.btn-wrap { justify-content: flex-start; height: auto; min-height: 38px; padding-top: 8px; padding-bottom: 8px; white-space: normal; text-align: left; line-height: 1.3; }
+.btn.btn-wrap svg { flex: none; }
+/* плитки-ссылки (раздел «Профком») */
+a.card.clickable-card { color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .2s, transform .18s var(--ease); }
+a.card.clickable-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow); transform: translateY(-1px); }
+a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.list-year { padding: 10px 16px 6px; font-weight: 650; font-size: 13px; background: var(--surface-2); border-top: 1px solid var(--border); }
+.year-tabs { flex-wrap: wrap; }
+.hbar-row .num, .table td.num { white-space: nowrap; }

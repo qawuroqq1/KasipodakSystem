@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v5'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → горком
+  const KEY = 'ks.demo.v6'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -17,9 +17,9 @@
 
   const PERMS = {
     member: ['content.view', 'birthdays.view'],
-    ppo_admin: ['members.view', 'members.manage', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'finance.view', 'finance.manage'],
-    city_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view'],
-    republic_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view'],
+    ppo_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage'],
+    city_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit'],
+    republic_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit'],
   };
   const ROLES = [
     { code: 'member', name: 'Член профсоюза', level: 0, scope_type: 'organization' },
@@ -30,11 +30,11 @@
   const PERM_NAMES = {
     'members.view': 'Просмотр членов профсоюза', 'members.manage': 'Управление членами', 'members.import': 'Массовый импорт членов',
     'structure.view': 'Просмотр структуры', 'structure.manage': 'Управление территориальной структурой', 'organizations.manage': 'Добавление и правка организаций',
-    'roles.assign': 'Назначение ролей', 'birthdays.view': 'Дни рождения', 'finance.view': 'Просмотр финансов', 'finance.manage': 'Внесение финансовых операций',
+    'roles.assign': 'Назначение ролей', 'birthdays.view': 'Дни рождения', 'finance.view': 'Просмотр финансов', 'finance.manage': 'Внесение финансовых операций', 'finance.audit': 'Просмотр финансов ППО своей зоны',
     'requests.review': 'Рассмотрение заявок', 'requests.final': 'Решение по матпомощи (горком)', 'content.manage': 'Публикация материалов и архив', 'content.view': 'Просмотр материалов ППО', 'analytics.view': 'Аналитика', 'audit.view': 'Журнал действий',
   };
   const FIN_CATS = [['income', 'Членские профсоюзные взносы'], ['income', 'Средства вышестоящей организации'], ['income', 'Спонсорская и благотворительная помощь'], ['income', 'Прочие поступления'],
-    ['expense', 'Материальная (благотворительная) помощь'], ['expense', 'Культурно-массовые мероприятия'], ['expense', 'Спортивные мероприятия, спартакиада'], ['expense', 'Оздоровление'],
+    ['expense', 'Материальная (благотворительная) помощь'], ['expense', 'Культурно-массовые мероприятия'], ['expense', 'Спортивные мероприятия, спартакиада'],
     ['expense', 'Поздравления и подарки'], ['expense', 'Обучение профактива'], ['expense', 'Отчисления вышестоящей организации'], ['expense', 'Канцелярские и хозяйственные расходы'], ['expense', 'Прочие расходы']];
 
   /* ------------------------------------------------------------ utils */
@@ -138,7 +138,7 @@
       const day = (n) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(Math.min(n, 28))}`;
       if (k === 0 && new Date().getDate() < 5) continue;
       d.fin.push({ id: d.fin.length + 1, unit_type: 'organization', unit_id: 1, type: 'income', amount: 180000 + Math.round(rnd() * 20) * 1000, op_date: day(5), category_id: 1, purpose: 'Членские взносы за месяц', comment: null, created_by: 2, created_at: daysAgo(k * 30) });
-      const ex = [[5, 'Благотворительная помощь члену Профсоюза', 60000], [6, 'Мероприятие для коллектива', 45000], [9, 'Поздравления юбиляров', 25000], [11, 'Отчисления в городской профсоюз', 54000], [12, 'Канцелярские товары', 8000]];
+      const ex = [[5, 'Благотворительная помощь члену Профсоюза', 60000], [6, 'Мероприятие для коллектива', 45000], [8, 'Поздравления юбиляров', 25000], [10, 'Отчисления в городской профсоюз', 54000], [11, 'Канцелярские товары', 8000]];
       ex.forEach(([cat, purpose, base], j) => { if (rnd() < 0.65 || j === 3) d.fin.push({ id: d.fin.length + 1, unit_type: 'organization', unit_id: 1, type: 'expense', amount: base + Math.round(rnd() * 10) * 1000, op_date: day(8 + j * 4), category_id: cat, purpose, comment: null, created_by: 2, created_at: daysAgo(k * 30) }); });
     }
     d.notifications.push({ id: 1, user_id: 1, text: 'Добро пожаловать в Kasipodak! Это демо-режим: данные хранятся только в вашем браузере.', link: '#/profile', icon: 'info', read_at: null, created_at: nowStr() });
@@ -341,7 +341,28 @@
   on('POST', '/members/{id}/exclude', (c) => { const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (m.id === u.id) throw new E(400, 'Нельзя исключить самого себя'); if (m.member_status !== 'active') throw new E(400, 'Участник не является действующим членом'); const r = req(c.b, 'reason', 'Основание'); Object.assign(m, { member_status: 'left', left_at: today(), dues_deduction: false }); db.roles = db.roles.filter((x) => !(x.user_id === m.id && x.code !== 'member')); db.mh.push({ user_id: m.id, event: 'left', note: r, created_at: nowStr() }); audit(u, 'member.exclude', 'user', m.id, { reason: r }); return { ok: true }; });
   const block = (val) => (c) => { const u = me(c); const m = loadMember(u, c.p.id, 'members.manage'); if (m.id === u.id) throw new E(400, 'Нельзя заблокировать самого себя'); const tl = Math.max(0, ...userRoles(m.id).map((r) => r.level)); const ml = Math.max(0, ...u.roles.map((r) => r.level)); if (tl >= ml) throw new E(403, 'Нельзя заблокировать пользователя с равными или более высокими правами'); if (val) req(c.b, 'reason', 'Причина блокировки'); m.is_blocked = val; if (val) Object.keys(db.sessions).forEach((t) => { if (db.sessions[t] === m.id) delete db.sessions[t]; }); audit(u, val ? 'member.block' : 'member.unblock', 'user', m.id); return { ok: true }; };
   on('POST', '/members/{id}/block', block(true)); on('POST', '/members/{id}/unblock', block(false));
-  on('POST', '/members/import', (c) => { const u = me(c); need(u, 'members.import'); throw new E(400, 'Импорт CSV работает на сервере. В демо-режиме он отключён.'); });
+  // загрузка членов из Excel: фронтенд присылает строки служебным CSV (как и на сервере)
+  on('POST', '/members/import', async (c) => {
+    const u = me(c); need(u, 'members.import'); const f = c.files.file; if (!f) throw new E(422, 'Загрузите файл');
+    const text = (await f.text()).replace(/^\ufeff/, ''); const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    const parse = (l) => { const out = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; } else if (ch === '"') q = true; else if (ch === ';') { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
+    const head = parse(lines[0]).map((h) => h.trim().toLowerCase()); const created = [], errors = [];
+    lines.slice(1).forEach((l, i) => {
+      const r = Object.fromEntries(head.map((h, k) => [h, (parse(l)[k] || '').trim()]));
+      try {
+        const pos = REF.positions.find((x) => x.name.toLowerCase() === r.position.toLowerCase()); if (!pos) throw new E(422, 'должность не найдена в справочнике');
+        const o = org(r.organization_id); if (!o) throw new E(422, 'организация не найдена'); if (!canOrg(u, 'members.manage', o.id)) throw new E(403, 'организация вне зоны доступа');
+        if (!r.last_name || !r.first_name) throw new E(422, 'не указаны фамилия или имя'); if (!isDate(r.birth_date)) throw new E(422, 'дата рождения в формате ДД.ММ.ГГГГ');
+        const phone = normPhone(r.phone); if (!phone) throw new E(422, 'некорректный телефон'); const email = (r.email || '').toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) throw new E(422, 'некорректный email');
+        if (db.users.some((x) => x.email === email || x.phone === phone)) throw new E(409, 'email или телефон уже зарегистрирован');
+        const id = nextId('users'); const temp = 'Demo' + Math.floor(1000 + Math.random() * 9000);
+        db.users.push({ id, email, phone, password: temp, is_blocked: false, created_at: nowStr(), last_name: r.last_name, first_name: r.first_name, middle_name: r.middle_name || null, birth_date: r.birth_date, organization_id: o.id, position_id: pos.id, member_status: 'active', ticket_number: issueTicket(), union_joined_at: today(), joined_current_at: today(), left_at: null, previous_member: false, dues_deduction: false });
+        db.roles.push({ id: nextId('roles'), user_id: id, code: 'member', scope_type: 'organization', scope_id: o.id });
+        created.push({ row: i + 2, id, name: r.last_name + ' ' + r.first_name, temp_password: temp });
+      } catch (e) { errors.push({ row: i + 2, error: e.message }); }
+    });
+    audit(u, 'member.import', null, null, { created: created.length, errors: errors.length }); return { created, errors };
+  });
 
   // структура
   const withCounts = (ts) => ts.map((t) => { const os = db.orgs.filter((o) => terr(o.territory_id).path.startsWith(t.path)); const ids = new Set(os.map((o) => o.id)); return { id: t.id, parent_id: t.parent_id, level: t.level, kind: t.kind, name: t.name, children: db.territories.filter((x) => x.parent_id === t.id).length, organizations: os.length, members: db.users.filter((m) => ids.has(m.organization_id) && m.member_status === 'active').length }; });
@@ -374,7 +395,7 @@
     const stats = Object.entries(ms.reduce((a, m) => { a[m.member_status] = (a[m.member_status] || 0) + 1; return a; }, {})).map(([member_status, n]) => ({ member_status, n }));
     const byCat = Object.entries(ms.filter((m) => m.member_status === 'active').reduce((a, m) => { const cname = catOf((posOf(m.position_id) || {}).category_id || 1).name_ru; a[cname] = (a[cname] || 0) + 1; return a; }, {})).map(([category, n]) => ({ category, n })).sort((a, b) => b.n - a.n);
     const admins = db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === id && r.code !== 'member').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, last_name: x.last_name, first_name: x.first_name, middle_name: x.middle_name, role: ROLES.find((y) => y.code === r.code).name, code: r.code }; });
-    return { organization: { ...o, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name }, admins, stats, by_category: byCat, can_manage: canOrg(u, 'organizations.manage', id), can_assign: canOrg(u, 'roles.assign', id), can_set_director: canOrg(u, 'organizations.manage', id) || canOrg(u, 'members.manage', id) };
+    return { organization: { ...o, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, path: terr(o.territory_id).path }, admins, stats, by_category: byCat, can_manage: canOrg(u, 'organizations.manage', id), can_assign: canOrg(u, 'roles.assign', id), can_set_director: canOrg(u, 'organizations.manage', id) || canOrg(u, 'members.manage', id) };
   });
   const validateOrg = (b) => { const name = req(b, 'name', 'Полное наименование'); if (!REF.organization_types.some((t) => t.id === +b.type_id)) throw new E(422, 'Выберите вид организации из справочника'); if (!terr(b.territory_id)) throw new E(422, 'Территория не найдена'); if (b.bin && !/^\d{12}$/.test(b.bin)) throw new E(422, 'БИН должен состоять из 12 цифр'); return { name, short_name: b.short_name || null, director_name: b.director_name || null, type_id: +b.type_id, territory_id: +b.territory_id, bin: b.bin || null, address: b.address || null }; };
   on('POST', '/organizations', (c) => { const u = me(c); const d = validateOrg(c.b); if (!canTerr(u, 'organizations.manage', d.territory_id)) throw new E(403, 'Нет прав добавлять организации в этот населённый пункт'); const id = nextId('orgs'); db.orgs.push({ id, ...d, has_ppo: 1, is_active: 1, created_at: nowStr() }); audit(u, 'organization.create', 'organization', id, { name: d.name }); return { id }; });
@@ -416,11 +437,11 @@
   });
 
   // финансы
-  const finUnit = (u, key, perm) => { const mm = /^(global|territory|organization):(\d+)$/.exec(key || ''); if (!mm) throw new E(422, 'Не выбрана касса'); const type = mm[1], id = type === 'global' ? null : +mm[2]; if (u.roles.some((r) => r.scope_type === type && r.scope_id === id && r.permissions.includes(perm))) return [type, id]; throw new E(403, 'Нет доступа к финансам этой кассы'); };
+  const finUnit = (u, key, perm) => { const mm = /^(global|territory|organization):(\d+)$/.exec(key || ''); if (!mm) throw new E(422, 'Не выбрана касса'); const type = mm[1], id = type === 'global' ? null : +mm[2]; if (u.roles.some((r) => r.scope_type === type && r.scope_id === id && r.permissions.includes(perm))) return [type, id]; if (perm === 'finance.view' && type === 'organization' && canOrg(u, 'finance.audit', id)) return [type, id]; throw new E(403, 'Нет доступа к финансам этой кассы'); };
   const finRows = (type, id) => db.fin.filter((f) => !f.deleted_at && f.unit_type === type && f.unit_id === id);
   const finValidate = (b) => { if (!['income', 'expense'].includes(b.type)) throw new E(422, 'Выберите тип операции'); const amount = Math.round(+b.amount * 100) / 100; if (!(amount > 0)) throw new E(422, 'Некорректная сумма'); if (!isDate(b.op_date)) throw new E(422, 'Укажите дату операции'); const cat = db.finCats.find((x) => x.id === +b.category_id); if (!cat) throw new E(422, 'Категория не найдена'); if (cat.type !== b.type) throw new E(422, 'Категория не соответствует типу операции'); return { type: b.type, amount, op_date: b.op_date, category_id: cat.id, purpose: req(b, 'purpose', 'Назначение платежа'), comment: b.comment || null }; };
   on('GET', '/finance/units', (c) => { const u = me(c); need(u, 'finance.view'); const m = {}; u.roles.filter((r) => r.permissions.includes('finance.view')).forEach((r) => { const k = r.scope_type + ':' + (r.scope_id || 0); m[k] = { key: k, type: r.scope_type, id: r.scope_id, name: scopeName(r.scope_type, r.scope_id), can_manage: r.permissions.includes('finance.manage') }; }); return { items: Object.values(m) }; });
-  on('GET', '/finance/categories', (c) => { need(me(c), 'finance.view'); return { items: db.finCats }; });
+  on('GET', '/finance/categories', (c) => { const u = me(c); if (!can(u, 'finance.view') && !can(u, 'finance.audit')) throw new E(403, 'Недостаточно прав'); return { items: db.finCats }; });
   on('POST', '/finance/categories', (c) => { const u = me(c); need(u, 'finance.manage'); const name = req(c.b, 'name', 'Название'); if (!['income', 'expense'].includes(c.b.type)) throw new E(422, 'Тип'); if (db.finCats.some((x) => x.type === c.b.type && x.name === name)) throw new E(409, 'Такая категория уже есть'); const id = nextId('finCats'); db.finCats.push({ id, type: c.b.type, name, is_system: 0 }); return { id }; });
   on('GET', '/finance/transactions', (c) => {
     const u = me(c); const [t, id] = finUnit(u, c.q.unit, 'finance.view'); let list = finRows(t, id);
@@ -485,7 +506,10 @@
     else list = db.requests.filter((r) => r.user_id === u.id);
     if (c.q.status) { const m = { open: ['pending', 'review', 'sent'], done: ['approved', 'paid'], city: ['sent'] }[c.q.status] || [c.q.status]; list = list.filter((r) => m.includes(r.status)); }
     if (c.q.type) list = list.filter((r) => r.type === c.q.type);
-    return { items: list.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).map(shapeReq) };
+    if (+c.q.organization_id) list = list.filter((r) => r.organization_id === +c.q.organization_id);
+    const years = [...new Set(list.map((r) => +r.created_at.slice(0, 4)))].sort((a, b) => b - a);
+    if (+c.q.year) list = list.filter((r) => +r.created_at.slice(0, 4) === +c.q.year);
+    return { items: list.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).map(shapeReq), years };
   });
   on('GET', '/requests/aid-eligibility', (c) => { const u = me(c); return { items: REF.aid_types.map((t) => ({ aid_type: t.id, problem: aidProblem(u, t) })) }; });
   on('GET', '/requests/{id}', (c) => {
@@ -650,14 +674,17 @@
       for (const [m, re, fn] of R) {
         const mt = re.exec(path); if (!mt) continue; allowed = true; if (m !== method) continue;
         ctx.p = mt.groups || {};
-        const data = fn(ctx); save();
+        const data = fn(ctx);
+        if (data && typeof data.then === 'function') return data.then((d) => { save(); return { status: 200, data: d || { ok: true } }; }, fail);
+        save();
         return { status: 200, data: data || { ok: true } };
       }
       throw new E(allowed ? 405 : 404, allowed ? 'Метод не поддерживается' : 'Не найдено');
-    } catch (e) {
-      if (e instanceof E) { save(); return { status: e.status, data: { error: e.message, fields: e.fields || null } }; }
-      console.error(e); return { status: 500, data: { error: 'Внутренняя ошибка демо-сервера' } };
-    }
+    } catch (e) { return fail(e); }
+  }
+  function fail(e) {
+    if (e instanceof E) { save(); return { status: e.status, data: { error: e.message, fields: e.fields || null } }; }
+    console.error(e); return { status: 500, data: { error: 'Внутренняя ошибка демо-сервера' } };
   }
 
   async function file(path, token) {

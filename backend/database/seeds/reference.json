@@ -1578,6 +1578,13 @@
    "kind": "district"
   },
   {
+   "id": 59,
+   "parent_id": 2,
+   "level": "district",
+   "name": "район Сарайшык",
+   "kind": "district"
+  },
+  {
    "id": 8,
    "parent_id": null,
    "level": "region",

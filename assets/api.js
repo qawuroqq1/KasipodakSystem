@@ -24,7 +24,7 @@
     if (demo) {
       // в демо тот же контракт API, но обработка — в браузере
       await new Promise((r) => setTimeout(r, 60));
-      const res = window.KSDemo.handle(method, path, body, t);
+      const res = await window.KSDemo.handle(method, path, body, t);
       if (res.status === 401) token.set(null);
       if (res.status >= 400) throw new ApiError(res.status, res.data.error || 'Ошибка', res.data.fields);
       return res.data;

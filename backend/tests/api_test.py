@@ -438,8 +438,40 @@ def t_import():
            f'Чужая;Организация;;1993-07-07;imp3@test.kz;+77011230003;{S["C"]};Воспитатель\n').encode()
     r = call('POST', '/members/import', {}, S['city'], files={'file': ('m.csv', csv, 'text/csv')}, expect=200)[1]
     assert len(r['created']) == 1 and len(r['errors']) == 2, r
-    assert call('POST', '/members/import', {}, S['ppo'], files={'file': ('m.csv', csv, 'text/csv')})[0] == 403
-check('импорт CSV: строки вне зоны и с неизвестной должностью отклоняются', t_import)
+    # председатель ППО загружает членов (из Excel) только в свою организацию
+    csv2 = ('last_name;first_name;middle_name;birth_date;email;phone;organization_id;position\n'
+            f'Ппошная;Дана;;1994-05-05;imp4@test.kz;+77011230004;{S["A"]};Воспитатель\n'
+            f'Чужая;Вторая;;1994-05-05;imp5@test.kz;+77011230005;{S["C"]};Воспитатель\n').encode()
+    r = call('POST', '/members/import', {}, S['ppo'], files={'file': ('m.csv', csv2, 'text/csv')}, expect=200)[1]
+    assert len(r['created']) == 1 and len(r['errors']) == 1, r
+    assert call('POST', '/members/import', {}, S['mem'], files={'file': ('m.csv', csv2, 'text/csv')})[0] == 403
+check('загрузка членов: горком — в свою зону, председатель ППО — только в свою организацию; неизвестная должность отклоняется', t_import)
+
+def t_corrections_13_12():
+    ppo, city, mem = S['ppo'], S['city'], S['mem']
+    # структуру видит и роли назначает только горком
+    assert call('GET', '/structure', token=ppo)[0] == 403
+    assert call('GET', '/structure', token=city, expect=200)[0] == 200
+    assert call('POST', '/role-assignments', {'user_id': S['m4'], 'role': 'ppo_admin', 'scope_type': 'organization', 'scope_id': S['A']}, ppo)[0] == 403
+    # профком своей ППО по-прежнему открыт председателю
+    assert call('GET', f'/organizations/{S["A"]}', token=ppo, expect=200)[1]['organization']['id'] == S['A']
+    # горком видит финансы ППО своей зоны (только просмотр), вносить операции не может
+    unit = f'organization:{S["A"]}'
+    sm = call('GET', f'/finance/summary?unit={unit}', token=city, expect=200)[1]
+    assert 'total' in sm
+    call('GET', f'/finance/transactions?unit={unit}', token=city, expect=200)
+    assert call('POST', '/finance/transactions', {'unit': unit, 'type': 'income', 'amount': 1000, 'op_date': '2026-01-10', 'category_id': 1, 'purpose': 'Тест'}, city)[0] == 403
+    assert call('GET', f'/finance/summary?unit=organization:{S["C"]}', token=city)[0] == 403
+    assert call('GET', f'/finance/summary?unit={unit}', token=mem)[0] == 403
+    cats = call('GET', '/finance/categories', token=city, expect=200)[1]['items']
+    assert not any(c['name'] == 'Оздоровление' for c in cats)
+    # заявки ППО по годам и по организации
+    r = call('GET', '/requests?scope=org&year=2026', token=ppo, expect=200)[1]
+    assert 2026 in r['years'] and all(i['created_at'].startswith('2026') for i in r['items'])
+    assert call('GET', '/requests?scope=org&year=2001', token=ppo, expect=200)[1]['items'] == []
+    r = call('GET', f'/requests?scope=org&organization_id={S["A"]}', token=city, expect=200)[1]
+    assert all(i['organization_id'] == S['A'] for i in r['items'])
+check('поправки 13.12: структура и роли — только горком; горком смотрит финансы ППО; без «Оздоровления»; заявки по годам', t_corrections_13_12)
 
 def t_exclude_rejoin():
     call('POST', f'/members/{S["m2"]}/exclude', {'reason': 'По собственному желанию'}, S['city'], expect=200)

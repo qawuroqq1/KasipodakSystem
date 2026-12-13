@@ -8,7 +8,8 @@ use KS\Core\{Access, Audit, Auth, Db, HttpError, Request, V};
 /**
  * Финансы. Касса ППО ведётся председателем / администратором ППО (права finance.view / finance.manage
  * входят в роль ppo_admin и действуют только на его организацию). Отдельной финансовой роли нет.
- * Городскому и республиканскому уровням раздел не открывается. Все проверки — на сервере.
+ * Горком (и республиканский уровень) по праву finance.audit только просматривает кассы ППО своей зоны
+ * (раздел «Профком» → «Финансы»); вносить операции не может. Все проверки — на сервере.
  */
 final class FinanceController
 {
@@ -31,7 +32,7 @@ final class FinanceController
     public static function categories(Request $req): array
     {
         $u = Auth::require($req);
-        Access::require($u, 'finance.view');
+        if (!Access::can($u, 'finance.view') && !Access::can($u, 'finance.audit')) throw new HttpError(403, 'Недостаточно прав');
         return ['items' => Db::all('SELECT id, type, name, is_system FROM financial_categories ORDER BY type, is_system DESC, name')];
     }
 
@@ -129,6 +130,8 @@ final class FinanceController
         foreach ($u['roles'] as $r) {
             if ($r['scope_type'] === $type && $r['scope_id'] === $id && in_array($perm, $r['permissions'], true)) return [$type, $id];
         }
+        // горком: просмотр касс ППО в своей зоне (без права вносить операции)
+        if ($perm === 'finance.view' && $type === 'organization' && Access::canOrg($u, 'finance.audit', $id)) return [$type, $id];
         throw new HttpError(403, 'Нет доступа к финансам этой кассы');
     }
 

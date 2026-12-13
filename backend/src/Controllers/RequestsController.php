@@ -39,12 +39,16 @@ final class RequestsController
             $where[] = 'r.status IN (' . Db::in($list) . ')'; $p = array_merge($p, $list);
         }
         if ($t = $req->q('type')) { $where[] = 'r.type = ?'; $p[] = (string) $t; }
+        if ($oid = (int) $req->q('organization_id', 0)) { $where[] = 'r.organization_id = ?'; $p[] = $oid; }
         if ($q = trim((string) $req->q('q', ''))) { $where[] = '(pr.last_name LIKE ? OR pr.first_name LIKE ?)'; array_push($p, "%$q%", "%$q%"); }
-        $rows = Db::all('SELECT r.*, pr.last_name, pr.first_name, pr.middle_name, COALESCE(o.short_name, o.name) AS organization, pos.name AS position
-            FROM requests r JOIN user_profiles pr ON pr.user_id = r.user_id LEFT JOIN organizations o ON o.id = r.organization_id
-            LEFT JOIN territories t ON t.id = o.territory_id LEFT JOIN positions pos ON pos.id = pr.position_id
-            WHERE ' . implode(' AND ', $where) . ' ORDER BY r.created_at DESC LIMIT 300', $p);
-        return ['items' => array_map([self::class, 'shape'], $rows)];
+        $from = 'FROM requests r JOIN user_profiles pr ON pr.user_id = r.user_id LEFT JOIN organizations o ON o.id = r.organization_id
+            LEFT JOIN territories t ON t.id = o.territory_id LEFT JOIN positions pos ON pos.id = pr.position_id';
+        // годы, за которые есть заявки (для распределения по годам), — до фильтра по году
+        $years = array_map('intval', array_column(Db::all('SELECT DISTINCT SUBSTR(r.created_at, 1, 4) AS y ' . $from . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY y DESC', $p), 'y'));
+        if ($y = (int) $req->q('year', 0)) { $where[] = 'r.created_at >= ? AND r.created_at < ?'; array_push($p, sprintf('%04d-01-01', $y), sprintf('%04d-01-01', $y + 1)); }
+        $rows = Db::all('SELECT r.*, pr.last_name, pr.first_name, pr.middle_name, COALESCE(o.short_name, o.name) AS organization, pos.name AS position '
+            . $from . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY r.created_at DESC LIMIT 2000', $p);
+        return ['items' => array_map([self::class, 'shape'], $rows), 'years' => $years];
     }
 
     public static function show(Request $req): array

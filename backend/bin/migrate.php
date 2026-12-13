@@ -51,6 +51,7 @@ $permissions = [
     'structure.manage' => 'Управление территориальной структурой', 'organizations.manage' => 'Добавление и правка организаций образования',
     'roles.assign' => 'Назначение ролей нижестоящим администраторам', 'birthdays.view' => 'Просмотр дней рождения',
     'finance.view' => 'Просмотр финансов', 'finance.manage' => 'Внесение и правка финансовых операций',
+    'finance.audit' => 'Просмотр финансов ППО в своей зоне (горком)',
     'requests.review' => 'Рассмотрение заявок на матпомощь и заявлений', 'content.manage' => 'Публикация объявлений, мероприятий, документов, архив документов',
     'requests.final' => 'Окончательное решение по матпомощи (горком): одобрить или отказать',
     'content.view' => 'Просмотр материалов ППО', 'analytics.view' => 'Аналитика численности', 'audit.view' => 'Журнал действий',
@@ -58,9 +59,10 @@ $permissions = [
 $roles = [
     'member' => ['Член профсоюза', 0, 'organization', ['content.view', 'birthdays.view']],
     // Финансы ППО ведёт председатель: отдельная роль «Финансовый пользователь» упразднена (поправки заказчика 01.12.2026)
-    'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'finance.view', 'finance.manage']],
-    'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view']],
-    'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view']],
+    // Поправки 13.12: структуру видит и роли назначает только горком (и выше); ППО загружает членов из Excel; горком видит финансы ППО
+    'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage']],
+    'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit']],
+    'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
 ];
 foreach ($permissions as $code => $name) {
     if (Db::value('SELECT id FROM permissions WHERE code = ?', [$code])) Db::update('permissions', ['name' => $name], 'code = ?', [$code]);
@@ -124,14 +126,26 @@ if (!Db::value('SELECT COUNT(*) FROM territories')) {
     if (!$sqlite) $pdo->exec('ALTER TABLE territories AUTO_INCREMENT = 1000');
     echo '✓ административно-территориальная структура: ' . count($ref['territories']) . "\n";
 }
+// Новые районы (поправки 13.12): добавляются в существующие базы по названию, без жёсткого id
+foreach ([['г. Астана', 'район Сарайшык']] as [$cityName, $districtName]) {
+    $city = Db::one("SELECT id, path FROM territories WHERE name = ? AND level = 'city'", [$cityName]);
+    if (!$city || Db::value('SELECT id FROM territories WHERE parent_id = ? AND name = ?', [$city['id'], $districtName])) continue;
+    $tid = Db::insert('territories', ['parent_id' => $city['id'], 'level' => 'district', 'kind' => 'district', 'name' => $districtName, 'path' => $city['path'], 'created_at' => Db::now()]);
+    Db::update('territories', ['path' => $city['path'] . $tid . '/'], 'id = ?', [$tid]);
+    echo "✓ добавлен $districtName\n";
+}
 
 $finCats = [
     ['income', 'Членские профсоюзные взносы'], ['income', 'Средства вышестоящей организации'], ['income', 'Спонсорская и благотворительная помощь'], ['income', 'Прочие поступления'],
     ['expense', 'Материальная (благотворительная) помощь'], ['expense', 'Культурно-массовые мероприятия'], ['expense', 'Спортивные мероприятия, спартакиада'],
-    ['expense', 'Оздоровление'], ['expense', 'Поздравления и подарки'], ['expense', 'Обучение профактива'], ['expense', 'Отчисления вышестоящей организации'],
+    ['expense', 'Поздравления и подарки'], ['expense', 'Обучение профактива'], ['expense', 'Отчисления вышестоящей организации'],
     ['expense', 'Канцелярские и хозяйственные расходы'], ['expense', 'Прочие расходы'],
 ];
 foreach ($finCats as [$type, $name]) if (!Db::value('SELECT id FROM financial_categories WHERE type = ? AND name = ?', [$type, $name])) Db::insert('financial_categories', ['type' => $type, 'name' => $name, 'is_system' => 1]);
+// «Оздоровление» убрано (поправки 13.12): категория удаляется, если по ней нет операций, иначе остаётся только для истории
+if ($oz = Db::value("SELECT id FROM financial_categories WHERE name = 'Оздоровление' AND is_system = 1")) {
+    if (!Db::value('SELECT id FROM financial_transactions WHERE category_id = ? LIMIT 1', [$oz])) Db::run('DELETE FROM financial_categories WHERE id = ?', [$oz]);
+}
 echo "✓ категории финансов\n";
 
 // Официальные документы: Правила (Положение) о матпомощи — PDF лежат в статике фронтенда (assets/docs)
