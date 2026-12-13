@@ -69,10 +69,10 @@
     palette: '<circle cx="13.5" cy="6.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="8.5" cy="7.5" r="1.2"/><circle cx="6.5" cy="12.5" r="1.2"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H16c3.1 0 5.6-2.5 5.6-5.6C21.6 6 17.3 2 12 2z"/>',
     sparkles: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   };
-  /** Логотип платформы Kasipodak — «Нео-шаңырақ» (купол юрты). Градиент с уникальным id на каждый вызов. */
+  /** Логотип платформы Kasipodak — «Бөрік»: академическая шапочка над шаңыраком (образование + единство). Градиент с уникальным id. */
   let bmSeq = 0;
   const brandMark = (cls = '') => { const id = 'ksbm' + (++bmSeq);
-    return `<svg class="bm ${cls}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d1c4"/><stop offset=".55" stop-color="#1aa39a"/><stop offset="1" stop-color="#f2c230"/></linearGradient></defs><g fill="none" stroke="url(#${id})" stroke-linecap="round"><circle cx="32" cy="32" r="26" stroke-width="5"/><path d="M20 12c7 12 7 28 0 40M44 12c-7 12-7 28 0 40M12 22c12 6 28 6 40 0M12 42c12-6 28-6 40 0" stroke-width="3.6"/></g></svg>`; };
+    return `<svg class="bm ${cls}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14948e"/><stop offset="1" stop-color="#0b3b3e"/></linearGradient></defs><circle cx="32" cy="38" r="21" fill="url(#${id})"/><path d="M22 28c3.5 7 3.5 15 0 22M42 28c-3.5 7-3.5 15 0 22M14 35c11 4 25 4 36 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".85"/><path d="M32 6 5 17l27 11 27-11z" fill="#0b3b3e"/><path d="M32 6 5 17l27 11 27-11z" fill="none" stroke="#e9b930" stroke-width="1.8" stroke-linejoin="round"/><path d="M52 19v11" stroke="#e9b930" stroke-width="2.4" stroke-linecap="round"/><circle cx="52" cy="31.5" r="2.6" fill="#e9b930"/></svg>`; };
   const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
 
 
