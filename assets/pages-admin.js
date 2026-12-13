@@ -10,7 +10,8 @@
   const { head, empty, showErrors, busy, combo, positionCombo, territoryPicker, scopeBody } = A.ui;
   const ddmm = (d, m) => `${d} ${MONTHS_FULL[m - 1]}`;
   const ORG_CACHE = { list: null };
-  async function zoneOrgs() { if (!ORG_CACHE.list) ORG_CACHE.list = (await API.get('/organizations')).items; return ORG_CACHE.list; }
+  // кэш списка организаций — отдельно для каждого пользователя (смена аккаунта в той же вкладке)
+  async function zoneOrgs() { const uid = me() && me().id; if (!ORG_CACHE.list || ORG_CACHE.uid !== uid) { ORG_CACHE.list = (await API.get('/organizations')).items; ORG_CACHE.uid = uid; } return ORG_CACHE.list; }
   const orgOptions = (list, sel) => list.map((o) => `<option value="${o.id}" ${+sel === o.id ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('');
   const KIND = { oblast: 'Область', city_republican: 'Город республиканского значения', city_regional: 'Город', city_district: 'Город районного значения', district: 'Район' };
 
@@ -73,6 +74,7 @@
     },
     render(ctx, d) {
       const c = d.counts; const total = Object.values(c).reduce((a, b) => a + b, 0); const pages_ = Math.max(1, Math.ceil(d.total / d.per_page));
+      const one = d.orgs.length <= 1; // председатель ППО: только своя организация
       const th = (k, l, cls = '') => `<th class="sortable ${mbState.sort === k ? 'sorted' : ''} ${cls}" data-sort="${k}">${l}<span class="sort">${icon(mbState.sort === k && mbState.dir === 'desc' ? 'arrow-down' : 'arrow-up', 'i-sm')}</span></th>`;
       return `${head('Члены профсоюза', 'Реестр в пределах вашей зоны доступа', `${can('members.import') ? `<button class="btn" data-import>${icon('upload')}Загрузить из Excel</button>` : ''}<button class="btn" data-export>${icon('download')}Экспорт в PDF</button>${can('members.manage') ? `<button class="btn btn-primary" data-add>${icon('user-plus')}Добавить</button>` : ''}`)}
       <div class="grid g-4" style="margin-bottom:16px">
@@ -88,9 +90,9 @@
         <select class="select" data-cat><option value="">Персонал по реестру: все</option>${ref().position_categories.map((x) => `<option value="${x.id}" ${+mbState.cat === x.id ? 'selected' : ''}>${esc(x.name_ru)}</option>`).join('')}</select>
         <div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО, телефон, email, № билета" value="${esc(mbState.q)}"></div>
       </div>
-      <div class="table-wrap"><table class="table"><thead><tr>${th('name', 'Член профсоюза')}<th class="hide-m">Должность</th>${th('org', 'Организация', 'hide-m')}<th>Статус</th>${th('birth', 'Дата рождения', 'hide-m')}<th class="hide-m">Профбилет</th><th></th></tr></thead><tbody>
+      <div class="table-wrap"><table class="table"><thead><tr>${th('name', 'Член профсоюза')}<th class="hide-m">Должность</th>${one ? '' : th('org', 'Организация', 'hide-m')}<th>Статус</th>${th('birth', 'Дата рождения', 'hide-m')}<th class="hide-m">Профбилет</th><th></th></tr></thead><tbody>
       ${d.items.map((m) => `<tr class="clickable" data-row="${m.id}"><td><div class="cell-user">${avatar(m)}<div style="min-width:0"><div class="t">${esc(m.full_name)}${m.is_blocked ? ' <span class="tag tag-hot">заблокирован</span>' : ''}</div><div class="s">${esc(m.phone || '')}</div></div></div></td>
-        <td class="hide-m"><div>${esc(m.position || '—')}</div><div class="subtle" style="font-size:12px">${esc(m.registry_category || '')}</div></td><td class="hide-m">${esc(m.organization || '—')}</td>
+        <td class="hide-m"><div>${esc(m.position || '—')}</div><div class="subtle" style="font-size:12px">${esc(m.registry_category || '')}</div></td>${one ? '' : `<td class="hide-m">${esc(m.organization || '—')}</td>`}
         <td>${statusBadge(m.member_status, MEMBER_STATUS)}</td><td class="hide-m num">${dateRu(m.birth_date)}</td><td class="hide-m num subtle">${esc(m.ticket_number || '—')}</td><td style="text-align:right">${icon('chevron-right', 'subtle')}</td></tr>`).join('') || `<tr><td colspan="7">${empty('users', 'Никого не нашли', 'Измените фильтры или запрос')}</td></tr>`}
       </tbody></table></div>
       <div class="pager"><span class="num">${d.total ? `${(d.page - 1) * d.per_page + 1}–${Math.min(d.total, d.page * d.per_page)} из ${d.total}` : '0 записей'}</span><div class="row" style="gap:6px"><button class="btn btn-sm" data-page="-1" ${d.page <= 1 ? 'disabled' : ''}>${icon('chevron-left', 'i-sm')}</button><span class="num subtle">${d.page} / ${pages_}</span><button class="btn btn-sm" data-page="1" ${d.page >= pages_ ? 'disabled' : ''}>${icon('chevron-right', 'i-sm')}</button></div></div></div>`;
@@ -164,7 +166,7 @@
         <div class="field"><label>Фамилия</label><input class="input" name="last_name" value="${esc(m?.last_name || '')}"></div><div class="field"><label>Имя</label><input class="input" name="first_name" value="${esc(m?.first_name || '')}"></div>
         <div class="field"><label>Отчество</label><input class="input" name="middle_name" value="${esc(m?.middle_name || '')}"></div><div class="field"><label>Дата рождения</label><input class="input" type="date" name="birth_date" value="${esc(m?.birth_date || '')}"></div>
         <div class="field"><label>Email</label><input class="input" name="email" value="${esc(m?.email || '')}"></div><div class="field"><label>Телефон</label><input class="input" name="phone" value="${esc(m?.phone || '')}"></div>
-        <div class="field full"><label>Организация образования</label><select class="select" name="organization_id">${orgOptions(orgs, m?.organization_id)}</select></div>
+        ${orgs.length > 1 ? `<div class="field full"><label>Организация образования</label><select class="select" name="organization_id">${orgOptions(orgs, m?.organization_id)}</select></div>` : `<input type="hidden" name="organization_id" value="${(orgs[0] || {}).id || m?.organization_id || ''}">`}
         ${A.ui.registryFields()}
         <div class="field"><label>Дата первого вступления</label><input class="input" type="date" name="union_joined_at" value="${esc(m?.union_joined_at || '')}"></div>
         <label class="check" style="align-self:end;height:38px"><input type="checkbox" name="dues_deduction" ${m?.dues_deduction ? 'checked' : ''}> Удержание взносов оформлено</label></form>`,

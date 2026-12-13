@@ -732,7 +732,7 @@
     if ($('.palette')) return;
     const ov = document.createElement('div'); ov.className = 'overlay';
     const p = document.createElement('div'); p.className = 'palette';
-    p.innerHTML = `<div class="palette-input">${icon('search', 'i-lg subtle')}<input placeholder="${can('members.view') ? 'Найти человека, организацию, раздел…' : 'Найти раздел или действие…'}" aria-label="Поиск"><span class="kbd">Esc</span></div><div class="palette-results"></div><div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> навигация</span><span><span class="kbd">Enter</span> открыть</span></div>`;
+    p.innerHTML = `<div class="palette-input">${icon('search', 'i-lg subtle')}<input placeholder="${can('structure.view') ? 'Найти человека, организацию, раздел…' : can('members.view') ? 'Найти человека или раздел…' : 'Найти раздел или действие…'}" aria-label="Поиск"><span class="kbd">Esc</span></div><div class="palette-results"></div><div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> навигация</span><span><span class="kbd">Enter</span> открыть</span></div>`;
     document.body.append(ov, p);
     const close = pushOverlay([ov, p]);
     ov.addEventListener('click', close);
@@ -753,7 +753,7 @@
       draw(groups, q);
       if (q.length >= 2 && (can('members.view') || can('structure.view'))) {
         try {
-          const [m, o] = await Promise.all([can('members.view') ? API.get('/members', { q, per_page: 6 }) : { items: [] }, API.get('/organizations', { q })]);
+          const [m, o] = await Promise.all([can('members.view') ? API.get('/members', { q, per_page: 6 }) : { items: [] }, can('structure.view') ? API.get('/organizations', { q }) : { items: [] }]);
           if (my !== seq) return;
           if (m.items.length) groups.push(['Члены профсоюза', m.items.map((x) => ({ t: x.full_name, s: x.organization || '', av: x, go: '#/members?open=' + x.id }))]);
           if (o.items.length) groups.push(['Организации', o.items.slice(0, 6).map((x) => ({ t: x.name, s: x.territory_name || '', icon: 'building', go: (can('structure.view') ? '#/structure?org=' : '#/ppo?org=') + x.id }))]);
