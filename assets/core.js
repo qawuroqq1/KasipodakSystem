@@ -588,7 +588,7 @@
         ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`).join('')}${g.logout ? `<a class="nav-item nav-logout" href="#" data-act="logout">${icon('logout')}<span>Выйти</span></a>` : ''}`).join('')}
       </nav>
       <div class="sidebar-foot">
-        ${u.roles.some((r) => r.code !== 'member') ? '' : `<a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
+        ${can('members.manage') || can('roles.assign') ? '' : `<a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
         <a class="user-chip" href="#/profile">${avatar(u)}<div class="meta"><div class="name">${esc(u.first_name + ' ' + u.last_name)}</div><div class="role">${esc(roleLabel(u))}</div></div></a>
       </div>`;
   }

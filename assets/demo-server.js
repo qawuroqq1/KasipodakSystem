@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v8'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
+  const KEY = 'ks.demo.v9'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -17,10 +17,9 @@
 
   const PERMS = {
     member: ['content.view', 'birthdays.view'],
-    ppo_committee: ['members.view', 'birthdays.view', 'content.view', 'analytics.view'],
-    revision_chair: ['members.view', 'birthdays.view', 'content.view', 'analytics.view', 'finance.view'],
-    revision_member: ['birthdays.view', 'content.view', 'finance.view'],
-    labor_inspector: ['members.view', 'birthdays.view', 'content.view'],
+    // роли Профкома — только статус (решения принимает Председатель Профкома)
+    ppo_committee: ['content.view', 'birthdays.view'], revision_chair: ['content.view', 'birthdays.view'],
+    revision_member: ['content.view', 'birthdays.view'], labor_inspector: ['content.view', 'birthdays.view'],
     ppo_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage'],
     city_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit'],
     republic_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit'],
@@ -118,6 +117,10 @@
         birth: `19${66 + Math.floor(rnd() * 34)}-${pad(1 + Math.floor(rnd() * 12))}-${pad(1 + Math.floor(rnd() * 28))}`, org, pos: posId(pick(commonPos)),
         union, joined: union, status: i % 29 === 7 ? 'pending' : 'active', created_at: daysAgo(Math.floor(rnd() * 300)) });
     }
+    // состав Профкома демо-ППО: члены Профкома, Ревком, техинспектор по ОТ (роли — только статус)
+    const o1 = d.users.filter((x) => x.organization_id === 1 && x.member_status === 'active' && x.id > 5);
+    [['ppo_committee', 0], ['ppo_committee', 1], ['ppo_committee', 2], ['ppo_committee', 3], ['revision_chair', 4], ['revision_member', 5], ['revision_member', 6], ['labor_inspector', 7]]
+      .forEach(([code, k]) => o1[k] && d.roles.push({ id: d.roles.length + 1, user_id: o1[k].id, code, scope_type: 'organization', scope_id: 1 }));
     // заявки
     const aid = REF.aid_types;
     const orgMembers = d.users.filter((u) => u.organization_id === 1 && u.member_status === 'active' && u.id > 5);

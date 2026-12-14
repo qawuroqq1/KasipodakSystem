@@ -406,6 +406,7 @@
           <a class="btn" href="#/analytics?organization_id=${o.id}">${icon('chart')}Аналитика</a>
           <a class="btn" href="#/requests?scope=org&organization_id=${o.id}">${icon('inbox')}Заявки по годам</a>
         </div>
+        ${committeeCard(d.org)}
         <div class="grid g-wide mt-16">
           <div class="card"><div class="card-head"><h3>Профиль ППО</h3>${d.org.can_manage ? `<button class="btn btn-sm" data-edit>${icon('edit', 'i-sm')}Изменить</button>` : ''}</div><div class="card-body">
             <dl class="kv"><dt>Наименование</dt><dd>${esc(o.name)}</dd>${o.short_name ? `<dt>Краткое</dt><dd>${esc(o.short_name)}</dd>` : ''}<dt>Вид организации</dt><dd>${esc(o.type_name)}</dd><dt>Район</dt><dd>${esc(o.territory_name)}</dd><dt>Адрес</dt><dd>${o.address ? esc(o.address) : '<span class="subtle">не указан</span>'}</dd>${o.bin ? `<dt>БИН</dt><dd class="num">${esc(o.bin)}</dd>` : ''}
@@ -424,8 +425,29 @@
       $('[data-edit]', root)?.addEventListener('click', () => orgForm(o));
       $('[data-director]', root)?.addEventListener('click', () => directorForm(o));
       $('[data-assign]', root)?.addEventListener('click', () => assignRole({ org: o, chair: true }));
+      $$('[data-ctab]', root).forEach((b) => b.addEventListener('click', () => { pkState.ctab = b.dataset.ctab; $$('[data-ctab]', root).forEach((x) => x.classList.toggle('active', x === b)); $$('[data-cpane]', root).forEach((x) => { x.hidden = x.dataset.cpane !== b.dataset.ctab; }); }));
+      $$('[data-cadd]', root).forEach((b) => b.addEventListener('click', () => assignRole({ org: o, role: b.dataset.cadd })));
     },
   };
+  /** Состав Профкома (ответ заказчика 14.12): председатель — первым, остальные по алфавиту. Роли — только статус. */
+  const COMMITTEE = [
+    ['committee', 'Члены Профкома', ['ppo_admin', 'ppo_committee'], 'ppo_committee'],
+    ['revision', 'Члены Ревкома', ['revision_chair', 'revision_member'], 'revision_member'],
+    ['inspector', 'Техинспектор по ОТ', ['labor_inspector'], 'labor_inspector'],
+  ];
+  function committeeCard(org) {
+    const cur = pkState.ctab || 'committee';
+    const fio = (a) => [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ');
+    const pane = ([key, , codes, addRole]) => {
+      const seen = new Set();
+      const list = org.admins.filter((a) => codes.includes(a.code) && !seen.has(a.code + ':' + a.id) && seen.add(a.code + ':' + a.id))
+        .sort((x, y) => codes.indexOf(x.code) - codes.indexOf(y.code) || fio(x).localeCompare(fio(y), 'ru'));
+      const add = org.can_assign ? `<div class="mt-8">${codes.length > 1 && key === 'revision' && !list.some((a) => a.code === 'revision_chair') ? `<button class="btn btn-sm" data-cadd="revision_chair">${icon('plus', 'i-sm')}Председатель Ревкома</button> ` : ''}<button class="btn btn-sm" data-cadd="${addRole}">${icon('plus', 'i-sm')}${key === 'inspector' ? 'Назначить' : 'Добавить'}</button></div>` : '';
+      return `<div data-cpane="${key}" ${key === cur ? '' : 'hidden'}>${list.length ? `<div class="list">${list.map((a, i) => `<div class="list-item">${avatar({ id: a.id, full_name: fio(a) }, 'sm')}<div class="grow"><div class="t">${i + 1}. ${esc(fio(a))}</div><div class="s">${esc(a.role)}</div></div></div>`).join('')}</div>` : '<p class="subtle">Пока никто не назначен.</p>'}${add}</div>`;
+    };
+    return `<div class="card mt-16"><div class="card-head"><h3>Состав Профкома</h3><div class="segmented">${COMMITTEE.map(([k, t]) => `<button class="${k === cur ? 'active' : ''}" data-ctab="${k}">${t}</button>`).join('')}</div></div>
+      <div class="card-body">${COMMITTEE.map(pane).join('')}</div></div>`;
+  }
 
   /* ================================================================
      Администраторы (роли)
@@ -447,7 +469,7 @@
     },
   };
   /** Назначение роли: кому, какую, где. Сервер дополнительно проверяет зону и уровень. */
-  async function assignRole({ user, org, chair }) {
+  async function assignRole({ user, org, chair, role: preRole }) {
     const my = Math.max(...me().roles.filter((r) => r.code !== 'member').map((r) => r.level), 0);
     const roles = (await API.get('/roles')).roles.filter((r) => r.code !== 'member' && r.level < my);
     if (!roles.length) { toast('В вашей зоне нет ролей для назначения: администраторов ППО назначает городской профсоюз', 'alert'); return; }
@@ -456,7 +478,7 @@
     openModal({ title: 'Назначение роли', wide: true,
       body: `<form class="stack" data-f novalidate>
         <div class="field"><label>Сотрудник (действующий член профсоюза)</label><div data-user></div></div>
-        <div class="field"><label>Роль</label><select class="select" name="role">${roles.map((r) => `<option value="${r.code}" data-scope="${r.scope_type}" ${(chair || !user) && r.code === 'ppo_admin' ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>Роль</label><select class="select" name="role">${roles.map((r) => `<option value="${r.code}" data-scope="${r.scope_type}" ${(preRole ? r.code === preRole : (chair || !user) && r.code === 'ppo_admin') ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
         <div class="form-grid" data-scope-org style="gap:12px">
           ${org ? '' : `<div class="field"><label>Вид организации</label><select class="select" name="otype"><option value="">Все виды</option>${ref().organization_types.map((t) => `<option value="${t.id}" ${t.id === 2 ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
           <div class="field"><label>Район</label><select class="select" name="odistrict"><option value="">Все районы</option>${districts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</select></div>`}
