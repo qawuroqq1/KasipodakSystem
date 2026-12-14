@@ -36,8 +36,7 @@ final class AuthController
         $posCat = Db::value('SELECT category_id FROM positions WHERE id = ? AND is_active = 1', [$d['position_id']]);
         if ($posCat === null) throw new HttpError(422, 'Выберите должность из списка', ['position_id' => 'Не найдена']);
         if ((int) $posCat !== $d['registry_category_id']) throw new HttpError(422, 'Должность не относится к выбранному реестру', ['position_id' => 'Не из этого реестра']);
-        $prevTicket = $d['previous_member'] && $d['previous_ticket'] ? Tickets::normalize($d['previous_ticket']) : null;
-        if ($d['previous_member'] && $d['previous_ticket'] && !$prevTicket) throw new HttpError(422, 'Номер прежнего профбилета — до 9 цифр', ['previous_ticket' => 'Неверный формат']);
+        $prevTicket = $d['previous_member'] && $d['previous_ticket'] ? Tickets::previous($d['previous_ticket']) : null;
         if (Db::value('SELECT id FROM users WHERE email = ?', [$d['email']])) throw new HttpError(409, 'Пользователь с таким email уже зарегистрирован', ['email' => 'Занят']);
         if (Db::value('SELECT id FROM users WHERE phone = ?', [$d['phone']])) throw new HttpError(409, 'Пользователь с таким телефоном уже зарегистрирован', ['phone' => 'Занят']);
 
@@ -52,8 +51,8 @@ final class AuthController
                 'previous_ticket' => $prevTicket,
                 'union_joined_at' => $d['previous_member'] ? $d['union_joined_at'] : null,
             ]);
-            // Профбилет присваивается сразу при регистрации (9 цифр, уникален); действует после приёма Профкомом
-            Db::update('user_profiles', ['ticket_number' => Tickets::issue($uid)], 'user_id = ?', [$uid]);
+            // Профбилет присваивается сразу при регистрации («01 01 000001»: Профсоюз, регион, порядковый номер; уникален); действует после приёма Профкомом
+            Db::update('user_profiles', ['ticket_number' => Tickets::issue($uid, (int) $org['id'])], 'user_id = ?', [$uid]);
             $memberRole = (int) Db::value("SELECT id FROM roles WHERE code = 'member'");
             Db::insert('user_roles', ['user_id' => $uid, 'role_id' => $memberRole, 'scope_type' => 'organization', 'scope_id' => (int) $org['id'], 'created_at' => $now]);
             Db::insert('membership_history', ['user_id' => $uid, 'organization_id' => (int) $org['id'], 'event' => 'applied',

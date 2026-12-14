@@ -173,7 +173,7 @@ final class MembersController
     {
         $id = (int) $row['id'];
         $ticket = $row['ticket_number'];
-        $prev = Tickets::normalize($row['previous_ticket']);
+        $prev = Tickets::own($row['previous_ticket']); // восстановить можно только билет ЦСП; старые билеты других Профсоюзов — справочно
         if ($usePrevious && $prev && $prev !== $ticket) {
             if (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$prev, $id])) throw new HttpError(409, 'Указанный прежний профбилет закреплён за другим человеком — проверьте данные');
             $ticket = $prev;
@@ -319,7 +319,7 @@ final class MembersController
     {
         $now = Db::now();
         $id = Db::insert('users', ['email' => $d['email'], 'phone' => $d['phone'], 'password_hash' => password_hash($password, PASSWORD_DEFAULT), 'created_at' => $now, 'updated_at' => $now]);
-        $ticket = Tickets::issue($id);
+        $ticket = Tickets::issue($id, (int) $d['organization_id']);
         Db::insert('user_profiles', ['user_id' => $id, 'last_name' => $d['last_name'], 'first_name' => $d['first_name'], 'middle_name' => $d['middle_name'] ?? null,
             'birth_date' => $d['birth_date'], 'organization_id' => $d['organization_id'], 'position_id' => $d['position_id'], 'member_status' => $status,
             'ticket_number' => $ticket, 'union_joined_at' => $d['union_joined_at'] ?? date('Y-m-d'), 'joined_current_at' => date('Y-m-d')]);

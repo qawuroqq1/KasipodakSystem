@@ -193,36 +193,64 @@ final class Notify
 }
 
 /**
- * Профсоюзные билеты: ровно 9 цифр (000000001). Номер — id строки в ticket_numbers,
- * поэтому при одновременной регистрации дубликаты невозможны; плюс UNIQUE-индекс в user_profiles.
+ * Профсоюзные билеты (коды заказчика 14.12.2026): 10 цифр «01 01 000001».
+ *   01      — отраслевой Профсоюз (01 — ЦК Профсоюза образования и науки);
+ *   01      — регион по организации ЧП (01 Астана, 02 Алматы, … 20 ВКО);
+ *   000001  — порядковый номер ЧП в регионе.
+ * Хранится без пробелов (0101000001), показывается с пробелами. Счётчик — ticket_seq (строка на регион),
+ * плюс UNIQUE-индекс в user_profiles, поэтому номер не повторяется.
  */
 final class Tickets
 {
-    public const DIGITS = 9;
+    public const UNION_CODE = '01';
+    /** Коды регионов — по названию территории верхнего уровня справочника. */
+    public const REGIONS = [
+        'Астана' => '01', 'Алматы' => '02', 'Шымкент' => '03', 'Абайская область' => '04', 'Акмолинская область' => '05',
+        'Актюбинская область' => '06', 'Алматинская область' => '07', 'Атырауская область' => '08', 'Западно-Казахстанская область' => '09',
+        'Жамбылская область' => '10', 'Жетысуская область' => '11', 'Карагандинская область' => '12', 'Костанайская область' => '13',
+        'Кызылординская область' => '14', 'Мангистауская область' => '15', 'Павлодарская область' => '16', 'Северо-Казахстанская область' => '17',
+        'Туркестанская область' => '18', 'Улытауская область' => '19', 'Восточно-Казахстанская область' => '20',
+    ];
 
-    public static function format(int $n): string
+    public static function regionOf(?int $orgId): string
     {
-        return str_pad((string) $n, self::DIGITS, '0', STR_PAD_LEFT);
+        if (!$orgId) return '00';
+        $path = (string) Db::value('SELECT t.path FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$orgId]);
+        $root = (int) explode('/', trim($path, '/'))[0];
+        $name = $root ? (string) Db::value('SELECT name FROM territories WHERE id = ?', [$root]) : '';
+        return self::REGIONS[$name] ?? '00';
     }
 
     /** Выдать новый номер пользователю (вызывать внутри транзакции создания профиля). */
-    public static function issue(int $userId): string
+    public static function issue(int $userId, ?int $orgId = null): string
     {
-        $n = Db::insert('ticket_numbers', ['user_id' => $userId, 'created_at' => Db::now()]);
-        if ($n >= 10 ** self::DIGITS) throw new HttpError(500, 'Исчерпан диапазон номеров профбилетов');
-        $ticket = self::format($n);
-        // номер мог быть занят прежним билетом, перенесённым вручную, — берём следующий
-        while (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$ticket, $userId])) {
-            $ticket = self::format(Db::insert('ticket_numbers', ['user_id' => $userId, 'created_at' => Db::now()]));
-        }
+        $orgId = $orgId ?? (int) Db::value('SELECT organization_id FROM user_profiles WHERE user_id = ?', [$userId]);
+        $prefix = self::UNION_CODE . self::regionOf($orgId ?: null);
+        do {
+            if (!Db::value('SELECT prefix FROM ticket_seq WHERE prefix = ?', [$prefix])) {
+                $max = 0;
+                foreach (Db::all('SELECT ticket_number FROM user_profiles WHERE ticket_number LIKE ?', [$prefix . '%']) as $r) if (preg_match('/^\d{10}$/', (string) $r['ticket_number'])) $max = max($max, (int) substr($r['ticket_number'], 4));
+                Db::insert('ticket_seq', ['prefix' => $prefix, 'last_no' => $max]);
+            }
+            Db::run('UPDATE ticket_seq SET last_no = last_no + 1 WHERE prefix = ?', [$prefix]);
+            $n = (int) Db::value('SELECT last_no FROM ticket_seq WHERE prefix = ?', [$prefix]);
+            if ($n > 999999) throw new HttpError(500, 'Исчерпан диапазон номеров профбилетов региона');
+            $ticket = $prefix . str_pad((string) $n, 6, '0', STR_PAD_LEFT);
+        } while (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$ticket, $userId]));
         return $ticket;
     }
 
-    /** Привести введённый номер (в т.ч. старый «ПБ-0000123») к 9 цифрам; null — если цифр нет или их больше 9. */
-    public static function normalize(?string $raw): ?string
+    /** Номер в формате ЦСП (10 цифр, пробелы допускаются) или null. */
+    public static function own(?string $raw): ?string
     {
-        $d = preg_replace('/\D+/', '', (string) $raw);
-        if ($d === '' || strlen($d) > self::DIGITS || (int) $d === 0) return null;
-        return self::format((int) $d);
+        $d = preg_replace('/\s+/', '', (string) $raw);
+        return preg_match('/^\d{10}$/', $d) ? $d : null;
+    }
+
+    /** Прежний билет (старые билеты разных Профсоюзов, могут быть буквы): как ввёл человек, без лишних пробелов. */
+    public static function previous(?string $raw): ?string
+    {
+        $s = trim(preg_replace('/\s+/u', ' ', (string) $raw));
+        return $s === '' ? null : mb_substr(mb_strtoupper($s), 0, 30);
     }
 }

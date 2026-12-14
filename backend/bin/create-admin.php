@@ -58,7 +58,7 @@ if (!$user) {
         $now = Db::now();
         $uid = Db::insert('users', ['email' => $email, 'phone' => $phone, 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'password_changed_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
         Db::insert('user_profiles', ['user_id' => $uid, 'last_name' => $last, 'first_name' => $first, 'middle_name' => $o['middle'] ?? null, 'birth_date' => $birth,
-            'organization_id' => $orgId, 'position_id' => $position, 'member_status' => 'active', 'ticket_number' => 'ПБ-' . str_pad((string) $uid, 7, '0', STR_PAD_LEFT),
+            'organization_id' => $orgId, 'position_id' => $position, 'member_status' => 'active', 'ticket_number' => \KS\Core\Tickets::issue($uid, $orgId),
             'union_joined_at' => date('Y-m-d'), 'joined_current_at' => date('Y-m-d')]);
         Db::insert('user_roles', ['user_id' => $uid, 'role_id' => (int) Db::value("SELECT id FROM roles WHERE code = 'member'"), 'scope_type' => 'organization', 'scope_id' => $orgId, 'created_at' => $now]);
         return $uid;

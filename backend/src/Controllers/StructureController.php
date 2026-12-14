@@ -46,7 +46,7 @@ final class StructureController
     {
         return array_map(static function ($t) {
             $c = Db::one("SELECT COUNT(DISTINCT o.id) AS orgs, COUNT(p.user_id) AS members
-                FROM territories tt JOIN organizations o ON o.territory_id = tt.id
+                FROM territories tt JOIN organizations o ON o.territory_id = tt.id AND o.is_active = 1
                 LEFT JOIN user_profiles p ON p.organization_id = o.id AND p.member_status = 'active'
                 WHERE tt.path LIKE ?", [$t['path'] . '%']);
             return ['id' => (int) $t['id'], 'parent_id' => $t['parent_id'] !== null ? (int) $t['parent_id'] : null, 'level' => $t['level'], 'kind' => $t['kind'], 'name' => $t['name'],
@@ -60,7 +60,7 @@ final class StructureController
         return array_map(static fn($o) => $o + ['id' => (int) $o['id']], Db::all("SELECT o.id, o.name, o.short_name, o.has_ppo, ot.name AS type_name,
             (SELECT COUNT(*) FROM user_profiles p WHERE p.organization_id = o.id AND p.member_status = 'active') AS members,
             (SELECT COUNT(*) FROM user_profiles p WHERE p.organization_id = o.id AND p.member_status = 'pending') AS pending
-            FROM organizations o JOIN organization_types ot ON ot.id = o.type_id WHERE $where ORDER BY o.name", $p));
+            FROM organizations o JOIN organization_types ot ON ot.id = o.type_id WHERE o.is_active = 1 AND $where ORDER BY o.name", $p));
     }
 
     public static function createTerritory(Request $req): array
@@ -115,7 +115,7 @@ final class StructureController
         if (!Access::can($u, 'structure.view') && !Access::can($u, 'members.view')) throw new HttpError(403, 'Недостаточно прав');
         $perm = Access::can($u, 'structure.view') ? 'structure.view' : 'members.view';
         [$cond, $p] = Access::orgFilter($u, $perm);
-        $where = [$cond];
+        $where = [$cond, 'o.is_active = 1'];
         if ($tid = $req->q('territory_id')) { $path = Db::value('SELECT path FROM territories WHERE id = ?', [(int) $tid]); $where[] = 't.path LIKE ?'; $p[] = ($path ?: '/none/') . '%'; }
         if ($tp = $req->q('type_id')) { $where[] = 'o.type_id = ?'; $p[] = (int) $tp; }
         if ($q = $req->q('q')) { $where[] = '(o.name LIKE ? OR o.short_name LIKE ? OR o.bin LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%"); }
@@ -176,6 +176,45 @@ final class StructureController
         Db::update('organizations', $d + ['updated_at' => Db::now()], 'id = ?', [$id]);
         Audit::log($u['id'], 'organization.update', 'organization', $id, ['name' => $d['name']], $req->ip);
         return ['ok' => true];
+    }
+
+    /**
+     * «Удалить Профком» (поправки 14.12): Профком закрылся или объединился с другим.
+     * Организация не стирается (история, заявки и финансы сохраняются) — она скрывается из структуры и списков.
+     * Члены профсоюза при объединении переводятся в выбранный Профком; роли администраторов этой ППО снимаются.
+     */
+    public static function deleteOrganization(Request $req): array
+    {
+        $u = Auth::require($req);
+        $id = (int) $req->params['id'];
+        Access::requireOrg($u, 'organizations.manage', $id);
+        $o = Db::one('SELECT id, name FROM organizations WHERE id = ? AND is_active = 1', [$id]);
+        if (!$o) throw new HttpError(404, 'Организация не найдена');
+        $to = (int) ($req->body['transfer_to'] ?? 0);
+        $members = (int) Db::value("SELECT COUNT(*) FROM user_profiles WHERE organization_id = ? AND member_status IN ('active', 'pending')", [$id]);
+        if ($to) {
+            if ($to === $id || !Db::value('SELECT id FROM organizations WHERE id = ? AND is_active = 1', [$to])) throw new HttpError(422, 'Выберите Профком, в который переводятся члены профсоюза');
+            Access::requireOrg($u, 'organizations.manage', $to);
+        } elseif ($members && empty($req->body['keep_members'])) {
+            throw new HttpError(409, "В Профкоме $members чел. — выберите, куда перевести членов профсоюза", ['transfer_to' => 'Обязательно']);
+        }
+        $toName = $to ? (string) Db::value('SELECT COALESCE(short_name, name) FROM organizations WHERE id = ?', [$to]) : '';
+        $moved = Db::tx(function () use ($id, $to, $u, $o, $toName) {
+            $now = Db::now(); $moved = 0;
+            if ($to) {
+                foreach (Db::all("SELECT user_id FROM user_profiles WHERE organization_id = ? AND member_status IN ('active', 'pending')", [$id]) as $r) {
+                    Db::update('user_profiles', ['organization_id' => $to], 'user_id = ?', [$r['user_id']]);
+                    Db::run("UPDATE user_roles SET scope_id = ? WHERE user_id = ? AND scope_type = 'organization' AND scope_id = ? AND role_id = (SELECT id FROM roles WHERE code = 'member')", [$to, $r['user_id'], $id]);
+                    Db::insert('membership_history', ['user_id' => (int) $r['user_id'], 'organization_id' => $to, 'event' => 'transferred', 'note' => "Профком «{$o['name']}» объединён с «{$toName}»", 'actor_id' => $u['id'], 'created_at' => $now]);
+                    $moved++;
+                }
+            }
+            Db::run("DELETE FROM user_roles WHERE scope_type = 'organization' AND scope_id = ? AND role_id <> (SELECT id FROM roles WHERE code = 'member')", [$id]);
+            Db::update('organizations', ['is_active' => 0, 'has_ppo' => 0, 'updated_at' => $now], 'id = ?', [$id]);
+            return $moved;
+        });
+        Audit::log($u['id'], 'organization.delete', 'organization', $id, ['name' => $o['name'], 'transfer_to' => $to ?: null, 'moved' => $moved], $req->ip);
+        return ['ok' => true, 'moved' => $moved];
     }
 
     public static function importOrganizations(Request $req): array

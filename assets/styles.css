@@ -104,9 +104,8 @@ svg.i-lg { width: 20px; height: 20px; }
   z-index: 30;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; }
-.brand-mark { width: 34px; height: 34px; border-radius: 10px; background: #e6f3f1; display: grid; place-items: center; flex: none; }
-.brand-mark svg { width: 28px; height: 28px; }
-[data-theme='dark'] .brand-mark { background: #e6f3f1; }
+.brand-mark { width: 36px; height: 36px; display: grid; place-items: center; flex: none; }
+.brand-mark svg { width: 36px; height: 36px; display: block; }
 .boot-mark { width: 44px; height: 44px; }
 .brand-name { font-weight: 650; font-size: 14.5px; letter-spacing: -.01em; line-height: 1.2; }
 .brand-org { font-size: 11.5px; color: var(--text-3); line-height: 1.25; }
@@ -694,8 +693,8 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--surface-hover)
 .ticket-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .ticket-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; min-width: 0; }
 .ticket-brand b { display: block; letter-spacing: .01em; }
-.ticket-mark { width: 42px; height: 42px; flex: none; border-radius: 12px; background: #e6f3f1; border: 1px solid rgba(255,255,255,.3); display: grid; place-items: center; }
-.ticket-mark svg { width: 34px; height: 34px; }
+.ticket-mark { width: 42px; height: 42px; flex: none; display: grid; place-items: center; }
+.ticket-mark svg { width: 42px; height: 42px; display: block; filter: drop-shadow(0 0 0 1px rgba(255,255,255,.35)); }
 .ticket-label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #f2cf6a; margin-top: 2px; }
 .ticket-label.gold { margin-top: 12px; }
 .ticket-union { width: 70px; height: 70px; flex: none; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 0 3px #e9b930, 0 6px 14px rgba(0,0,0,.25); }
@@ -723,7 +722,7 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--surface-hover)
 .ticket-light { background: radial-gradient(circle at var(--tx) var(--ty), rgba(255,255,255,.25), transparent 45%); opacity: 0; transition: opacity .25s; }
 .ticket:hover .ticket-light { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .ticket, .ticket-no, .ticket-holo, .ticket-shine { animation: none !important; } .ticket { transform: none !important; } }
-@media (max-width: 420px) { .ticket-orn { width: 38px; } .ticket-in { padding: 13px 14px; } .ticket-union { width: 56px; height: 56px; } .ticket-union img { width: 46px; } .ticket-mark { width: 34px; height: 34px; } .ticket-mark svg { width: 24px; height: 24px; } .ticket-no { font-size: 19px; } }
+@media (max-width: 420px) { .ticket-orn { width: 38px; } .ticket-in { padding: 13px 14px; } .ticket-union { width: 56px; height: 56px; } .ticket-union img { width: 46px; } .ticket-mark, .ticket-mark svg { width: 34px; height: 34px; } .ticket-no { font-size: 19px; } }
 @media (min-width: 1100px) { .ticket-no { font-size: 23px; } }
 .ticket-wrap { display: flex; flex-direction: column; gap: 8px; }
 .ticket-print { align-self: flex-end; }
@@ -940,3 +939,4 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 @media (max-width: 640px) { .toolbar .segmented { width: 100%; } .toolbar .segmented button { flex: 1 0 auto; justify-content: center; padding: 0 10px; } .card .table-wrap { max-width: 100%; } }
 .mini-stats > .card { padding: 10px 12px !important; min-width: 0; }
 .mini-stats .subtle { font-size: 11.5px !important; overflow-wrap: anywhere; }
+.text-success { color: var(--green, #15803d); } .text-danger { color: var(--rose, #be123c); }

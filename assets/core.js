@@ -69,10 +69,8 @@
     palette: '<circle cx="13.5" cy="6.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="8.5" cy="7.5" r="1.2"/><circle cx="6.5" cy="12.5" r="1.2"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H16c3.1 0 5.6-2.5 5.6-5.6C21.6 6 17.3 2 12 2z"/>',
     sparkles: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   };
-  /** Логотип платформы Kasipodak — «Бөрік»: академическая шапочка над шаңыраком (образование + единство). Градиент с уникальным id. */
-  let bmSeq = 0;
-  const brandMark = (cls = '') => { const id = 'ksbm' + (++bmSeq);
-    return `<svg class="bm ${cls}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14948e"/><stop offset="1" stop-color="#0b3b3e"/></linearGradient></defs><circle cx="32" cy="38" r="21" fill="url(#${id})"/><path d="M22 28c3.5 7 3.5 15 0 22M42 28c-3.5 7-3.5 15 0 22M14 35c11 4 25 4 36 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".85"/><path d="M32 6 5 17l27 11 27-11z" fill="#0b3b3e"/><path d="M32 6 5 17l27 11 27-11z" fill="none" stroke="#e9b930" stroke-width="1.8" stroke-linejoin="round"/><path d="M52 19v11" stroke="#e9b930" stroke-width="2.4" stroke-linecap="round"/><circle cx="52" cy="31.5" r="2.6" fill="#e9b930"/></svg>`; };
+  /** Логотип платформы (утверждён заказчиком 14.12.2026): щит с тремя фигурами на тёмно-зелёной плитке. Векторная копия присланного файла. */
+  const brandMark = (cls = '') => `<svg class="bm ${cls}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#03432a"/><path d="M50 18.4 C61 23.6 70 27 79.6 30.6 V49.5 C79.6 66 66 77 50 84.6 C34 77 20.4 66 20.4 49.5 V30.6 C30 27 39 23.6 50 18.4 Z" fill="none" stroke="#fff" stroke-width="5.2" stroke-linejoin="miter"/><g fill="#fff"><circle cx="50" cy="39.6" r="6.3"/><circle cx="36" cy="44.6" r="4.95"/><circle cx="64" cy="44.6" r="4.95"/><path d="M27.6 60.6 C27.4 55.4 31.4 51.2 36.4 51.2 C38 51.2 39.6 51.6 40.9 52.4 C38.2 56 36.6 60.6 36.6 65.2 V67.6 C33.6 65.4 30.4 63 27.6 60.6 Z"/><path d="M72.4 60.6 C72.6 55.4 68.6 51.2 63.6 51.2 C62 51.2 60.4 51.6 59.1 52.4 C61.8 56 63.4 60.6 63.4 65.2 V67.6 C66.4 65.4 69.6 63 72.4 60.6 Z"/><path d="M38.8 70 V59.6 C38.8 53 43.8 48 50 48 C56.2 48 61.2 53 61.2 59.6 V70 L50 76 Z"/></g></svg>`;
   const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
 
 
@@ -114,8 +112,9 @@
   /** Требование к паролю — совпадает с проверкой на сервере (backend/src/Core/Auth.php: PW_RULE). */
   const PW_RULE = 'Пароль должен содержать не менее 8 символов, включая буквы и цифры';
   const pwProblem = (p) => (!p || p.length < 8 || !/\d/.test(p) || !/\p{L}/u.test(p)) ? PW_RULE : null;
-  /** Профбилет: ровно 9 цифр с ведущими нулями. */
-  const ticketNo = (t) => { const d = String(t || '').replace(/\D/g, ''); return d ? d.padStart(9, '0').slice(-9) : ''; };
+  /** Профбилет «01 01 000001»: код Профсоюза, код региона, порядковый номер (поправки 14.12). Прочие номера — как есть. */
+  const ticketNo = (t) => { const v = String(t || '').replace(/\s+/g, ''); return /^\d{10}$/.test(v) ? `${v.slice(0, 2)} ${v.slice(2, 4)} ${v.slice(4)}` : String(t || ''); };
+  const ticketOwn = (t) => /^\d{10}$/.test(String(t || '').replace(/\s+/g, ''));
   const MEMBER_STATUS = { active: 'Действующий', pending: 'Ожидает', left: 'Выбыл', rejected: 'Отклонён' };
   const statusBadge = (s, map = STATUS) => `<span class="badge ${s}">${esc(map[s] || s)}</span>`;
 
@@ -387,21 +386,23 @@
   const csvCell = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
   /* ------------------------------ Экспорт в PDF (печать таблицы → «Сохранить как PDF») ------------------------------ */
-  const PDF_CSS = `@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;color:#111;font-size:10.5pt;margin:0}
+  const PDF_CSS = `@page{size:A4 landscape;margin:12mm}.grp{font-weight:700;font-size:12pt;margin:14px 0 6px}.grp:first-of-type{margin-top:4px}table+.grp{page-break-before:auto}*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;color:#111;font-size:10.5pt;margin:0}
     .h{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f5f63;padding-bottom:6px;margin-bottom:10px}
     .h b{font-size:15pt}.h small{color:#555;display:block;margin-top:2px}.brand{color:#0f5f63;font-weight:700;text-align:right;font-size:10pt}.brand span{display:block;color:#777;font-weight:400;font-size:8.5pt}
     table{width:100%;border-collapse:collapse}th,td{border:1px solid #c9d3d3;padding:4px 6px;vertical-align:top;text-align:left}th{background:#e8f3f2;font-weight:600}
     td.r,th.r{text-align:right;white-space:nowrap}tr{page-break-inside:avoid}tfoot td{font-weight:700;background:#f5f8f8}.sum{margin-top:8px;color:#333}.foot{margin-top:10px;color:#777;font-size:8.5pt}`;
   /** Таблица в PDF: открывается диалог печати, где выбирается «Сохранить как PDF». columns: [{label, right}] */
-  function exportPdf(title, { subtitle = '', columns, rows, total = null, note = '' }) {
+  /** groups: [{ title, rows }] — отдельная таблица под заголовком (например, по организациям: название над таблицей, а не колонкой). */
+  function exportPdf(title, { subtitle = '', columns, rows = [], total = null, note = '', groups = null }) {
     const now = new Date(); const stamp = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
     const th = columns.map((c) => `<th class="${c.right ? 'r' : ''}">${esc(c.label)}</th>`).join('');
     const body = rows.map((r) => `<tr>${r.map((v, i) => `<td class="${columns[i] && columns[i].right ? 'r' : ''}">${esc(v ?? '')}</td>`).join('')}</tr>`).join('');
     const tf = total ? `<tfoot><tr>${total.map((v, i) => `<td class="${columns[i] && columns[i].right ? 'r' : ''}">${esc(v ?? '')}</td>`).join('')}</tr></tfoot>` : '';
     const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PDF_CSS}</style></head><body>
       <div class="h"><div><b>${esc(title)}</b>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</div><div class="brand">Kasipodak<span>Цифровая система Профсоюза</span></div></div>
-      <table><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${columns.length}">Нет данных</td></tr>`}</tbody>${tf}</table>
-      ${note ? `<div class="sum">${esc(note)}</div>` : ''}<div class="foot">Сформировано ${stamp} · записей: ${rows.length}</div></body></html>`;
+      ${groups ? groups.map((g) => `<div class="grp">${esc(g.title)}</div><table><thead><tr>${th}</tr></thead><tbody>${g.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${columns[i] && columns[i].right ? 'r' : ''}">${esc(v ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('') || '<p>Нет данных</p>'
+        : `<table><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${columns.length}">Нет данных</td></tr>`}</tbody>${tf}</table>`}
+      ${note ? `<div class="sum">${esc(note)}</div>` : ''}<div class="foot">Сформировано ${stamp} · записей: ${groups ? groups.reduce((n, g) => n + g.rows.length, 0) : rows.length}</div></body></html>`;
     const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
     document.body.appendChild(f);
     f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
@@ -811,7 +812,7 @@
 
   Object.assign(App, {
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
-    STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
+    STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, ticketOwn, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
     state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
     chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, exportPdf, writeXlsx, readXlsx, excelDate, viewPdf, go, homeRoute, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,

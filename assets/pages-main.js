@@ -202,7 +202,7 @@
             <label class="check"><input type="checkbox" name="previous_member" data-prev> Я ранее состоял(а) в Профсоюзе (в другой организации образования)</label>
             <div class="form-grid mt-16" data-prev-fields hidden>
               <div class="field"><label>Дата первого вступления в Профсоюз</label><input class="input" type="date" name="union_joined_at" max="${new Date().toISOString().slice(0, 10)}"></div>
-              <div class="field"><label>№ прежнего профбилета <span class="subtle">(если есть)</span></label><input class="input num" name="previous_ticket" maxlength="12" inputmode="numeric" placeholder="9 цифр, например 000012345"></div>
+              <div class="field"><label>№ прежнего профбилета <span class="subtle">(если есть)</span></label><input class="input" name="previous_ticket" maxlength="20" autocomplete="off"></div>
               <p class="hint full">Дата нужна, чтобы стаж членства не прерывался — это важно при оказании материальной помощи. Профком проверит сведения при приёме.</p>
             </div>
           </fieldset>
@@ -315,7 +315,7 @@
     },
   };
   /* Электронный профсоюзный билет: вверху — логотип и название платформы Kasipodak, справа — официальный
-     логотип РК Профсоюза (файл assets/img/rk-union-logo.png). Номер — ровно 9 цифр. */
+     логотип РК Профсоюза (файл assets/img/rk-union-logo.png). Номер — «01 01 000001». */
   const UNION_LOGO = (window.KS_CONFIG && window.KS_CONFIG.unionLogo) || '';
   // орнамент «қошқар мүйіз» для левой полосы билета
   const ORN = (() => { const curl = (y) => `<g transform="translate(31 ${y})"><path d="M0 0c0-9 10-12 13-6 2 4-2 8-6 6"/><path d="M0 0c0-9-10-12-13-6-2 4 2 8 6 6"/><path d="M0 0v16"/><path d="M0 16c0 9 10 12 13 6 2-4-2-8-6-6"/><path d="M0 16c0 9-10 12-13 6-2-4 2-8 6-6"/></g>`;
@@ -414,7 +414,7 @@
           <div class="card card-pad stack" style="gap:10px"><b>Заявления по утверждённым формам</b>
             <button class="btn btn-block btn-wrap" data-doc="join">${icon('file')}<span>Заявление о вступлении в Профсоюз</span></button>
             <button class="btn btn-block btn-wrap" data-doc="dues">${icon('percent')}<span>Заявление на удержание членских профсоюзных взносов</span></button></div>
-          ${d.history && d.history.length ? `<div class="card"><div class="card-head"><h3>История членства</h3></div><div class="card-body"><div class="timeline">${d.history.map((h) => `<div class="tl-item"><span class="tl-dot ${h.event === 'joined' ? 'approved' : h.event === 'left' || h.event === 'rejected' ? 'rejected' : 'pending'}">${icon(h.event === 'joined' ? 'check' : h.event === 'left' ? 'logout' : 'plus')}</span><div><div class="t">${esc({ applied: 'Заявление', joined: 'Принят(а)', left: 'Выбыл(а)', rejected: 'Отклонено', transferred: 'Перевод' }[h.event] || h.event)}</div><div class="s">${dateRu(h.created_at)}</div>${h.note ? `<div class="c">${esc(h.note)}</div>` : ''}</div></div>`).join('')}</div></div></div>` : ''}
+          ${d.history && d.history.length ? `<div class="card"><div class="card-head"><h3>История членства</h3></div><div class="card-body"><div class="timeline">${d.history.map((h) => `<div class="tl-item"><span class="tl-dot ${h.event === 'joined' ? 'approved' : h.event === 'left' || h.event === 'rejected' ? 'rejected' : 'pending'}">${icon(h.event === 'joined' ? 'check' : h.event === 'left' ? 'logout' : 'plus')}</span><div><div class="t">${esc({ applied: 'Заявление', joined: 'Принят(а)', left: 'Выбыл(а)', rejected: 'Отклонено', transferred: 'Перевод', ticket: 'Профбилет' }[h.event] || h.event)}</div><div class="s">${dateRu(h.created_at)}</div>${h.note ? `<div class="c">${esc(h.note)}</div>` : ''}</div></div>`).join('')}</div></div></div>` : ''}
         </div>
       </div>`;
     },
@@ -655,7 +655,7 @@
       const q = rqState.q.toLowerCase();
       const list = d.items.filter((r) => !q || (r.applicant + ' ' + reqTitle(r) + ' ' + r.id).toLowerCase().includes(q));
       const years = [...new Set([new Date().getFullYear(), ...(d.years || [])])].sort((a, b) => b - a);
-      const row = (r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div></div>${reqBadge(r)}</a>`;
+      const row = (r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div>${r.reviewed_note && r.user_id === me().id ? `<div class="s ${r.status === 'rejected' ? 'text-danger' : 'text-success'}" style="margin-top:4px;white-space:normal">${icon(r.status === 'rejected' ? 'alert' : 'check-circle', 'i-sm')} ${esc(r.reviewed_note)}</div>` : ''}</div>${reqBadge(r)}</a>`;
       const byYear = !org || rqState.year ? null : list.reduce((a, r) => { const y = r.created_at.slice(0, 4); (a[y] = a[y] || []).push(r); return a; }, {});
       return `${head(org ? 'Заявки членов профсоюза' : 'Мои заявки', org ? 'Рассмотрение заявок на материальную помощь и заявлений' : 'Материальная помощь, заявления и их статусы', u.member_status === 'active' ? `<a class="btn btn-primary" href="#/requests/new">${icon('plus')}Новая заявка</a>` : '')}
       ${can('requests.review') || can('requests.final') ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}

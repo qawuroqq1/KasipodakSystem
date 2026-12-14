@@ -41,7 +41,7 @@ def check(name, fn):
     try:
         fn(); passed += 1; print('  ✓', name)
     except Exception as e:
-        failed += 1; print('  ✗', name, '—', e)
+        failed += 1; print('  ✗', name, '—', repr(e)); import traceback, os; os.environ.get('KS_TB') and traceback.print_exc()
 
 PDF = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
 S = {}
@@ -110,11 +110,11 @@ def t_register():
     r = reg('city@test.kz', '+77010000002', S['A'], 'Городская', 'Админ')
     S['city_id'] = r['user']['id']
     assert r['user']['member_status'] == 'pending' and r['user']['position']['category'] == 'Основной персонал'
-    assert re.fullmatch(r'\d{9}', r['user']['ticket_number'] or ''), r['user']   # профбилет — 9 цифр сразу при регистрации
+    assert re.fullmatch(r'0101\d{6}', r['user']['ticket_number'] or ''), r['user']   # профбилет «01 01 000001»: Профсоюз 01, Астана 01, номер — сразу при регистрации
     S['m1'] = reg('m1@test.kz', '+77010000011', S['A'], 'Ахметова', 'Айгуль', birth='1988-%02d-10' % 1)['user']['id']
     S['m2'] = reg('m2@test.kz', '+77010000012', S['B'], 'Борисова', 'Дана')['user']['id']
     S['m3'] = reg('m3@test.kz', '+77010000013', S['C'], 'Алматинская', 'Сауле')['user']['id']
-    S['m4'] = reg('m4@test.kz', '+77010000014', S['A'], 'Касымова', 'Жанар', previous_member=True, previous_ticket='999999999', union_joined_at='2015-09-01')['user']['id']
+    S['m4'] = reg('m4@test.kz', '+77010000014', S['A'], 'Касымова', 'Жанар', previous_member=True, previous_ticket='01 01 999999', union_joined_at='2015-09-01')['user']['id']
     assert call('POST', '/auth/register', {'email': 'm1@test.kz'})[0] == 422
     s, _ = call('POST', '/auth/register', dict(last_name='Дубль', first_name='Тест', birth_date='1990-01-01', email='m1@test.kz', phone='+77019999999', password='Secret123', organization_id=S['A'], organization_type_id=2, registry_category_id=1, position_id=1, consent=True))
     assert s == 409
@@ -122,7 +122,7 @@ def t_register():
     import concurrent.futures as cf
     def one(i): return reg(f'par{i}@test.kz', '+7701555%04d' % i, S['A'], 'Параллельная', 'Тест')['user']['ticket_number']
     with cf.ThreadPoolExecutor(6) as ex: nums = list(ex.map(one, range(6)))
-    assert len(set(nums)) == 6 and all(re.fullmatch(r'\d{9}', n) for n in nums), nums
+    assert len(set(nums)) == 6 and all(re.fullmatch(r'0101\d{6}', n) for n in nums), nums
 check('регистрация ЧП: статус «ожидает», «Персонал по реестру» из категории должности, дубль email → 409', t_register)
 
 def t_approve_and_roles():
@@ -138,7 +138,7 @@ def t_city_scope():
     call('POST', f'/members/{S["m1"]}/approve', {}, c, expect=200)
     call('POST', f'/members/{S["m2"]}/approve', {}, c, expect=200)
     r = call('POST', f'/members/{S["m4"]}/approve', {'use_previous_ticket': True}, c, expect=200)[1]
-    assert r['ticket_number'] == '999999999', r   # прежний билет восстановлен (один на всю жизнь)
+    assert r['ticket_number'] == '0101999999', r   # прежний билет восстановлен (один на всю жизнь)
     assert call('POST', f'/members/{S["m3"]}/approve', {}, c)[0] == 404       # Алматы — вне зоны
     assert call('GET', f'/members/{S["m3"]}', token=c)[0] == 404
     items = call('GET', '/members?per_page=100', token=c, expect=200)[1]['items']
@@ -228,7 +228,7 @@ def t_profile():
     assert p['phone'] == '+77010000099' and p['registry_category'] == 'Управленческий персонал', p
     assert call('PATCH', '/profile', {'email': 'm1@test.kz'}, t)[0] == 409
     pr = call('GET', '/profile', token=t, expect=200)[1]['profile']
-    assert pr['birth_date'] and pr['organization_full'] == 'Тестовая школа А' and pr['ticket_number'] == '999999999'
+    assert pr['birth_date'] and pr['organization_full'] == 'Тестовая школа А' and pr['ticket_number'] == '0101999999'
 check('профиль: ФИО/дату рождения меняет только Профком, контакты и должность — сам, «Персонал по реестру» пересчитывается', t_profile)
 
 def t_requests():
@@ -316,7 +316,7 @@ def t_statements():
     rid3 = call('POST', '/requests', {'type': 'join'}, tj2, files=st, expect=200)[1]['id']
     call('POST', f'/requests/{rid3}/status', {'status': 'approved'}, ppo, expect=200)
     me2 = call('GET', '/auth/me', token=tj2)[1]['user']
-    assert me2['member_status'] == 'active' and re.fullmatch(r'\d{9}', me2['ticket_number'] or ''), me2
+    assert me2['member_status'] == 'active' and re.fullmatch(r'\d{10}', me2['ticket_number'] or ''), me2
     assert call('POST', '/requests', {'type': 'join'}, tj2)[0] == 422                    # уже член Профсоюза
     # заявление на удержание взносов: профком подтверждает
     rid4 = call('POST', '/requests', {'type': 'dues'}, tj2, files=st, expect=200)[1]['id']
@@ -482,6 +482,32 @@ def t_exclude_rejoin():
     r = call('POST', f'/members/{S["m2"]}/approve', {}, S['ppo'], expect=200)[1]
     assert r['ticket_number'] == me['ticket_number']
 check('выход и повторное вступление: профбилет сохраняется пожизненно', t_exclude_rejoin)
+
+def t_corrections_14_12():
+    rep, city = S['rep'], S['city']
+    # номер профбилета: код региона — по организации (Алматы → 02)
+    alm = call('GET', '/members?q=Алматинская', token=rep, expect=200)[1]['items'][0]
+    assert re.fullmatch(r'0102\d{6}', alm['ticket_number'] or ''), alm
+    # прежний билет старой нумерации (с буквами) принимается как есть и не подменяет билет ЦСП
+    u = reg('old14@test.kz', '+77010001414', S['A'], 'Старобилетная', 'Айгуль', previous_member=True, previous_ticket='ab-12 345', union_joined_at='2012-09-01')['user']
+    assert re.fullmatch(r'0101\d{6}', u['ticket_number']), u
+    r = call('POST', f'/members/{u["id"]}/approve', {'use_previous_ticket': True}, city, expect=200)[1]
+    assert r['ticket_number'] == u['ticket_number'], r
+    # новые роли ППО назначает Горком
+    roles = {x['code']: x['name'] for x in call('GET', '/roles', token=city, expect=200)[1]['roles']}
+    assert roles['ppo_admin'] == 'Председатель Профкома' and {'ppo_committee', 'revision_chair', 'revision_member', 'labor_inspector'} <= set(roles), roles
+    call('POST', '/role-assignments', {'user_id': u['id'], 'role': 'revision_chair', 'scope_type': 'organization', 'scope_id': S['A']}, city, expect=200)
+    # «Удалить Профком»: без перевода членов — 409; с переводом — члены переходят, организация скрыта
+    o = call('POST', '/organizations', {'name': 'Закрываемая школа', 'type_id': 2, 'territory_id': S['ast_city']}, rep, expect=200)[1]['id']; S['org_types'][o] = 2
+    v = reg('close14@test.kz', '+77010001415', o, 'Переводная', 'Дана')['user']
+    assert call('DELETE', f'/organizations/{o}', {}, city)[0] == 409
+    assert call('DELETE', f'/organizations/{o}', {}, S['ppo'])[0] == 403
+    r = call('DELETE', f'/organizations/{o}', {'transfer_to': S['B']}, city, expect=200)[1]
+    assert r['moved'] == 1, r
+    assert all(x['id'] != o for x in call('GET', '/organizations', token=city, expect=200)[1]['items'])
+    m = call('GET', f'/members/{v["id"]}', token=city, expect=200)[1]
+    assert (m.get('member') or m).get('organization_id') == S['B'], m
+check('поправки 14.12: профбилет «01 01 000001» с кодом региона, старые билеты с буквами, роли Профкома, удаление Профкома с переводом членов', t_corrections_14_12)
 
 print(f'\nИтого: {passed} пройдено, {failed} с ошибками')
 sys.exit(1 if failed else 0)

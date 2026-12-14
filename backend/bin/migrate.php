@@ -60,7 +60,12 @@ $roles = [
     'member' => ['Член профсоюза', 0, 'organization', ['content.view', 'birthdays.view']],
     // Финансы ППО ведёт председатель: отдельная роль «Финансовый пользователь» упразднена (поправки заказчика 01.12.2026)
     // Поправки 13.12: структуру видит и роли назначает только Горком (и выше); ППО загружает членов из Excel; Горком видит финансы ППО
-    'ppo_admin' => ['Председатель / администратор ППО', 2, 'organization', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage']],
+    'ppo_admin' => ['Председатель Профкома', 2, 'organization', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage']],
+    // Поправки 14.12: роли ППО, которые назначает Горком. Права — только просмотр (решения по заявкам и финансы ведёт Председатель Профкома)
+    'ppo_committee' => ['Член Профкома', 1, 'organization', ['members.view', 'birthdays.view', 'content.view', 'analytics.view']],
+    'revision_chair' => ['Председатель Ревизионной комиссии Профкома', 1, 'organization', ['members.view', 'birthdays.view', 'content.view', 'analytics.view', 'finance.view']],
+    'revision_member' => ['Член Ревизионной комиссии Профкома', 1, 'organization', ['birthdays.view', 'content.view', 'finance.view']],
+    'labor_inspector' => ['Технический инспектор по охране труда', 1, 'organization', ['members.view', 'birthdays.view', 'content.view']],
     'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit']],
     'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
 ];
@@ -86,21 +91,21 @@ foreach (['finance'] as $code) {
 }
 echo "✓ роли и права\n";
 
-/* ------------------------------------------------------------ Профбилеты: 9 цифр без префикса */
-// Старые номера вида «ПБ-0000123» переводятся в «000000123»; номер за человеком сохраняется
-foreach (Db::all("SELECT user_id, ticket_number FROM user_profiles WHERE ticket_number IS NOT NULL") as $r) {
-    $norm = \KS\Core\Tickets::normalize($r['ticket_number']);
-    if (!$norm || $norm === $r['ticket_number']) continue;
-    if (Db::value('SELECT user_id FROM user_profiles WHERE ticket_number = ? AND user_id <> ?', [$norm, $r['user_id']])) { echo "! билет {$r['ticket_number']} не переведён: номер $norm занят\n"; continue; }
-    Db::update('user_profiles', ['ticket_number' => $norm], 'user_id = ?', [$r['user_id']]);
+/* ------------------------------------------------------------ Профбилеты: «01 01 000001» (поправки 14.12.2026) */
+// Номера старого формата (9 цифр, «ПБ-…») переводятся в новый: код Профсоюза + код региона организации + порядковый номер.
+// Порядок выдачи сохраняется (по старому номеру); номер остаётся за человеком.
+$oldTickets = Db::all("SELECT user_id, organization_id, ticket_number FROM user_profiles WHERE ticket_number IS NOT NULL ORDER BY ticket_number, user_id");
+$moved = 0;
+foreach ($oldTickets as $r) {
+    if (\KS\Core\Tickets::own($r['ticket_number']) === $r['ticket_number']) continue;
+    $new = \KS\Core\Tickets::issue((int) $r['user_id'], (int) $r['organization_id'] ?: null);
+    Db::update('user_profiles', ['ticket_number' => $new], 'user_id = ?', [$r['user_id']]);
+    Db::insert('membership_history', ['user_id' => (int) $r['user_id'], 'organization_id' => (int) $r['organization_id'], 'event' => 'ticket', 'note' => "Профбилет {$r['ticket_number']} → $new (новая нумерация)", 'created_at' => Db::now()]);
+    $moved++;
 }
-// Счётчик новых номеров начинается после максимального уже выданного
-$maxTicket = 0;
-foreach (Db::all('SELECT ticket_number FROM user_profiles WHERE ticket_number IS NOT NULL') as $r) if (ctype_digit((string) $r['ticket_number'])) $maxTicket = max($maxTicket, (int) $r['ticket_number']);
-if ($maxTicket > (int) Db::value('SELECT COALESCE(MAX(id), 0) FROM ticket_numbers')) Db::insert('ticket_numbers', ['id' => $maxTicket, 'user_id' => null, 'created_at' => Db::now()]);
-// Заявления, ожидающие приёма, тоже получают номер (раньше номер выдавался только при приёме)
-foreach (Db::all("SELECT user_id FROM user_profiles WHERE ticket_number IS NULL AND member_status = 'pending'") as $r) Db::update('user_profiles', ['ticket_number' => \KS\Core\Tickets::issue((int) $r['user_id'])], 'user_id = ?', [$r['user_id']]);
-echo "✓ профбилеты (9 цифр)\n";
+// Заявления, ожидающие приёма, тоже получают номер
+foreach (Db::all("SELECT user_id, organization_id FROM user_profiles WHERE ticket_number IS NULL AND member_status = 'pending'") as $r) Db::update('user_profiles', ['ticket_number' => \KS\Core\Tickets::issue((int) $r['user_id'], (int) $r['organization_id'])], 'user_id = ?', [$r['user_id']]);
+echo "✓ профбилеты (01 01 000001)" . ($moved ? ", переведено в новый формат: $moved" : '') . "\n";
 
 /* ------------------------------------------------------------ Справочники из документов профсоюза */
 $ref = json_decode(file_get_contents(dirname(__DIR__) . '/database/seeds/reference.json'), true);
