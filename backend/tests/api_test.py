@@ -51,7 +51,7 @@ def login(login_, pw='Secret123'):
 
 def reg(email, phone, org, last, first, birth='1990-03-15', pos=None, **extra):
     ref = S['ref']
-    pos = pos or next(p['id'] for p in ref['positions'] if p['name'] == 'Учителя всех специальностей')
+    pos = pos or next(p['id'] for p in ref['positions'] if p['name'] == 'Учитель математики')
     otype = S['org_types'][org]
     cat = next(p['category_id'] for p in ref['positions'] if p['id'] == pos)
     body = dict(last_name=last, first_name=first, middle_name='Тестовна', birth_date=birth, email=email, phone=phone, password='Secret123',
@@ -65,9 +65,9 @@ check('сервер отвечает', t_health)
 
 def t_ref():
     s, r = call('GET', '/ref', expect=200)
-    assert len(r['positions']) == 241 and len(r['organization_types']) == 10 and len(r['aid_types']) == 4
+    assert len(r['positions']) == 272 and not any(p['name'] == 'Учителя всех специальностей' for p in r['positions']) and r['positions'][37]['name'] == 'Педагог группы предшкольной подготовки' and len(r['organization_types']) == 10 and len(r['aid_types']) == 4
     S['ref'] = r
-check('справочники: 241 должность, 10 видов организаций, 4 вида помощи', t_ref)
+check('справочники: 272 должности (учителя по предметам), 10 видов организаций, 4 вида помощи', t_ref)
 
 def t_setup():
     S['rep'] = login('rep@test.kz')
@@ -155,7 +155,7 @@ check('город видит и управляет только Астаной (
 def t_republic():
     rep = S['rep']
     root = call('GET', '/structure', token=rep, expect=200)[1]
-    assert len(root['children']) == 20, len(root['children'])
+    assert len([n for n in root['children'] if n['kind'] != 'branches']) == 20 and sum(n['kind'] == 'branches' for n in root['children']) == 1, len(root['children'])
     ast = next(n for n in root['children'] if n['name'] == 'Астана')
     assert ast['organizations'] >= 3 and ast['members'] >= 3, ast
     call('POST', f'/members/{S["m3"]}/approve', {}, rep, expect=200)
@@ -508,6 +508,17 @@ def t_corrections_14_12():
     m = call('GET', f'/members/{v["id"]}', token=city, expect=200)[1]
     assert (m.get('member') or m).get('organization_id') == S['B'], m
 check('поправки 14.12: профбилет «01 01 000001» с кодом региона, старые билеты с буквами, роли Профкома, удаление Профкома с переводом членов', t_corrections_14_12)
+
+def t_corrections_16_12():
+    # Горком не видит роль и права Республиканского профсоюза; республика видит всё
+    codes = {r['code'] for r in call('GET', '/roles', token=S['city'], expect=200)[1]['roles']}
+    assert 'republic_admin' not in codes and 'city_admin' in codes, codes
+    assert 'republic_admin' in {r['code'] for r in call('GET', '/roles', token=S['rep'], expect=200)[1]['roles']}
+    # раздел «Филиалы» в структуре и добавление филиала
+    roots = call('GET', '/structure', token=S['rep'], expect=200)[1]['children']
+    br = next(t for t in roots if t['kind'] == 'branches')
+    call('POST', '/territories', {'name': 'Филиал ЦК (тест)', 'level': 'city', 'kind': 'branch', 'parent_id': br['id']}, S['rep'], expect=200)
+check('поправки 16.12: Горкому не видна роль Республиканского профсоюза; раздел «Филиалы» в структуре', t_corrections_16_12)
 
 print(f'\nИтого: {passed} пройдено, {failed} с ошибками')
 sys.exit(1 if failed else 0)

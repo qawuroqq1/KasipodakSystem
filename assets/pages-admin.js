@@ -23,7 +23,11 @@
   }
   async function zoneOrgs() { const uid = me() && me().id; if (!ORG_CACHE.list || ORG_CACHE.uid !== uid) { ORG_CACHE.list = (await API.get('/organizations')).items; ORG_CACHE.uid = uid; } return ORG_CACHE.list; }
   const orgOptions = (list, sel) => list.map((o) => `<option value="${o.id}" ${+sel === o.id ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('');
-  const KIND = { oblast: 'Область', city_republican: 'Город республиканского значения', city_regional: 'Город', city_district: 'Город районного значения', district: 'Район' };
+  const KIND = { oblast: 'Область', city_republican: 'Город республиканского значения', city_regional: 'Город', city_district: 'Город районного значения', district: 'Район', branches: 'Филиалы ЦК', branch: 'Филиал' };
+  /** Коды регионов — как в номерах профбилетов (поправки 14.12); по ним упорядочен перечень Обкомов, «Филиалы» — в конце. */
+  const REGION_CODE = { 'Астана': '01', 'Алматы': '02', 'Шымкент': '03', 'Абайская область': '04', 'Акмолинская область': '05', 'Актюбинская область': '06', 'Алматинская область': '07', 'Атырауская область': '08', 'Западно-Казахстанская область': '09', 'Жамбылская область': '10',
+    'Жетысуская область': '11', 'Карагандинская область': '12', 'Костанайская область': '13', 'Кызылординская область': '14', 'Мангистауская область': '15', 'Павлодарская область': '16', 'Северо-Казахстанская область': '17', 'Туркестанская область': '18', 'Улытауская область': '19', 'Восточно-Казахстанская область': '20' };
+  const regionOrder = (t) => (t.kind === 'branches' ? 900 : REGION_CODE[t.name] ? +REGION_CODE[t.name] : 500);
 
   /* ================================================================
      Дни рождения
@@ -46,7 +50,7 @@
         <div class="card"><div class="toolbar" style="gap:10px">
           <div class="row" style="gap:4px"><button class="icon-btn" data-m="-1" aria-label="Предыдущий месяц">${icon('chevron-left')}</button><b class="month-title">${MONTHS_NOM[m - 1]}</b><button class="icon-btn" data-m="1" aria-label="Следующий месяц">${icon('chevron-right')}</button>${!isCur ? `<button class="btn btn-sm btn-ghost" data-today>Текущий месяц</button>` : ''}</div>
           <span style="flex:1"></span>
-          ${d.orgs && d.orgs.length > 1 ? `<select class="select" data-org><option value="">Все организации</option>${orgOptions(d.orgs, bdState.org)}</select>` : ''}
+          ${d.orgs && d.orgs.length > 1 ? `<select class="select" data-org data-search><option value="">Все организации</option>${orgOptions(d.orgs, bdState.org)}</select>` : ''}
           <div class="input-icon">${icon('search')}<input class="input" data-q placeholder="Поиск по имени" value="${esc(bdState.q)}"></div>
           <div class="segmented"><button class="${bdState.view === 'calendar' ? 'active' : ''}" data-view="calendar">${icon('calendar', 'i-sm')}</button><button class="${bdState.view === 'list' ? 'active' : ''}" data-view="list">${icon('menu', 'i-sm')}</button></div>
         </div>
@@ -96,7 +100,7 @@
       <div class="card"><div class="toolbar">
         <div class="segmented">${[['', 'Все'], ['active', 'Действующие'], ['pending', 'Ожидают'], ['left', 'Выбывшие']].map(([k, l]) => `<button class="${mbState.status === k ? 'active' : ''}" data-st="${k}">${l}${k && c[k] ? ` <span class="cnt">${c[k]}</span>` : ''}</button>`).join('')}</div>
         <span style="flex:1"></span>
-        ${d.orgs.length > 1 ? `<select class="select" data-org><option value="">Все организации</option>${orgOptions(d.orgs, mbState.org)}</select>` : ''}
+        ${d.orgs.length > 1 ? `<select class="select" data-org data-search><option value="">Все организации</option>${orgOptions(d.orgs, mbState.org)}</select>` : ''}
         <select class="select" data-cat><option value="">Персонал по реестру: все</option>${ref().position_categories.map((x) => `<option value="${x.id}" ${+mbState.cat === x.id ? 'selected' : ''}>${esc(x.name_ru)}</option>`).join('')}</select>
         <div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО, телефон, email, № билета" value="${esc(mbState.q)}"></div>
       </div>
@@ -260,6 +264,7 @@
     load: (ctx) => API.get('/structure', { territory_id: ctx.query.t }),
     render(ctx, d) {
       const node = d.node; const title = node ? node.name : 'Структура профсоюза';
+      if (!node) d.children = [...d.children].sort((a, b) => regionOrder(a) - regionOrder(b) || String(a.name).localeCompare(String(b.name), 'ru'));
       const totals = node || d.children.reduce((a, c) => ({ organizations: a.organizations + c.organizations, members: a.members + c.members }), { organizations: d.organizations.length, members: d.organizations.reduce((s, o) => s + +o.members, 0) });
       return `${head(title, node ? KIND[node.kind] || '' : 'Республика → области и города → районы → организации образования → члены профсоюза',
         `${d.can_manage ? `<button class="btn" data-addt>${icon('plus')}${node ? 'Добавить уровень' : 'Добавить регион'}</button>` : ''}${node && d.can_manage_orgs ? `<button class="btn btn-primary" data-addo>${icon('building')}Добавить организацию</button>` : ''}`)}
@@ -269,7 +274,7 @@
         <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--blue-soft);color:var(--blue)">${icon('users')}</span>Членов профсоюза</div><div class="stat-value">${totals.members}</div></div>
         <div class="card stat"><div class="stat-label"><span class="stat-icon" style="background:var(--amber-soft);color:var(--amber)">${icon('tree')}</span>Вложенных уровней</div><div class="stat-value">${d.children.length}</div></div>
       </div>
-      ${d.children.length ? `<div class="section-title">${node ? 'Входит в состав' : 'Регионы'}</div><div class="tree-grid">${d.children.map((c) => `<a class="tree-node" href="#/structure?t=${c.id}"><div class="row-between"><span class="tag">${esc(KIND[c.kind] || c.level)}</span>${c.children ? `<span class="subtle" style="font-size:12px">${c.children} ${plural(c.children, 'уровень', 'уровня', 'уровней')}</span>` : ''}</div><b>${esc(c.name)}</b><div class="tree-stats"><span>${icon('building', 'i-sm')}${c.organizations}</span><span>${icon('users', 'i-sm')}${c.members}</span></div>${d.can_manage ? `<span class="tree-act" data-del-t="${c.id}" title="Удалить пустой уровень">${icon('trash', 'i-sm')}</span>` : ''}</a>`).join('')}</div>` : ''}
+      ${d.children.length ? `<div class="section-title">${node ? 'Входит в состав' : 'Обкомы и Горкомы — по кодам регионов'}</div><div class="tree-grid">${d.children.map((c) => `<a class="tree-node" href="#/structure?t=${c.id}"><div class="row-between"><span class="tag" style="white-space:nowrap">${!node && REGION_CODE[c.name] ? `<b class="num">${REGION_CODE[c.name]}</b>&nbsp;· ` : ''}${esc(!node ? ({ oblast: 'Обком', city_republican: 'Горком', branches: 'Филиалы ЦК' }[c.kind] || KIND[c.kind] || c.level) : KIND[c.kind] || c.level)}</span>${c.children ? `<span class="subtle" style="font-size:12px">${c.children} ${plural(c.children, 'уровень', 'уровня', 'уровней')}</span>` : ''}</div><b>${esc(c.name)}</b><div class="tree-stats"><span>${icon('building', 'i-sm')}${c.organizations}</span><span>${icon('users', 'i-sm')}${c.members}</span></div>${d.can_manage ? `<span class="tree-act" data-del-t="${c.id}" title="Удалить пустой уровень">${icon('trash', 'i-sm')}</span>` : ''}</a>`).join('')}</div>` : ''}
       ${d.organizations.length || node ? `<div class="card mt-16"><div class="card-head"><h3>Организации образования${node ? ' — ' + esc(node.name) : ''}</h3></div>
         <div class="table-wrap mt-8"><table class="table"><thead><tr><th>Организация</th><th class="hide-m">Вид</th><th>Членов</th><th class="hide-m">Ожидают</th><th></th></tr></thead><tbody>
         ${d.organizations.map((o) => `<tr class="clickable" data-org="${o.id}"><td><div class="t" style="font-weight:550">${esc(o.name)}</div></td><td class="hide-m subtle">${esc(o.type_name)}</td><td class="num">${o.members}</td><td class="hide-m num">${+o.pending ? `<span class="badge pending">${o.pending}</span>` : '—'}</td><td style="text-align:right">${icon('chevron-right', 'subtle')}</td></tr>`).join('') || `<tr><td colspan="5">${empty('building', 'Организаций на этом уровне нет', node && d.can_manage_orgs ? 'Добавьте организацию или откройте вложенный уровень' : 'Откройте вложенный уровень')}</td></tr>`}
@@ -355,7 +360,7 @@
         f.address = [f.street.trim(), f.house.trim() ? '№ ' + f.house.trim().replace(/^№\s*/, '') : ''].filter(Boolean).join(', '); delete f.street; delete f.house; try { o ? await API.patch('/organizations/' + o.id, f) : await API.post('/organizations', f); ORG_CACHE.list = null; close(); toast(o ? 'Изменения сохранены' : 'Организация добавлена'); refresh(); } catch (e) { showErrors(form, e); } }) });
   }
   function addTerritory(node) {
-    const lv = !node ? [['region', 'oblast', 'Область'], ['region', 'city_republican', 'Город республиканского значения']] : node.level === 'region' ? [['city', 'city_regional', 'Город'], ['district', 'district', 'Район']] : [['district', 'district', 'Район'], ['city', 'city_district', 'Город районного значения']];
+    const lv = !node ? [['region', 'oblast', 'Область'], ['region', 'city_republican', 'Город республиканского значения']] : node.kind === 'branches' ? [['city', 'branch', 'Филиал']] : node.kind === 'branch' ? [['district', 'district', 'Подразделение']] : node.level === 'region' ? [['city', 'city_regional', 'Город'], ['district', 'district', 'Район']] : [['district', 'district', 'Район'], ['city', 'city_district', 'Город районного значения']];
     openModal({ title: node ? 'Новый уровень в «' + node.name + '»' : 'Новый регион', body: `<form class="stack" data-f><div class="field"><label>Тип</label><select class="select" name="t">${lv.map(([l, k, n]) => `<option value="${l}:${k}">${n}</option>`).join('')}</select></div><div class="field"><label>Название</label><input class="input" name="name" placeholder="Например, район Есиль"></div></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Добавить</button>`,
       onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => { const form = $('[data-f]', m); const [level, kind] = form.t.value.split(':'); try { await API.post('/territories', { name: form.name.value, level, kind, parent_id: node ? node.id : null }); close(); toast('Уровень добавлен'); refresh(); } catch (e) { showErrors(form, e); } }) });
@@ -387,7 +392,7 @@
       const districts = d.districts;
       const shown = d.orgs.filter((o) => !pkState.district || +o.territory_id === +pkState.district);
       const picker = d.upper ? `<div class="card card-pad row wrap" style="gap:10px;margin-bottom:16px"><div class="field" style="min-width:200px;flex:1"><label>Район</label><select class="select" data-district><option value="">Все районы</option>${districts.map(([id, n]) => `<option value="${id}" ${+pkState.district === +id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-        <div class="field" style="min-width:260px;flex:2"><label>Первичная профсоюзная организация</label><select class="select" data-org><option value="">— выберите организацию —</option>${shown.map((o) => `<option value="${o.id}" ${o.id === pkState.org ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('')}</select></div></div>` : '';
+        <div class="field" style="min-width:260px;flex:2"><label>Первичная профсоюзная организация</label><select class="select" data-org data-search><option value="">— выберите организацию —</option>${shown.map((o) => `<option value="${o.id}" ${o.id === pkState.org ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('')}</select></div></div>` : '';
       if (!d.org) return `${head('Профком', 'Профиль, члены профсоюза, заявки и финансы первичной профсоюзной организации')}${picker}<div class="card">${empty('building', 'Выберите ППО', 'Горком видит профиль, членов, заявки и финансы любой ППО своей зоны')}</div>`;
       const o = d.org.organization; const st = Object.fromEntries(d.org.stats.map((x) => [x.member_status, +x.n]));
       const chairs = d.org.admins.filter((a) => a.code === 'ppo_admin');

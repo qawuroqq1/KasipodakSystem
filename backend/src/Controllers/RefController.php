@@ -13,7 +13,7 @@ final class RefController
         return [
             'position_categories' => Db::all('SELECT id, code, name_ru, name_kz FROM position_categories ORDER BY id'),
             'positions' => array_map(static fn($p) => ['id' => (int) $p['id'], 'name' => $p['name'], 'category_id' => (int) $p['category_id'], 'group' => $p['group_label']],
-                Db::all('SELECT id, name, category_id, group_label FROM positions WHERE is_active = 1 ORDER BY category_id, id')),
+                Db::all('SELECT id, name, category_id, group_label FROM positions WHERE is_active = 1 ORDER BY category_id, sort_order, id')),
             'organization_types' => Db::all('SELECT id, name FROM organization_types ORDER BY sort, id'),
             'aid_types' => self::aidTypes(),
             'aid_rule' => self::reference()['aid_rule'],

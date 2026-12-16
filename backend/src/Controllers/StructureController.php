@@ -67,7 +67,7 @@ final class StructureController
     {
         $u = Auth::require($req);
         $d = (new V($req->body))->str('name', 'Название', true, 190, 2)->int('parent_id', 'Родительский уровень', false)
-            ->enum('level', 'Уровень', ['region', 'city', 'district'])->enum('kind', 'Тип', ['oblast', 'city_republican', 'city_regional', 'city_district', 'district'])->done();
+            ->enum('level', 'Уровень', ['region', 'city', 'district'])->enum('kind', 'Тип', ['oblast', 'city_republican', 'city_regional', 'city_district', 'district', 'branch'])->done();
         if ($d['parent_id']) {
             if (!Access::canTerritory($u, 'structure.manage', $d['parent_id'])) throw new HttpError(403, 'Нет прав на изменение этой части структуры');
             $parent = Db::one('SELECT * FROM territories WHERE id = ?', [$d['parent_id']]);

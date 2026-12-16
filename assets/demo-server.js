@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v9'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
+  const KEY = 'ks.demo.v11'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -87,7 +87,7 @@
     const FF = ['Айгуль', 'Динара', 'Гульнар', 'Асель', 'Жанар', 'Сауле', 'Мадина', 'Алия', 'Айжан', 'Назира', 'Елена', 'Ольга', 'Камила', 'Ботагоз', 'Индира', 'Татьяна', 'Ляззат', 'Анара', 'Дана', 'Аружан'];
     const FM = ['Ерлан', 'Арман', 'Нурлан', 'Данияр', 'Бауыржан', 'Тимур', 'Сергей', 'Асхат', 'Ержан', 'Руслан'];
     const LL = ['Сейткали', 'Ахметова', 'Жумабаева', 'Касымова', 'Нурпеисова', 'Абенова', 'Тулеуова', 'Иванова', 'Омарова', 'Бекова', 'Садыкова', 'Есенова', 'Калиева', 'Ким', 'Утепова', 'Байжанова', 'Смагулова', 'Рахимова', 'Искакова', 'Шарипова', 'Аманжолова', 'Досова'];
-    const commonPos = ['Учителя всех специальностей', 'Воспитатель', 'Педагог-психолог', 'Социальный педагог', 'Помощник воспитателя', 'Библиотекарь', 'Бухгалтер', 'Медицинская(ий) сестра (брат)', 'Заместитель директора', 'Педагог дополнительного образования', 'Уборщик служебных помещений', 'Повар', 'Методист', 'Учитель-логопед', 'Преподаватель', 'Сторож'];
+    const commonPos = ['Учитель начальных классов', 'Учитель математики', 'Учитель казахского языка и литературы', 'Учитель русского языка и литературы', 'Учитель английского языка', 'Учитель истории', 'Учитель физической культуры', 'Учитель биологии', 'Воспитатель', 'Педагог-психолог', 'Социальный педагог', 'Помощник воспитателя', 'Библиотекарь', 'Бухгалтер', 'Медицинская(ий) сестра (брат)', 'Заместитель директора', 'Педагог дополнительного образования', 'Уборщик служебных помещений', 'Повар', 'Методист', 'Учитель-логопед', 'Преподаватель', 'Сторож'];
     const posId = (n) => (REF.positions.find((p) => p.name === n) || REF.positions[0]).id;
     const addUser = (o) => {
       const id = d.users.length + 1;
@@ -104,8 +104,8 @@
       return id;
     };
     const thisYear = new Date().getFullYear(); const m = new Date().getMonth() + 1;
-    demo('member@demo.kz', 'Сейткали', 'Айгуль', 'Маратовна', `1991-${pad(m)}-${pad(Math.min(28, new Date().getDate() + 3))}`, 1, 'Учителя всех специальностей', '2019-09-01');
-    demo('ppo@demo.kz', 'Зейнуллина', 'Самал', 'Сериковна', '1984-03-14', 1, 'Учителя всех специальностей', '2010-09-01', { code: 'ppo_admin', scope_type: 'organization', scope_id: 1 });
+    demo('member@demo.kz', 'Сейткали', 'Айгуль', 'Маратовна', `1991-${pad(m)}-${pad(Math.min(28, new Date().getDate() + 3))}`, 1, 'Учитель начальных классов', '2019-09-01');
+    demo('ppo@demo.kz', 'Зейнуллина', 'Самал', 'Сериковна', '1984-03-14', 1, 'Учитель казахского языка и литературы', '2010-09-01', { code: 'ppo_admin', scope_type: 'organization', scope_id: 1 });
     demo('kasymova@demo.kz', 'Касымова', 'Жанар', 'Болатовна', '1987-11-02', 1, 'Бухгалтер', '2014-02-10'); // рядовой член профсоюза (отдельной финансовой роли больше нет)
     demo('city@demo.kz', 'Омаров', 'Ерлан', 'Канатович', '1979-06-21', 8, 'Методист', '2005-09-01', { code: 'city_admin', scope_type: 'territory', scope_id: T('г. Астана') });
     demo('republic@demo.kz', 'Бекова', 'Алия', 'Ерлановна', '1975-01-30', 8, 'Главный эксперт', '2001-09-01', { code: 'republic_admin', scope_type: 'global', scope_id: null });
@@ -433,7 +433,7 @@
   on('POST', '/organizations/import', (c) => { const u = me(c); need(u, 'organizations.manage'); throw new E(400, 'Импорт CSV работает на сервере. В демо-режиме он отключён.'); });
 
   // роли
-  on('GET', '/roles', (c) => { const u = me(c); return { roles: ROLES.map((r, i) => ({ id: i + 1, ...r, permissions: PERMS[r.code].map((p) => ({ code: p, name: PERM_NAMES[p] })) })), permissions: Object.entries(PERM_NAMES).map(([code, name]) => ({ code, name })), can_assign: can(u, 'roles.assign') }; });
+  on('GET', '/roles', (c) => { const u = me(c); const myLevel = Math.max(0, ...u.roles.map((r) => (ROLES.find((x) => x.code === r.code) || {}).level || 0)); return { roles: ROLES.map((r, i) => ({ id: i + 1, ...r, permissions: PERMS[r.code].map((p) => ({ code: p, name: PERM_NAMES[p] })) })).filter((r) => r.level <= myLevel), permissions: Object.entries(PERM_NAMES).map(([code, name]) => ({ code, name })), can_assign: can(u, 'roles.assign') }; });
   on('GET', '/role-assignments', (c) => { const u = me(c); need(u, 'roles.assign'); return { items: db.roles.filter((r) => r.code !== 'member' && canScope(u, 'roles.assign', r.scope_type, r.scope_id)).map((r) => { const x = db.users.find((y) => y.id === r.user_id); const R0 = ROLES.find((y) => y.code === r.code); return { id: r.id, user_id: r.user_id, full_name: fullName(x), role: R0.name, code: r.code, level: R0.level, scope_type: r.scope_type, scope_id: r.scope_id, scope_name: scopeName(r.scope_type, r.scope_id) }; }).sort((a, b) => b.level - a.level) }; });
   on('POST', '/role-assignments', (c) => {
     const u = me(c); const b = c.b; const uid = +b.user_id; if (uid === u.id) throw new E(403, 'Нельзя изменять собственные роли');

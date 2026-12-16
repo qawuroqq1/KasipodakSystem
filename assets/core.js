@@ -654,6 +654,7 @@
     content.innerHTML = `<div class="page">${page.render(ctx, data)}</div>`;
     if (sameRoute) { content.firstElementChild.style.animation = 'none'; window.scrollTo(0, scroll); }
     page.mount && page.mount(content, ctx, data);
+    content.querySelectorAll('select[data-search]').forEach(searchSelect);
     drawCharts(content);
   }
   /** Перезагрузить данные текущей страницы без мигания. */
@@ -809,6 +810,34 @@
   }
   /** Обновить данные текущего пользователя (после правки профиля, смены ролей). */
   async function reloadMe() { const r = await API.get('/auth/me'); state.user = r.user; return r.user; }
+
+  /**
+   * Выбор из длинного списка с поиском (поправки 16.12: 261 ППО — «колбаса»).
+   * Обычный <select data-search> заменяется кнопкой и окном с полем поиска; значение пишется обратно в select
+   * и вызывается 'change', поэтому существующие обработчики работают без изменений.
+   */
+  function searchSelect(sel) {
+    if (sel.dataset.enhanced || sel.options.length < 8) return;
+    sel.dataset.enhanced = '1'; sel.hidden = true;
+    const box = document.createElement('div'); box.className = 'ss'; sel.after(box);
+    const label = () => (sel.selectedOptions[0] || sel.options[0] || {}).textContent || '';
+    box.innerHTML = `<button type="button" class="select ss-btn"><span class="ss-val"></span></button><div class="ss-pop" hidden><input class="input ss-q" type="search" placeholder="Поиск по названию…" autocomplete="off"><div class="ss-list" role="listbox"></div><div class="ss-empty subtle" hidden>Ничего не найдено</div></div>`;
+    const btn = box.querySelector('.ss-btn'), pop = box.querySelector('.ss-pop'), q = box.querySelector('.ss-q'), list = box.querySelector('.ss-list'), none = box.querySelector('.ss-empty');
+    const setVal = () => { box.querySelector('.ss-val').textContent = label(); };
+    const draw = () => {
+      const f = q.value.trim().toLowerCase().replace(/ё/g, 'е');
+      const opts = [...sel.options].filter((o) => !f || o.textContent.toLowerCase().replace(/ё/g, 'е').includes(f));
+      list.innerHTML = opts.slice(0, 300).map((o) => `<button type="button" class="ss-opt ${o.value === sel.value ? 'active' : ''}" data-v="${esc(o.value)}">${esc(o.textContent)}</button>`).join('');
+      none.hidden = opts.length > 0;
+    };
+    const close = () => { pop.hidden = true; document.removeEventListener('mousedown', outside); };
+    const outside = (e) => { if (!box.contains(e.target)) close(); };
+    btn.addEventListener('click', () => { if (!pop.hidden) return close(); pop.hidden = false; q.value = ''; draw(); q.focus(); document.addEventListener('mousedown', outside); });
+    q.addEventListener('input', draw);
+    q.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.ss-opt')?.click(); } });
+    list.addEventListener('click', (e) => { const o = e.target.closest('.ss-opt'); if (!o) return; sel.value = o.dataset.v; setVal(); close(); sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    setVal();
+  }
 
   Object.assign(App, {
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,

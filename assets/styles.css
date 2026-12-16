@@ -940,3 +940,12 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .mini-stats > .card { padding: 10px 12px !important; min-width: 0; }
 .mini-stats .subtle { font-size: 11.5px !important; overflow-wrap: anywhere; }
 .text-success { color: var(--green, #15803d); } .text-danger { color: var(--rose, #be123c); }
+
+/* выбор из длинного списка с поиском */
+.ss { position: relative; min-width: 220px; }
+.ss-btn { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.ss-pop { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; width: max(100%, 380px); max-width: 92vw; background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 8px; }
+.ss-list { max-height: 320px; overflow: auto; margin-top: 6px; display: flex; flex-direction: column; }
+.ss-opt { text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; }
+.ss-opt:hover, .ss-opt.active { background: var(--gray-soft); }
+.ss-empty { padding: 8px 10px; }

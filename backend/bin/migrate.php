@@ -115,7 +115,7 @@ $upsert = static function (string $table, array $row): void {
 };
 foreach ($ref['position_categories'] as $c) $upsert('position_categories', ['id' => $c['id'], 'code' => $c['code'], 'name_ru' => $c['name_ru'], 'name_kz' => $c['name_kz']]);
 $posIds = [];
-foreach ($ref['positions'] as $p) { $upsert('positions', ['id' => $p['id'], 'name' => $p['name'], 'category_id' => $p['category_id'], 'group_label' => $p['group'], 'is_active' => 1]); $posIds[] = $p['id']; }
+foreach ($ref['positions'] as $pi => $p) { $upsert('positions', ['id' => $p['id'], 'name' => $p['name'], 'category_id' => $p['category_id'], 'group_label' => $p['group'], 'is_active' => 1, 'sort_order' => $pi + 1]); $posIds[] = $p['id']; }
 Db::run('UPDATE positions SET is_active = 0 WHERE id NOT IN (' . Db::in($posIds) . ')', $posIds);
 foreach ($ref['organization_types'] as $i => $t) $upsert('organization_types', ['id' => $t['id'], 'name' => $t['name'], 'sort' => $i]);
 echo '✓ должности: ' . count($ref['positions']) . ', виды организаций: ' . count($ref['organization_types']) . "\n";
@@ -138,6 +138,12 @@ foreach ([['г. Астана', 'район Сарайшык']] as [$cityName, $d
     $tid = Db::insert('territories', ['parent_id' => $city['id'], 'level' => 'district', 'kind' => 'district', 'name' => $districtName, 'path' => $city['path'], 'created_at' => Db::now()]);
     Db::update('territories', ['path' => $city['path'] . $tid . '/'], 'id = ?', [$tid]);
     echo "✓ добавлен $districtName\n";
+}
+// «Филиалы» (поправки 16.12): отдельный раздел структуры для филиалов ЦК (около 10–12 по РК), идёт после Обкомов
+if (!Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND kind = 'branches'")) {
+    $tid = Db::insert('territories', ['parent_id' => null, 'level' => 'region', 'kind' => 'branches', 'name' => 'Филиалы', 'path' => '/tmp/', 'created_at' => Db::now()]);
+    Db::update('territories', ['path' => '/' . $tid . '/'], 'id = ?', [$tid]);
+    echo "✓ добавлен раздел «Филиалы»\n";
 }
 
 $finCats = [

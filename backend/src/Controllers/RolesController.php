@@ -19,7 +19,9 @@ final class RolesController
         $u = Auth::require($req);
         $perms = [];
         foreach (Db::all('SELECT r.code, p.code AS perm, p.name FROM role_permissions rp JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id') as $r) $perms[$r['code']][] = ['code' => $r['perm'], 'name' => $r['name']];
-        $roles = array_map(static fn($r) => $r + ['permissions' => $perms[$r['code']] ?? []], Db::all('SELECT id, code, name, level, scope_type FROM roles ORDER BY level'));
+        // поправки 16.12: нижестоящий уровень не видит роли и права вышестоящего (Горкому не показывается «Республиканский профсоюз»)
+        $myLevel = max(array_merge([0], array_map(static fn($r) => (int) $r['level'], $u['roles'])));
+        $roles = array_map(static fn($r) => $r + ['permissions' => $perms[$r['code']] ?? []], Db::all('SELECT id, code, name, level, scope_type FROM roles WHERE level <= ? ORDER BY level', [$myLevel]));
         return ['roles' => $roles, 'permissions' => Db::all('SELECT code, name FROM permissions ORDER BY id'), 'can_assign' => Access::can($u, 'roles.assign')];
     }
 
