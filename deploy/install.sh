@@ -154,17 +154,16 @@ echo "30 3 * * * root /usr/local/bin/kasipodak-backup" > /etc/cron.d/kasipodak-b
 /usr/local/bin/kasipodak-backup || echo "(первая копия не удалась — проверьте позже)"
 
 say "9/9 HTTPS (Let's Encrypt)"
-MYIP=$(curl -fsS4 --max-time 10 https://api.ipify.org || true)
-DNSIP=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}' || true)
-if [ -n "$MYIP" ] && [ "$MYIP" = "$DNSIP" ]; then
-  WWW=""; [ "$(getent ahostsv4 "www.$DOMAIN" | awk 'NR==1{print $1}')" = "$MYIP" ] && WWW="-d www.$DOMAIN"
-  if [ -n "$EMAIL" ]; then certbot --nginx -n --agree-tos -m "$EMAIL" --redirect -d "$DOMAIN" $WWW
-  else certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect -d "$DOMAIN" $WWW; fi
-  HTTPS_OK=1
+# сервер мог запомнить старый адрес домена — сбрасываем кэш DNS; Let's Encrypt сам проверяет домен по авторитетным DNS
+resolvectl flush-caches 2>/dev/null || systemd-resolve --flush-caches 2>/dev/null || true
+CB=(certbot --nginx -n --agree-tos --redirect --keep-until-expiring)
+if [ -n "$EMAIL" ]; then CB+=(-m "$EMAIL"); else CB+=(--register-unsafely-without-email); fi
+HTTPS_OK=0
+if "${CB[@]}" -d "$DOMAIN" -d "www.$DOMAIN"; then HTTPS_OK=1
+elif "${CB[@]}" -d "$DOMAIN"; then HTTPS_OK=1; echo "(сертификат выпущен только для $DOMAIN, без www)"
 else
-  echo "Домен $DOMAIN ещё не указывает на этот сервер (DNS: ${DNSIP:-нет}, сервер: ${MYIP:-?})."
-  echo "Когда DNS обновится, выполните:  certbot --nginx --redirect -d $DOMAIN -d www.$DOMAIN"
-  HTTPS_OK=0
+  echo "HTTPS пока не выпущен: домен $DOMAIN ещё не указывает на этот сервер (DNS обновляется до часа)."
+  echo "Запустите установку ещё раз чуть позже — сертификат выпустится автоматически."
 fi
 
 say "Главный администратор"
