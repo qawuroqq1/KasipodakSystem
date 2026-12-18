@@ -5,10 +5,10 @@
 Одна команда на сервере под root ставит всё: nginx, PHP, MySQL, базу, HTTPS, резервные копии, файрвол.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | bash -s -- eskasipodaq.kz почта@для-ssl.kz
+curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | bash -s -- es-kasipodaq.kz почта@для-ssl.kz
 ```
 
-Перед запуском у регистратора домена должны быть A-записи `eskasipodaq.kz` и `www.eskasipodaq.kz` → IP сервера (иначе HTTPS выпустится позже командой, которую выведет скрипт).
+Перед запуском у регистратора домена должны быть A-записи `es-kasipodaq.kz` и `www.es-kasipodaq.kz` → IP сервера (иначе HTTPS выпустится позже командой, которую выведет скрипт).
 В конце скрипт покажет команду создания первого администратора. Обновление после новых правок: `bash /var/www/kasipodak/deploy/update.sh`.
 Пароль базы генерируется на сервере (`/etc/kasipodak/db.pass`), в репозиторий не попадает. Копии базы — каждую ночь в `/var/backups/kasipodak` (14 дней).
 

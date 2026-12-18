@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Continue'
 [Console]::InputEncoding = [Text.Encoding]::UTF8
 $Host.UI.RawUI.WindowTitle = 'Установка ЦСП на сервер'
 Write-Host ''
-Write-Host '  Установка ЦСП на сервер (домен eskasipodaq.kz)' -ForegroundColor Green
+Write-Host '  Установка ЦСП на сервер (домен es-kasipodaq.kz)' -ForegroundColor Green
 Write-Host '  ------------------------------------------------'
 Write-Host ''
 if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
@@ -22,11 +22,11 @@ Write-Host '  При вводе пароль не виден - это норма
 Write-Host '  Потом установка идёт сама 3-5 минут, в конце спросят данные администратора.' -ForegroundColor Yellow
 Write-Host ''
 $sudo = ''; if ($user -ne 'root') { $sudo = 'sudo ' }
-$cmd = "curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | ${sudo}bash -s -- eskasipodaq.kz $mail"
+$cmd = "curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | ${sudo}bash -s -- es-kasipodaq.kz $mail"
 ssh -t -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$user@$ip" $cmd
 Write-Host ''
 if ($LASTEXITCODE -eq 0) {
-  Write-Host '  Готово! Откройте в браузере: https://eskasipodaq.kz' -ForegroundColor Green
+  Write-Host '  Готово! Откройте в браузере: https://es-kasipodaq.kz' -ForegroundColor Green
 } else {
   Write-Host '  Что-то пошло не так. Сфотографируйте или скопируйте последние строки этого окна и пришлите Claude (пароли не присылайте).' -ForegroundColor Red
 }

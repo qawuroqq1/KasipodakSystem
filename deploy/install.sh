@@ -3,7 +3,7 @@
 #  Установка ЦСП (KasipodakSystem) на чистый сервер Ubuntu 22.04 / 24.04.
 #
 #  Запуск на сервере (под root):
-#    curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | bash -s -- eskasipodaq.kz admin@почта.kz
+#    curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | bash -s -- es-kasipodaq.kz admin@почта.kz
 #
 #  Что делает: ставит nginx, PHP, MySQL, certbot; скачивает систему из GitHub;
 #  создаёт базу и пользователя БД (пароль генерируется и хранится только на сервере);
@@ -12,7 +12,7 @@
 # =====================================================================
 set -euo pipefail
 
-DOMAIN="${1:-eskasipodaq.kz}"
+DOMAIN="${1:-es-kasipodaq.kz}"
 EMAIL="${2:-}"
 REPO="https://github.com/qawuroqq1/KasipodakSystem.git"
 APP="/var/www/kasipodak"
