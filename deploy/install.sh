@@ -164,6 +164,23 @@ else
   HTTPS_OK=0
 fi
 
+say "Главный администратор"
+HAS_ADMIN=$(mysql -N -e "SELECT COUNT(*) FROM \`$DB\`.user_roles ur JOIN \`$DB\`.roles r ON r.id = ur.role_id WHERE r.code = 'republic_admin'" 2>/dev/null || echo 0)
+if [ "$HAS_ADMIN" = 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
+  ask() { local v=""; while [ -z "$v" ]; do printf '%s' "$1" > /dev/tty; IFS= read -r v < /dev/tty || exit 1; done; printf '%s' "$v"; }
+  echo "Создаём учётную запись Республиканского профсоюза (через неё потом заводятся Горкомы и ППО)." > /dev/tty
+  A_EMAIL=$(ask "  Email администратора: ")
+  A_PHONE=$(ask "  Телефон (+77XXXXXXXXX): ")
+  A_LAST=$(ask "  Фамилия: ")
+  A_FIRST=$(ask "  Имя: ")
+  while :; do A_BIRTH=$(ask "  Дата рождения (ДД.ММ.ГГГГ): "); if [[ "$A_BIRTH" =~ ^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$ ]]; then A_BIRTH="${BASH_REMATCH[3]}-${BASH_REMATCH[2]}-${BASH_REMATCH[1]}"; break; fi; echo "  Формат: 31.01.1985" > /dev/tty; done
+  echo "  Придумайте пароль (не короче 8 символов, буквы и цифры). При вводе он не виден." > /dev/tty
+  for i in 1 2 3; do
+    (cd "$APP/backend" && php bin/create-admin.php --role=republic_admin --email="$A_EMAIL" --phone="$A_PHONE" --last="$A_LAST" --first="$A_FIRST" --birth="$A_BIRTH" < /dev/tty) && break
+    echo "  Попробуйте ещё раз." > /dev/tty
+  done
+fi
+
 say "Проверка"
 H=$(curl -fsS -H "Host: $DOMAIN" http://127.0.0.1/api/health || true)
 echo "API: ${H:-нет ответа}"
@@ -172,11 +189,9 @@ cat <<DONE
 Готово. Сайт: $( [ "$HTTPS_OK" = 1 ] && echo https || echo http )://$DOMAIN
 Пароль базы данных сохранён на сервере в $CONF/db.pass (никуда его не пересылайте).
 
-Последний шаг — создать первого администратора (Республиканский профсоюз).
-Пароль спросят отдельно, он не сохранится в истории команд:
-
-  cd $APP/backend && php bin/create-admin.php --role=republic_admin \\
-     --email=ВАШ@email.kz --phone=+77XXXXXXXXX --last="Фамилия" --first="Имя" --birth=ГГГГ-ММ-ДД
+Вход: email администратора и пароль, который вы придумали.
+Ещё одного администратора можно добавить командой:
+  cd $APP/backend && php bin/create-admin.php --role=republic_admin --email=... --phone=+77... --last="Фамилия" --first="Имя" --birth=ГГГГ-ММ-ДД
 
 Обновление системы после новых правок:  bash $APP/deploy/update.sh
 DONE
