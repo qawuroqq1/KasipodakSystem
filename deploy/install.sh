@@ -26,8 +26,11 @@ die() { printf '\n\033[1;31mОшибка: %s\033[0m\n' "$*"; exit 1; }
 
 say "1/9 Пакеты: nginx, PHP, MySQL, certbot"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -y -q nginx mysql-server php-fpm php-cli php-mysql php-mbstring php-xml php-curl php-zip php-intl \
+# новый сервер в первые минуты сам ставит обновления (unattended-upgrades) — ждём, пока он освободит apt
+APT="apt-get -o DPkg::Lock::Timeout=900"
+if pgrep -x unattended-upgr >/dev/null 2>&1 || fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; then echo "Сервер ставит обновления Ubuntu — ждём их окончания (обычно 1-5 минут)..."; fi
+$APT update -q
+$APT install -y -q nginx mysql-server php-fpm php-cli php-mysql php-mbstring php-xml php-curl php-zip php-intl \
   git unzip curl openssl certbot python3-certbot-nginx ufw cron >/dev/null
 PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 php -r 'exit(version_compare(PHP_VERSION, "8.1.0", ">=") ? 0 : 1);' || die "нужен PHP 8.1+, установлен $PHPV"
