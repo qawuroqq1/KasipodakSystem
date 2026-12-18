@@ -169,12 +169,13 @@ HAS_ADMIN=$(mysql -N -e "SELECT COUNT(*) FROM \`$DB\`.user_roles ur JOIN \`$DB\`
 if [ "$HAS_ADMIN" = 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
   ask() { local v=""; while [ -z "$v" ]; do printf '%s' "$1" > /dev/tty; IFS= read -r v < /dev/tty || exit 1; done; printf '%s' "$v"; }
   echo "Создаём учётную запись Республиканского профсоюза (через неё потом заводятся Горкомы и ППО)." > /dev/tty
-  A_EMAIL=$(ask "  Email администратора: ")
-  A_PHONE=$(ask "  Телефон (+77XXXXXXXXX): ")
-  A_LAST=$(ask "  Фамилия: ")
-  A_FIRST=$(ask "  Имя: ")
-  while :; do A_BIRTH=$(ask "  Дата рождения (ДД.ММ.ГГГГ): "); if [[ "$A_BIRTH" =~ ^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$ ]]; then A_BIRTH="${BASH_REMATCH[3]}-${BASH_REMATCH[2]}-${BASH_REMATCH[1]}"; break; fi; echo "  Формат: 31.01.1985" > /dev/tty; done
-  echo "  Придумайте пароль (не короче 8 символов, буквы и цифры). При вводе он не виден." > /dev/tty
+  A_EMAIL=${ADMIN_EMAIL:-$(ask "  Email администратора: ")}
+  A_PHONE=${ADMIN_PHONE:-$(ask "  Телефон (+77XXXXXXXXX): ")}
+  A_LAST=${ADMIN_LAST:-$(ask "  Фамилия: ")}
+  A_FIRST=${ADMIN_FIRST:-$(ask "  Имя: ")}
+  while :; do A_BIRTH=${ADMIN_BIRTH:-$(ask "  Дата рождения (ДД.ММ.ГГГГ): ")}; ADMIN_BIRTH=""; if [[ "$A_BIRTH" =~ ^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$ ]]; then A_BIRTH="${BASH_REMATCH[3]}-${BASH_REMATCH[2]}-${BASH_REMATCH[1]}"; break; fi; echo "  Формат: 31.01.1985" > /dev/tty; done
+  echo "  Администратор: $A_LAST $A_FIRST, $A_EMAIL" > /dev/tty
+  echo "  Придумайте ПАРОЛЬ АДМИНИСТРАТОРА ЦСП (не короче 8 символов, буквы и цифры). При вводе он не виден." > /dev/tty
   for i in 1 2 3; do
     (cd "$APP/backend" && php bin/create-admin.php --role=republic_admin --email="$A_EMAIL" --phone="$A_PHONE" --last="$A_LAST" --first="$A_FIRST" --birth="$A_BIRTH" < /dev/tty) && break
     echo "  Попробуйте ещё раз." > /dev/tty
