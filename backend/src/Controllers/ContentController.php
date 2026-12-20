@@ -23,24 +23,63 @@ final class ContentController
         return (int) $org;
     }
 
-    /** SQL-условие видимости контента для ППО: сама ППО + её территории-предки + global. */
-    private static function visibleFor(?int $orgId, string $alias): array
+    /**
+     * Уровень пользователя (поправки 18.12): ЧП видит материалы ППО, ППО — Горкома, Горком — ЦК, ЦК — ФПРК.
+     * global — ЦК; territory — Горком/Обком/Райком; ppo — председатель ППО; member — член профсоюза.
+     */
+    public static function viewerLevel(array $u): string
     {
-        $parts = ["$alias.scope_type = 'global'"]; $p = [];
+        $lvl = 'member';
+        foreach ($u['roles'] as $r) {
+            if ($r['code'] === 'member') continue;
+            if ($r['scope_type'] === 'global') return 'global';
+            if ($r['scope_type'] === 'territory') $lvl = 'territory';
+            elseif ($r['scope_type'] === 'organization' && in_array('content.manage', $r['permissions'], true) && $lvl === 'member') $lvl = 'ppo';
+        }
+        return $lvl;
+    }
+
+    /** Что видит пользователь: свой уровень и уровень выше. */
+    private static function visibleForUser(array $u, ?int $orgId, string $alias): array
+    {
+        $lvl = $orgId !== null && $orgId !== $u['organization_id'] ? 'ppo' : self::viewerLevel($u);
+        if ($lvl === 'global') return ["$alias.scope_type = 'global'", []];
+        if ($lvl === 'territory') {
+            $z = Access::zones($u, 'content.view');
+            $parts = ["$alias.scope_type = 'global'"]; $p = [];
+            foreach ($z['paths'] as $path) {
+                $ids = array_map('intval', array_column(Db::all('SELECT id FROM territories WHERE path LIKE ?', [$path . '%']), 'id'));
+                $up = array_map('intval', array_filter(explode('/', $path)));
+                $all = array_values(array_unique(array_merge($ids, $up)));
+                if ($all) { $parts[] = "($alias.scope_type = 'territory' AND $alias.scope_id IN (" . Db::in($all) . '))'; $p = array_merge($p, $all); }
+            }
+            return ['(' . implode(' OR ', $parts) . ')', $p];
+        }
+        if ($lvl === 'ppo') return self::visibleFor($orgId, $alias, false);
+        return $orgId ? ["($alias.scope_type = 'organization' AND $alias.scope_id = ?)", [$orgId]] : ['1=0', []];
+    }
+
+    /** SQL-условие видимости контента для ППО: сама ППО + её территории-предки (+ global, если $withGlobal). */
+    private static function visibleFor(?int $orgId, string $alias, bool $withGlobal = true): array
+    {
+        $parts = $withGlobal ? ["$alias.scope_type = 'global'"] : []; $p = [];
         if ($orgId) {
             $parts[] = "($alias.scope_type = 'organization' AND $alias.scope_id = ?)"; $p[] = $orgId;
             $path = (string) Db::value('SELECT t.path FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$orgId]);
             $ids = array_map('intval', array_filter(explode('/', $path)));
             if ($ids) { $parts[] = "($alias.scope_type = 'territory' AND $alias.scope_id IN (" . Db::in($ids) . '))'; $p = array_merge($p, $ids); }
         }
-        return ['(' . implode(' OR ', $parts) . ')', $p];
+        return $parts ? ['(' . implode(' OR ', $parts) . ')', $p] : ['1=0', []];
     }
 
     /** Куда публикуется материал: ППО (по умолчанию своя), территория или вся республика. */
     private static function targetScope(array $u, Request $req): array
     {
-        $type = (string) $req->input('scope_type', 'organization');
+        $lvl = self::viewerLevel($u);
+        $def = $lvl === 'global' ? 'global' : ($lvl === 'territory' ? 'territory' : 'organization');
+        $type = (string) ($req->input('scope_type') ?: $def);
         $id = $req->input('scope_id');
+        if ($type === 'territory' && !$id) foreach ($u['roles'] as $r) if ($r['scope_type'] === 'territory' && in_array('content.manage', $r['permissions'], true)) { $id = $r['scope_id']; break; }
         if ($type === 'organization') $id = $id ? (int) $id : $u['organization_id'];
         elseif ($type === 'territory') $id = (int) $id;
         elseif ($type === 'global') $id = null;
@@ -60,9 +99,11 @@ final class ContentController
     {
         $u = Auth::require($req);
         $org = self::orgContext($u, $req);
-        [$cond, $p] = self::visibleFor($org, 'a');
+        // поправки 18.12: после даты проведения объявление удаляется автоматически
+        Db::run('DELETE FROM announcements WHERE event_date IS NOT NULL AND event_date < ?', [date('Y-m-d')]);
+        [$cond, $p] = self::visibleForUser($u, $org, 'a');
         $rows = Db::all("SELECT a.*, pr.last_name, pr.first_name FROM announcements a LEFT JOIN user_profiles pr ON pr.user_id = a.author_id WHERE $cond ORDER BY a.pinned DESC, a.created_at DESC LIMIT 200", $p);
-        return ['items' => array_map(static fn($a) => ['id' => (int) $a['id'], 'title' => $a['title'], 'body' => $a['body'], 'tag' => $a['tag'], 'pinned' => (bool) $a['pinned'],
+        return ['items' => array_map(static fn($a) => ['id' => (int) $a['id'], 'title' => $a['title'], 'body' => $a['body'], 'tag' => $a['tag'], 'pinned' => (bool) $a['pinned'], 'event_date' => $a['event_date'] ?? null,
             'scope_type' => $a['scope_type'], 'scope_name' => RolesController::scopeName($a['scope_type'], $a['scope_id'] !== null ? (int) $a['scope_id'] : null),
             'author' => trim(($a['first_name'] ?? '') . ' ' . ($a['last_name'] ?? '')), 'created_at' => $a['created_at'], 'can_edit' => self::canEdit($u, $a)], $rows),
             'can_create' => Access::can($u, 'content.manage')];
@@ -71,7 +112,8 @@ final class ContentController
     public static function saveAnnouncement(Request $req): array
     {
         $u = Auth::require($req);
-        $d = (new V($req->body))->str('title', 'Заголовок', true, 255, 3)->str('body', 'Текст', true, 10000, 3)->str('tag', 'Рубрика', true, 64)->bool('pinned')->done();
+        $d = (new V($req->body))->str('title', 'Заголовок', true, 255, 3)->str('body', 'Текст', true, 10000, 3)->str('tag', 'Рубрика', true, 64)->bool('pinned')->str('event_date', 'Дата проведения', false, 10)->done();
+        if ($d['event_date'] !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d['event_date'])) throw new HttpError(422, 'Некорректная дата проведения', ['event_date' => 'ГГГГ-ММ-ДД']);
         $id = $req->params['id'] ?? null;
         if ($id) {
             $row = Db::one('SELECT * FROM announcements WHERE id = ?', [$id]) ?? throw new HttpError(404, 'Объявление не найдено');
@@ -102,7 +144,7 @@ final class ContentController
     {
         $u = Auth::require($req);
         $org = self::orgContext($u, $req);
-        [$cond, $p] = self::visibleFor($org, 'e');
+        [$cond, $p] = self::visibleForUser($u, $org, 'e');
         $rows = Db::all("SELECT e.*, (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id) AS registered,
             (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.user_id = ?) AS going
             FROM events e WHERE $cond ORDER BY e.starts_at DESC LIMIT 300", array_merge([$u['id']], $p));
@@ -165,29 +207,79 @@ final class ContentController
 
     /* ------------------------------------------------------------ предложения */
 
+    /**
+     * Предложения идут на уровень выше (поправки 18.12): ЧП → ППО, ППО → Горком, Горком → ЦК, ЦК → ФПРК.
+     * items — поступившие (для своего уровня), sent — отправленные мной наверх.
+     */
+    private static function writeTarget(array $u): array
+    {
+        $lvl = self::viewerLevel($u);
+        if ($lvl === 'global') return ['fprk', null, 'ФПРК'];
+        if ($lvl === 'territory') return ['global', null, 'ЦК'];
+        if ($lvl === 'ppo' && $u['organization_id']) {
+            $path = (string) Db::value('SELECT t.path FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$u['organization_id']]);
+            $ids = array_map('intval', array_filter(explode('/', $path)));
+            foreach (array_reverse($ids) as $tid) if (Db::value('SELECT id FROM union_orgs WHERE territory_id = ? AND is_active = 1', [$tid])) return ['territory', $tid, 'Горком'];
+            return ['territory', $ids[0] ?? null, 'Горком'];
+        }
+        return ['organization', $u['organization_id'], 'Профком'];
+    }
+
+    private static function canReply(array $u, array $p): bool
+    {
+        return match ($p['to_type']) {
+            'organization' => Access::canOrg($u, 'content.manage', (int) $p['to_id']),
+            'territory' => Access::canTerritory($u, 'content.manage', (int) $p['to_id']),
+            'global' => self::viewerLevel($u) === 'global' && Access::can($u, 'content.manage'),
+            default => false,
+        };
+    }
+
+    private static function proposalRows(string $where, array $params, array $u): array
+    {
+        $rows = Db::all("SELECT pp.*, pr.last_name, pr.first_name, uo.short_name AS union_name, o.short_name AS org_short, o.name AS org_name,
+            (SELECT COUNT(*) FROM proposal_votes v WHERE v.proposal_id = pp.id) AS votes,
+            (SELECT COUNT(*) FROM proposal_votes v WHERE v.proposal_id = pp.id AND v.user_id = ?) AS voted
+            FROM proposals pp JOIN user_profiles pr ON pr.user_id = pp.user_id LEFT JOIN users au ON au.id = pp.user_id LEFT JOIN union_orgs uo ON uo.id = au.union_org_id
+            LEFT JOIN organizations o ON o.id = pp.organization_id WHERE $where ORDER BY pp.created_at DESC LIMIT 300", array_merge([$u['id']], $params));
+        return array_map(static fn($r) => ['id' => (int) $r['id'], 'text' => $r['text'], 'status' => $r['status'], 'reply' => $r['reply'], 'created_at' => $r['created_at'],
+            'anon' => (bool) $r['anon'], 'author' => $r['anon'] ? null : ($r['union_name'] ?: trim($r['first_name'] . ' ' . $r['last_name'])),
+            'from_org' => $r['to_type'] !== 'organization' ? ($r['union_name'] ?: ($r['org_short'] ?: $r['org_name'])) : null,
+            'mine' => (int) $r['user_id'] === $u['id'], 'votes' => (int) $r['votes'], 'voted' => (bool) $r['voted'], 'to_type' => $r['to_type'], 'can_reply' => self::canReply($u, $r)], $rows);
+    }
+
     public static function proposals(Request $req): array
     {
         $u = Auth::require($req);
+        $lvl = self::viewerLevel($u);
         $org = self::orgContext($u, $req);
-        if (!$org) return ['items' => []];
-        $rows = Db::all('SELECT pp.*, pr.last_name, pr.first_name, (SELECT COUNT(*) FROM proposal_votes v WHERE v.proposal_id = pp.id) AS votes,
-            (SELECT COUNT(*) FROM proposal_votes v WHERE v.proposal_id = pp.id AND v.user_id = ?) AS voted
-            FROM proposals pp JOIN user_profiles pr ON pr.user_id = pp.user_id WHERE pp.organization_id = ? ORDER BY pp.created_at DESC LIMIT 300', [$u['id'], $org]);
-        $manage = Access::canOrg($u, 'content.manage', $org);
-        return ['items' => array_map(static fn($r) => ['id' => (int) $r['id'], 'text' => $r['text'], 'status' => $r['status'], 'reply' => $r['reply'], 'created_at' => $r['created_at'],
-            'anon' => (bool) $r['anon'], 'author' => $r['anon'] ? null : trim($r['first_name'] . ' ' . $r['last_name']), 'mine' => (int) $r['user_id'] === $u['id'],
-            'votes' => (int) $r['votes'], 'voted' => (bool) $r['voted']], $rows), 'can_reply' => $manage];
+        if ($lvl === 'global') $items = self::proposalRows("pp.to_type = 'global'", [], $u);
+        elseif ($lvl === 'territory') {
+            $z = Access::zones($u, 'content.view'); $ids = [];
+            foreach ($z['paths'] as $path) {
+                $ids = array_merge($ids, array_map('intval', array_column(Db::all('SELECT id FROM territories WHERE path LIKE ?', [$path . '%']), 'id')), array_map('intval', array_filter(explode('/', $path))));
+            }
+            $ids = array_values(array_unique($ids));
+            $items = $ids ? self::proposalRows("pp.to_type = 'territory' AND pp.to_id IN (" . Db::in($ids) . ')', $ids, $u) : [];
+        } else $items = $org ? self::proposalRows("pp.to_type = 'organization' AND pp.to_id = ?", [$org], $u) : [];
+        [$type, , $label] = self::writeTarget($u);
+        $sent = $type !== 'organization' ? self::proposalRows('pp.user_id = ? AND pp.to_type = ?', [$u['id'], $type], $u) : [];
+        return ['items' => $items, 'sent' => $sent, 'can_reply' => $lvl !== 'member', 'write_to' => $label, 'write_type' => $type];
     }
 
     public static function createProposal(Request $req): array
     {
         $u = Auth::require($req);
-        if ($u['member_status'] !== 'active' || !$u['organization_id']) throw new HttpError(403, 'Предложения могут оставлять действующие члены профсоюза');
+        [$type, $toId, $label] = self::writeTarget($u);
+        if ($type === 'organization' && ($u['member_status'] !== 'active' || !$u['organization_id'])) throw new HttpError(403, 'Предложения могут оставлять действующие члены профсоюза');
         $d = (new V($req->body))->str('text', 'Текст предложения', true, 3000, 10)->words('text', 'Текст предложения', 200)->bool('anon')->done();
-        $id = Db::insert('proposals', ['organization_id' => $u['organization_id'], 'user_id' => $u['id'], 'anon' => $d['anon'] ? 1 : 0, 'text' => $d['text'], 'status' => 'new', 'created_at' => Db::now()]);
-        Db::insert('proposal_votes', ['proposal_id' => $id, 'user_id' => $u['id']]);
-        Notify::orgAdmins($u['organization_id'], 'content.manage', 'Новое предложение от участника', '#/proposals', 'lightbulb');
-        return ['id' => $id];
+        $id = Db::insert('proposals', ['organization_id' => $u['organization_id'] ?? 0, 'user_id' => $u['id'], 'anon' => $type === 'organization' && $d['anon'] ? 1 : 0, 'text' => $d['text'],
+            'status' => 'new', 'to_type' => $type, 'to_id' => $toId, 'author_union_id' => $u['union_org_id'], 'created_at' => Db::now()]);
+        if ($type === 'organization') {
+            Db::insert('proposal_votes', ['proposal_id' => $id, 'user_id' => $u['id']]);
+            Notify::orgAdmins($u['organization_id'], 'content.manage', 'Новое предложение от участника', '#/proposals', 'lightbulb');
+        }
+        return ['id' => $id, 'to' => $label];
     }
 
     public static function vote(Request $req): array
@@ -204,10 +296,10 @@ final class ContentController
     {
         $u = Auth::require($req);
         $p = Db::one('SELECT * FROM proposals WHERE id = ?', [$req->params['id']]) ?? throw new HttpError(404, 'Предложение не найдено');
-        Access::requireOrg($u, 'content.manage', (int) $p['organization_id']);
+        if (!self::canReply($u, $p)) throw new HttpError(403, 'Недостаточно прав');
         $d = (new V($req->body))->enum('status', 'Статус', ['new', 'review', 'done'])->str('reply', 'Ответ', false, 2000)->done();
         Db::update('proposals', $d, 'id = ?', [$p['id']]);
-        if ((int) $p['user_id'] !== $u['id']) Notify::user((int) $p['user_id'], 'Профком ответил на ваше предложение', '#/proposals', 'message');
+        if ((int) $p['user_id'] !== $u['id']) Notify::user((int) $p['user_id'], (['organization' => 'Профком', 'territory' => 'Горком', 'global' => 'ЦК'][$p['to_type']] ?? 'Профком') . ' ответил на ваше предложение', '#/proposals', 'message');
         Audit::log($u['id'], 'proposal.reply', 'proposal', (int) $p['id'], ['status' => $d['status']], $req->ip);
         return ['ok' => true];
     }

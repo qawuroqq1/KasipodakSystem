@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v11'; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
+  const KEY = 'ks.demo.v12'; // v12: страницы Горкома и ЦК (Админ-1/Админ-2), справочник районов по списку заказчика; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -21,8 +21,11 @@
     ppo_committee: ['content.view', 'birthdays.view'], revision_chair: ['content.view', 'birthdays.view'],
     revision_member: ['content.view', 'birthdays.view'], labor_inspector: ['content.view', 'birthdays.view'],
     ppo_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'content.manage', 'content.view', 'analytics.view', 'finance.view', 'finance.manage'],
-    city_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit'],
-    republic_admin: ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit'],
+    // поправки 18.12: Горком и ЦК — страницы профорганизаций, Админ-1 управляет, Админ-2 (аппарат) только смотрит
+    city_admin: ['members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit'],
+    city_viewer: ['members.view', 'requests.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit'],
+    republic_admin: ['members.view', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit'],
+    republic_viewer: ['members.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit'],
   };
   const ROLES = [
     { code: 'member', name: 'Член профсоюза', level: 0, scope_type: 'organization' },
@@ -31,14 +34,16 @@
     { code: 'revision_chair', name: 'Председатель Ревизионной комиссии Профкома', level: 1, scope_type: 'organization' },
     { code: 'revision_member', name: 'Член Ревизионной комиссии Профкома', level: 1, scope_type: 'organization' },
     { code: 'labor_inspector', name: 'Технический инспектор по охране труда', level: 1, scope_type: 'organization' },
-    { code: 'city_admin', name: 'Городской профсоюз', level: 3, scope_type: 'territory' },
-    { code: 'republic_admin', name: 'Республиканский профсоюз', level: 4, scope_type: 'global' },
+    { code: 'city_admin', name: 'Горком — Админ-1', level: 3, scope_type: 'territory' },
+    { code: 'city_viewer', name: 'Горком — Админ-2 (просмотр)', level: 3, scope_type: 'territory' },
+    { code: 'republic_admin', name: 'ЦК — Админ-1', level: 4, scope_type: 'global' },
+    { code: 'republic_viewer', name: 'ЦК — Админ-2 (просмотр)', level: 4, scope_type: 'global' },
   ];
   const PERM_NAMES = {
     'members.view': 'Просмотр членов профсоюза', 'members.manage': 'Управление членами', 'members.import': 'Массовый импорт членов',
     'structure.view': 'Просмотр структуры', 'structure.manage': 'Управление территориальной структурой', 'organizations.manage': 'Добавление и правка организаций',
     'roles.assign': 'Назначение ролей', 'birthdays.view': 'Дни рождения', 'finance.view': 'Просмотр финансов', 'finance.manage': 'Внесение финансовых операций', 'finance.audit': 'Просмотр финансов ППО своей зоны',
-    'requests.review': 'Рассмотрение заявок', 'requests.final': 'Решение по матпомощи (Горком)', 'content.manage': 'Публикация материалов и архив', 'content.view': 'Просмотр материалов ППО', 'analytics.view': 'Аналитика', 'audit.view': 'Журнал действий',
+    'requests.review': 'Рассмотрение заявок', 'requests.view': 'Просмотр заявок своей зоны', 'requests.final': 'Решение по матпомощи (Горком)', 'content.manage': 'Публикация материалов и архив', 'content.view': 'Просмотр материалов ППО', 'analytics.view': 'Аналитика', 'audit.view': 'Журнал действий',
   };
   const FIN_CATS = [['income', 'Членские профсоюзные взносы'], ['income', 'Средства вышестоящей организации'], ['income', 'Спонсорская и благотворительная помощь'], ['income', 'Прочие поступления'],
     ['expense', 'Материальная (благотворительная) помощь'], ['expense', 'Культурно-массовые мероприятия'], ['expense', 'Спортивные мероприятия, спартакиада'],
@@ -72,17 +77,22 @@
   /* ------------------------------------------------------------ seed */
   function seed() {
     seedN = 61;
-    const d = { users: [], roles: [], orgs: [], territories: [], requests: [], history: [], announcements: [], events: [], regs: [], proposals: [], votes: [], documents: [], archive: [], notifications: [], fin: [], finCats: [], audit: [], mh: [], sessions: {}, ticketSeq: 0 };
+    const d = { users: [], roles: [], orgs: [], unionOrgs: [], orgHistory: [], territories: [], requests: [], history: [], announcements: [], events: [], regs: [], proposals: [], votes: [], documents: [], archive: [], notifications: [], fin: [], finCats: [], audit: [], mh: [], sessions: {}, ticketSeq: 0 };
     const paths = {};
     REF.territories.forEach((t) => { paths[t.id] = (t.parent_id ? paths[t.parent_id] : '/') + t.id + '/'; d.territories.push({ ...t, path: paths[t.id] }); });
     const T = (name) => d.territories.find((t) => t.name === name).id;
     const orgs = [
       ['Школа-лицей № 1 (демо)', 2, 'район Есиль'], ['Ясли-сад «Айгөлек» (демо)', 1, 'район Есиль'], ['Школа-гимназия № 2 (демо)', 2, 'район Сарыарка'],
-      ['Высший колледж (демо)', 4, 'район Сарыарка'], ['Средняя школа № 3 (демо)', 2, 'район Алматы'], ['Ясли-сад «Балапан» (демо)', 1, 'район Нура'],
-      ['Средняя школа № 4 (демо)', 2, 'район Байконыр'], ['Дворец школьников (демо)', 6, 'район Сарайшык'], ['Средняя школа № 5 (демо)', 2, 'Бостандыкский район'],
-      ['Колледж (демо)', 4, 'Медеуский район'], ['Средняя школа № 6 (демо)', 2, 'г. Караганда'], ['Средняя школа № 7 (демо)', 2, 'район Туран'],
+      ['Высший колледж (демо)', 4, 'район Сарыарка'], ['Средняя школа № 3 (демо)', 2, 'район Алматы'], ['Ясли-сад «Балапан» (демо)', 1, 'район Нұра'],
+      ['Средняя школа № 4 (демо)', 2, 'район Байқоңыр'], ['Дворец школьников (демо)', 6, 'район Сарайшық'], ['Средняя школа № 5 (демо)', 2, 'Бостандыкский район'],
+      ['Колледж (демо)', 4, 'Медеуский район'], ['Средняя школа № 6 (демо)', 2, 'г. Караганда'], ['Средняя школа № 7 (демо)', 2, 'Туранский район'],
     ];
-    orgs.forEach(([name, type, terr], i) => d.orgs.push({ id: i + 1, name, short_name: name, director_name: i === 0 ? 'Сарсенова Гульмира Ерлановна' : null, type_id: type, territory_id: T(terr), bin: null, address: i === 0 ? 'улица Кенесары, № 40' : null, has_ppo: 1, is_active: 1, created_at: daysAgo(900) }));
+    orgs.forEach(([name, type, terr], i) => d.orgs.push({ id: i + 1, name, short_name: name, director_name: i === 0 ? 'Сарсенова Гульмира Ерлановна' : null, type_id: type, territory_id: T(terr), bin: null, address: i === 0 ? 'улица Кенесары, № 40' : null, office: null, phone: null, email: null, has_ppo: 1, is_active: 1, created_at: daysAgo(900) }));
+    // профсоюзные организации выше ППО (данные заказчика, поправки 18.12)
+    d.unionOrgs.push({ id: 1, level: 'central', territory_id: null, name: 'Казахстанский отраслевой Профсоюз работников просвещения, науки и высшего образования', short_name: 'Казахстанский отраслевой Профсоюз работников просвещения, науки и высшего образования',
+      bin: '600500022478', kind_label: 'Отраслевой профсоюз', city: 'Астана', street: 'проспект Абая', house: '38', office: '315', phone: '8-7172-21-04-54', email: null, member_since: null, member_text: 'Қазақстан Республикасы Кәсіподақтар Федерациясының мүшелік ұйымы', logo_url: null, is_active: 1 });
+    d.unionOrgs.push({ id: 2, level: 'oblast', territory_id: T('Астана'), name: 'ОО «Профсоюз работников образования города Астаны»', short_name: 'Профсоюз работников образования города Астаны',
+      bin: '000240005304', kind_label: 'Областная профсоюзная организация (столица, город республиканского значения)', city: 'Астана', street: 'проспект Абая', house: '38', office: '401', phone: '8-7172-21-10-84', email: null, member_since: '2000-02-20', member_text: null, logo_url: null, is_active: 1 });
     d.finCats = FIN_CATS.map(([type, name], i) => ({ id: i + 1, type, name, is_system: 1 }));
     const FF = ['Айгуль', 'Динара', 'Гульнар', 'Асель', 'Жанар', 'Сауле', 'Мадина', 'Алия', 'Айжан', 'Назира', 'Елена', 'Ольга', 'Камила', 'Ботагоз', 'Индира', 'Татьяна', 'Ляззат', 'Анара', 'Дана', 'Аружан'];
     const FM = ['Ерлан', 'Арман', 'Нурлан', 'Данияр', 'Бауыржан', 'Тимур', 'Сергей', 'Асхат', 'Ержан', 'Руслан'];
@@ -107,8 +117,17 @@
     demo('member@demo.kz', 'Сейткали', 'Айгуль', 'Маратовна', `1991-${pad(m)}-${pad(Math.min(28, new Date().getDate() + 3))}`, 1, 'Учитель начальных классов', '2019-09-01');
     demo('ppo@demo.kz', 'Зейнуллина', 'Самал', 'Сериковна', '1984-03-14', 1, 'Учитель казахского языка и литературы', '2010-09-01', { code: 'ppo_admin', scope_type: 'organization', scope_id: 1 });
     demo('kasymova@demo.kz', 'Касымова', 'Жанар', 'Болатовна', '1987-11-02', 1, 'Бухгалтер', '2014-02-10'); // рядовой член профсоюза (отдельной финансовой роли больше нет)
-    demo('city@demo.kz', 'Омаров', 'Ерлан', 'Канатович', '1979-06-21', 8, 'Методист', '2005-09-01', { code: 'city_admin', scope_type: 'territory', scope_id: T('г. Астана') });
-    demo('republic@demo.kz', 'Бекова', 'Алия', 'Ерлановна', '1975-01-30', 8, 'Главный эксперт', '2001-09-01', { code: 'republic_admin', scope_type: 'global', scope_id: null });
+    // вход профорганизации: вместо ФИО — наименование, без профбилета и без членства
+    const orgAccount = (email, uo, code, scope_type, scope_id) => {
+      const id = d.users.length + 1; const U = d.unionOrgs.find((x) => x.id === uo);
+      d.users.push({ id, email, phone: '+7700000' + String(id).padStart(4, '0'), password: 'Demo1234', is_blocked: false, failed: 0, created_at: daysAgo(400), last_login_at: null,
+        last_name: U.short_name, first_name: '', middle_name: null, birth_date: null, organization_id: null, position_id: null, union_org_id: uo, member_status: 'org', ticket_number: null,
+        union_joined_at: null, joined_current_at: null, left_at: null, previous_member: false, previous_ticket: null, dues_deduction: false });
+      d.roles.push({ id: d.roles.length + 1, user_id: id, code, scope_type, scope_id });
+      return id;
+    };
+    orgAccount('city@demo.kz', 2, 'city_admin', 'territory', T('г. Астана'));
+    orgAccount('republic@demo.kz', 1, 'republic_admin', 'global', null);
     for (let i = 0; i < 140; i++) {
       const male = rnd() < 0.2; const org = i < 36 ? 1 : 1 + Math.floor(rnd() * 12);
       let last = pick(LL); if (male) last = last.replace(/ова$/, 'ов').replace(/ева$/, 'ев');
@@ -144,8 +163,8 @@
     [['Заседание Профкома', 'Собрание', fut(6, 15), 'Кабинет 214', 30], ['Семинар: трудовые права педагога', 'Обучение', fut(12, 16), 'Онлайн', 80], ['Спартакиада', 'Спорт', fut(19, 10), 'Спортзал', 40], ['Новогодний утренник', 'Праздник', fut(28, 11), 'Актовый зал', 120], ['Посещение театра', 'Культура', daysAgo(15), 'Театр', 45]]
       .forEach(([title, category, starts_at, place, capacity], i) => d.events.push({ id: i + 1, scope_type: 'organization', scope_id: 1, title, category, starts_at, place, description: '', capacity, author_id: 2, created_at: daysAgo(30) }));
     orgMembers.slice(0, 14).forEach((u, i) => d.regs.push({ event_id: 1 + (i % 4), user_id: u.id }));
-    d.proposals.push({ id: 1, organization_id: 1, user_id: orgMembers[6].id, anon: true, text: 'Предлагаю организовать в учительской зону отдыха с кулером и удобными креслами.', status: 'review', reply: 'Обсудим с администрацией школы.', created_at: daysAgo(4) });
-    d.proposals.push({ id: 2, organization_id: 1, user_id: orgMembers[7].id, anon: false, text: 'Давайте проведём весной выезд на природу для членов Профсоюза с семьями.', status: 'new', reply: null, created_at: daysAgo(10) });
+    d.proposals.push({ id: 1, to_type: 'organization', to_id: 1, organization_id: 1, user_id: orgMembers[6].id, anon: true, text: 'Предлагаю организовать в учительской зону отдыха с кулером и удобными креслами.', status: 'review', reply: 'Обсудим с администрацией школы.', created_at: daysAgo(4) });
+    d.proposals.push({ id: 2, to_type: 'organization', to_id: 1, organization_id: 1, user_id: orgMembers[7].id, anon: false, text: 'Давайте проведём весной выезд на природу для членов Профсоюза с семьями.', status: 'new', reply: null, created_at: daysAgo(10) });
     orgMembers.slice(0, 9).forEach((u) => d.votes.push({ proposal_id: 1, user_id: u.id }));
     d.documents.push({ id: 1, scope_type: 'global', scope_id: null, category: 'aid_rules', lang: 'ru', title: 'Положение об оказании благотворительной помощи членам профсоюза', description: 'Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 7 п. 7 от «19» декабря 2025 г. Вступает в силу с 1 января 2026 г.', public_url: 'assets/docs/polozhenie-matpomoshch-ru.pdf', created_at: daysAgo(340) });
     d.documents.push({ id: 2, scope_type: 'global', scope_id: null, category: 'aid_rules', lang: 'kz', title: 'Кәсіподақ мүшелеріне қайырымдылық көмек көрсету туралы ереже', description: 'Астана қаласы білім беру қызметкерлері кәсіподағы Атқару комитетінің отырысында бекітілген, 2025 жылғы 19 желтоқсандағы № 7 қаулы, 7-тармақ.', public_url: 'assets/docs/polozhenie-matpomoshch-kz.pdf', created_at: daysAgo(340) });
@@ -158,6 +177,11 @@
       const ex = [[5, 'Благотворительная помощь члену Профсоюза', 60000], [6, 'Мероприятие для коллектива', 45000], [8, 'Поздравления юбиляров', 25000], [10, 'Отчисления в городской профсоюз', 54000], [11, 'Канцелярские товары', 8000]];
       ex.forEach(([cat, purpose, base], j) => { if (rnd() < 0.65 || j === 3) d.fin.push({ id: d.fin.length + 1, unit_type: 'organization', unit_id: 1, type: 'expense', amount: base + Math.round(rnd() * 10) * 1000, op_date: day(8 + j * 4), category_id: cat, purpose, comment: null, created_by: 2, created_at: daysAgo(k * 30) }); });
     }
+    orgAccount('city2@demo.kz', 2, 'city_viewer', 'territory', T('г. Астана'));
+    orgAccount('republic2@demo.kz', 1, 'republic_viewer', 'global', null);
+    d.announcements.push({ id: 5, scope_type: 'global', scope_id: null, title: 'Пленум ЦК Профсоюза', body: 'Повестка: итоги года и план работы. Председателей Горкомов и Обкомов просим подтвердить участие.', tag: 'Заседание коллегиального органа', pinned: false, event_date: ymd(new Date(Date.now() + 20 * 864e5)), author_id: 5, created_at: daysAgo(2) });
+    d.proposals.push({ id: 3, organization_id: 0, user_id: 2, anon: false, to_type: 'territory', to_id: T('Астана'), text: 'Предлагаем провести семинар для председателей Профкомов по ведению протоколов.', status: 'new', reply: null, created_at: daysAgo(3) });
+    d.proposals.push({ id: 4, organization_id: 0, user_id: 4, anon: false, to_type: 'global', to_id: null, text: 'Предлагаем утвердить единый образец заявления на благотворительную помощь для всех Горкомов.', status: 'review', reply: 'Рассмотрим на заседании Президиума.', created_at: daysAgo(6) });
     d.notifications.push({ id: 1, user_id: 1, text: 'Добро пожаловать в Kasipodak! Это демо-режим: данные хранятся только в вашем браузере.', link: '#/profile', icon: 'info', read_at: null, created_at: nowStr() });
     d.notifications.push({ id: 2, user_id: 2, text: 'Новых заявлений на вступление: ' + d.users.filter((u) => u.organization_id === 1 && u.member_status === 'pending').length, link: '#/members?status=pending', icon: 'user-plus', read_at: null, created_at: nowStr() });
     return d;
@@ -196,14 +220,23 @@
   const fullName = (u) => [u.last_name, u.first_name, u.middle_name].filter(Boolean).join(' ');
   const posOf = (id) => REF.positions.find((p) => p.id === +id);
   const catOf = (id) => REF.position_categories.find((c) => c.id === +id);
+  const orgAddr = (o) => { const ids = (terr(o.territory_id) || {}).path.split('/').filter(Boolean).map((x) => terr(x)); const [street, house] = parseAddr(o.address);
+    const reg = ids[0]; const city = ids.find((t) => t.level === 'city'); const dist = ids.find((t) => t.level === 'district');
+    return { bin: o.bin || null, address: o.address || null, office: o.office || null, phone: o.phone || null, email: o.email || null, region_name: reg && reg.kind === 'oblast' ? reg.name : null,
+      district_name: dist ? dist.name : null, city_name: city ? city.name.replace(/^г\. /, '') : (reg && reg.kind === 'city_republican' ? reg.name : null), street, house }; };
+  const UO_LEVELS = { central: 'ЦК', oblast: 'Обком', city: 'Горком', district: 'Райком' };
+  const yearsSince = (d) => { if (!d) return null; const a = new Date(d), n = new Date(); let y = n.getFullYear() - a.getFullYear(); if (n.getMonth() < a.getMonth() || (n.getMonth() === a.getMonth() && n.getDate() < a.getDate())) y--; return y; };
+  const shapeUO = (o) => o && ({ ...o, level_label: o.level === 'oblast' && (terr(o.territory_id) || {}).kind === 'city_republican' ? 'Горком' : UO_LEVELS[o.level] || '', territory_name: o.territory_id ? (terr(o.territory_id) || {}).name : null, member_years: yearsSince(o.member_since), has_logo: !!o.logo_url });
+  const parseAddr = (a) => { const m = /^(.*?),\s*№\s*(.+)$/.exec(a || ''); return m ? [m[1], m[2]] : [a || null, null]; };
   function publicUser(u) {
     const o = org(u.organization_id); const p = posOf(u.position_id);
     return {
       id: u.id, email: u.email, phone: u.phone, last_name: u.last_name, first_name: u.first_name, middle_name: u.middle_name, birth_date: u.birth_date,
       member_status: u.member_status, ticket_number: u.ticket_number, union_joined_at: u.union_joined_at, joined_current_at: u.joined_current_at, left_at: u.left_at,
       previous_member: u.previous_member, dues_deduction: u.dues_deduction,
-      organization: o ? { id: o.id, name: o.name, short_name: o.short_name, director_name: o.director_name || null, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
+      organization: o ? { id: o.id, name: o.name, short_name: o.short_name, director_name: o.director_name || null, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, ...orgAddr(o), committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
       position: p ? { id: p.id, name: p.name, category_id: p.category_id, category: catOf(p.category_id).name_ru } : null,
+      union_org: shapeUO(db.unionOrgs.find((x) => x.id === u.union_org_id)), admin_slot: u.union_org_id ? (u.roles.some((r) => /_viewer$/.test(r.code)) ? 2 : 1) : null,
       roles: u.roles.map((r) => ({ id: r.id, code: r.code, name: r.name, level: r.level, scope_type: r.scope_type, scope_id: r.scope_id, scope_name: scopeName(r.scope_type, r.scope_id) })),
       permissions: [...new Set(u.roles.flatMap((r) => r.permissions))], created_at: u.created_at,
     };
@@ -414,10 +447,13 @@
     const admins = db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === id && r.code !== 'member').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, last_name: x.last_name, first_name: x.first_name, middle_name: x.middle_name, role: ROLES.find((y) => y.code === r.code).name, code: r.code }; });
     return { organization: { ...o, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, path: terr(o.territory_id).path }, admins, stats, by_category: byCat, can_manage: canOrg(u, 'organizations.manage', id), can_assign: canOrg(u, 'roles.assign', id), can_set_director: canOrg(u, 'organizations.manage', id) || canOrg(u, 'members.manage', id) };
   });
-  const validateOrg = (b) => { const name = req(b, 'name', 'Полное наименование'); if (!REF.organization_types.some((t) => t.id === +b.type_id)) throw new E(422, 'Выберите вид организации из справочника'); if (!terr(b.territory_id)) throw new E(422, 'Территория не найдена'); if (b.bin && !/^\d{12}$/.test(b.bin)) throw new E(422, 'БИН должен состоять из 12 цифр'); return { name, short_name: b.short_name || null, director_name: b.director_name || null, type_id: +b.type_id, territory_id: +b.territory_id, bin: b.bin || null, address: b.address || null }; };
+  const d0e = (e) => e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+  const SNAP = ['name', 'short_name', 'director_name', 'type_id', 'territory_id', 'bin', 'address', 'office', 'phone', 'email', 'has_ppo', 'is_active'];
+  const snapshot = (o, action, u) => { if (!db.orgHistory) db.orgHistory = []; db.orgHistory.push({ id: nextId('orgHistory'), organization_id: o.id, action, before: Object.fromEntries(SNAP.map((k) => [k, o[k] ?? null])), actor_id: u.id, created_at: nowStr() }); };
+  const validateOrg = (b) => { const name = req(b, 'name', 'Полное наименование'); if (!REF.organization_types.some((t) => t.id === +b.type_id)) throw new E(422, 'Выберите вид организации из справочника'); if (!terr(b.territory_id)) throw new E(422, 'Территория не найдена'); if (b.bin && !/^\d{12}$/.test(b.bin)) throw new E(422, 'БИН должен состоять из 12 цифр'); const r0 = { name, short_name: b.short_name || null, director_name: b.director_name || null, type_id: +b.type_id, territory_id: +b.territory_id, bin: b.bin || null, address: b.address || null, office: b.office || null, phone: b.phone || null, email: b.email || null }; if (d0e(b.email)) throw new E(422, 'Некорректный email', { email: 'Некорректный email' }); return r0; };
   on('POST', '/organizations', (c) => { const u = me(c); const d = validateOrg(c.b); if (!canTerr(u, 'organizations.manage', d.territory_id)) throw new E(403, 'Нет прав добавлять организации в этот населённый пункт'); const id = nextId('orgs'); db.orgs.push({ id, ...d, has_ppo: 1, is_active: 1, created_at: nowStr() }); audit(u, 'organization.create', 'organization', id, { name: d.name }); return { id }; });
   on('PATCH', '/organizations/{id}/director', (c) => { const u = me(c); if (!canOrg(u, 'organizations.manage', c.p.id) && !canOrg(u, 'members.manage', c.p.id)) throw new E(403, 'Недостаточно прав'); const o = org(c.p.id); if (!o) throw new E(404, 'Организация не найдена'); const v = req(c.b, 'director_name', 'ФИО руководителя'); if (v.length < 5) throw new E(422, 'Укажите ФИО полностью', { director_name: 'Укажите ФИО полностью' }); o.director_name = v; audit(u, 'organization.director', 'organization', o.id, { director_name: v }); return { ok: true }; });
-  on('PATCH', '/organizations/{id}', (c) => { const u = me(c); if (!canOrg(u, 'organizations.manage', c.p.id)) throw new E(403, 'Нет доступа'); const d = validateOrg(c.b); if (!canTerr(u, 'organizations.manage', d.territory_id)) throw new E(403, 'Нельзя перенести организацию за пределы своей зоны'); Object.assign(org(c.p.id), d); audit(u, 'organization.update', 'organization', +c.p.id); return { ok: true }; });
+  on('PATCH', '/organizations/{id}', (c) => { const u = me(c); if (!canOrg(u, 'organizations.manage', c.p.id)) throw new E(403, 'Нет доступа'); const d = validateOrg(c.b); if (!canTerr(u, 'organizations.manage', d.territory_id)) throw new E(403, 'Нельзя перенести организацию за пределы своей зоны'); snapshot(org(c.p.id), 'update', u); Object.assign(org(c.p.id), d); audit(u, 'organization.update', 'organization', +c.p.id); return { ok: true }; });
   // «Удалить Профком» (поправки 14.12): организация скрывается (история сохраняется), члены при объединении переводятся
   on('DELETE', '/organizations/{id}', (c) => {
     const u = me(c); const id = +c.p.id; if (!canOrg(u, 'organizations.manage', id)) throw new E(403, 'Нет доступа к этой организации');
@@ -428,8 +464,34 @@
     if (to) ms.forEach((m) => { m.organization_id = to; db.roles.filter((r) => r.user_id === m.id && r.code === 'member' && r.scope_id === id).forEach((r) => { r.scope_id = to; });
       db.mh.push({ user_id: m.id, organization_id: to, event: 'transferred', note: `Профком «${o.name}» объединён с «${org(to).short_name || org(to).name}»`, created_at: nowStr() }); });
     db.roles = db.roles.filter((r) => !(r.scope_type === 'organization' && r.scope_id === id && r.code !== 'member'));
-    o.is_active = 0; o.has_ppo = 0; audit(u, 'organization.delete', 'organization', id, { transfer_to: to || null }); return { ok: true, moved: to ? ms.length : 0 };
+    snapshot(o, 'delete', u); o.deleted_at = nowStr(); o.is_active = 0; o.has_ppo = 0; audit(u, 'organization.delete', 'organization', id, { transfer_to: to || null }); return { ok: true, moved: to ? ms.length : 0 };
   });
+  on('GET', '/organizations/deleted', (c) => { const u = me(c); need(u, 'organizations.manage'); return { items: db.orgs.filter((o) => !o.is_active && canTerr(u, 'organizations.manage', o.territory_id)).map((o) => ({ id: o.id, name: o.name, short_name: o.short_name, territory_name: terr(o.territory_id).name, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, deleted_at: o.deleted_at || o.created_at })) }; });
+  on('POST', '/organizations/{id}/restore', (c) => { const u = me(c); const o = org(c.p.id); if (!o) throw new E(404, 'Организация не найдена'); if (!canTerr(u, 'organizations.manage', o.territory_id)) throw new E(403, 'Нет доступа к этой организации'); if (o.is_active) throw new E(409, 'Организация не удалена'); snapshot(o, 'restore', u); o.is_active = 1; o.has_ppo = 1; audit(u, 'organization.restore', 'organization', o.id, { name: o.name }); return { ok: true }; });
+  on('GET', '/organizations/{id}/history', (c) => { const u = me(c); const o = org(c.p.id); if (!o) throw new E(404, 'Организация не найдена'); if (!canTerr(u, 'organizations.manage', o.territory_id)) throw new E(403, 'Нет доступа к этой организации'); return { items: (db.orgHistory || []).filter((h) => h.organization_id === o.id).slice().reverse().map((h) => { const a = db.users.find((x) => x.id === h.actor_id) || {}; return { id: h.id, action: h.action, created_at: h.created_at, actor: ((a.last_name || '') + ' ' + (a.first_name || '')).trim(), before: h.before }; }) }; });
+  on('POST', '/organizations/{id}/history/{hid}/revert', (c) => { const u = me(c); const o = org(c.p.id); const h = (db.orgHistory || []).find((x) => x.id === +c.p.hid && x.organization_id === +c.p.id); if (!o || !h) throw new E(404, 'Версия не найдена'); if (!canTerr(u, 'organizations.manage', o.territory_id) || !canTerr(u, 'organizations.manage', h.before.territory_id)) throw new E(403, 'Нет доступа к этой организации'); snapshot(o, 'revert', u); Object.assign(o, h.before); audit(u, 'organization.revert', 'organization', o.id, { history_id: h.id }); return { ok: true }; });
+  // страницы профорганизаций (Горком, Обком, ЦК) — поправки 18.12
+  const uoCanManage = (u, o) => { if (u.union_org_id === o.id) return can(u, 'organizations.manage'); if (can(u, 'structure.manage') && u.roles.some((r) => r.scope_type === 'global')) return true; if (!o.territory_id) return false; const own = (db.unionOrgs.find((x) => x.id === u.union_org_id) || {}).territory_id; if (own && own === o.territory_id) return false; return canTerr(u, 'organizations.manage', o.territory_id); };
+  const uoAccounts = (id) => db.users.filter((x) => x.union_org_id === id).map((x) => ({ id: x.id, email: x.email, phone: x.phone, slot: db.roles.some((r) => r.user_id === x.id && /_viewer$/.test(r.code)) ? 2 : 1, last_login_at: x.last_login_at }));
+  const uoFind = (id) => { const o = db.unionOrgs.find((x) => x.id === +id && x.is_active); if (!o) throw new E(404, 'Профорганизация не найдена'); return o; };
+  const uoRow = (u, o) => ({ ...shapeUO(o), can_manage: uoCanManage(u, o), accounts: uoCanManage(u, o) ? uoAccounts(o.id) : [] });
+  on('GET', '/union-orgs', (c) => { const u = me(c); if (!can(u, 'structure.view') && !u.union_org_id) throw new E(403, 'Недостаточно прав'); let list = db.unionOrgs.filter((o) => o.is_active); if (c.q.central) list = list.filter((o) => o.level === 'central'); else if (c.q.territory_id) list = list.filter((o) => o.territory_id === +c.q.territory_id); return { items: list.map((o) => uoRow(u, o)) }; });
+  on('GET', '/union-orgs/{id}', (c) => { const u = me(c); const o = uoFind(c.p.id); if (!can(u, 'structure.view') && u.union_org_id !== o.id) throw new E(403, 'Недостаточно прав'); return { item: uoRow(u, o) }; });
+  const uoFields = (b) => { const name = req(b, 'name', 'Наименование'); if (b.bin && !/^\d{12}$/.test(String(b.bin).replace(/\s/g, ''))) throw new E(422, 'БИН должен состоять из 12 цифр', { bin: '12 цифр' }); if (d0e(b.email)) throw new E(422, 'Некорректный email', { email: 'Некорректный email' }); if (b.member_since && !/^\d{4}-\d{2}-\d{2}$/.test(b.member_since)) throw new E(422, 'Некорректная дата', { member_since: 'ГГГГ-ММ-ДД' });
+    const r = { name, short_name: b.short_name || name }; ['kind_label', 'city', 'street', 'house', 'office', 'phone', 'email', 'member_since', 'member_text'].forEach((k) => { if (k in b) r[k] = b[k] || null; }); if ('bin' in b) r.bin = b.bin ? String(b.bin).replace(/\s/g, '') : null; return r; };
+  on('POST', '/union-orgs', (c) => { const u = me(c); const t = terr(c.b.territory_id); if (!t) throw new E(422, 'Выберите область, город или район'); if (!canTerr(u, 'organizations.manage', t.id)) throw new E(403, 'Недостаточно прав'); if (db.unionOrgs.some((x) => x.territory_id === t.id && x.is_active)) throw new E(409, 'У этой территории уже есть страница профорганизации'); const id = nextId('unionOrgs'); db.unionOrgs.push({ id, level: t.level === 'region' ? 'oblast' : t.level === 'city' ? 'city' : 'district', territory_id: t.id, is_active: 1, logo_url: null, ...uoFields(c.b) }); audit(u, 'union_org.create', 'union_org', id, { name: c.b.name }); return { id }; });
+  on('PATCH', '/union-orgs/{id}', (c) => { const u = me(c); const o = uoFind(c.p.id); if (!uoCanManage(u, o)) throw new E(403, 'Недостаточно прав'); Object.assign(o, uoFields({ ...o, ...c.b })); db.users.filter((x) => x.union_org_id === o.id).forEach((x) => { x.last_name = o.short_name; }); audit(u, 'union_org.update', 'union_org', o.id); return { ok: true }; });
+  on('POST', '/union-orgs/{id}/logo', async (c) => { const u = me(c); const o = uoFind(c.p.id); if (!uoCanManage(u, o)) throw new E(403, 'Недостаточно прав'); const f = c.files.file; if (!f || !/^image\/(png|jpeg)$/.test(f.type)) throw new E(422, 'Логотип должен быть в формате PNG или JPG'); if (f.size > 2 * 1024 * 1024) throw new E(422, 'Логотип — не более 2 МБ'); o.logo_url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); }); return { ok: true }; });
+  on('POST', '/union-orgs/{id}/accounts', (c) => { const u = me(c); const o = uoFind(c.p.id); if (!uoCanManage(u, o)) throw new E(403, 'Недостаточно прав'); const slot = +c.b.slot; if (![1, 2].includes(slot)) throw new E(422, 'Укажите, какой вход: Админ-1 или Админ-2'); if (u.union_org_id === o.id && slot === 1) throw new E(403, 'Свой вход Админ-1 меняется в разделе «Безопасность»');
+    const email = req(c.b, 'email', 'Электронная почта').toLowerCase(); if (d0e(email)) throw new E(422, 'Некорректный email', { email: 'Некорректный email' }); const phone = req(c.b, 'phone', 'Телефон'); const pw = c.b.password || '';
+    const code = (o.level === 'central' ? 'republic' : 'city') + (slot === 1 ? '_admin' : '_viewer'); const st = o.level === 'central' ? 'global' : 'territory'; let sid = o.level === 'central' ? null : o.territory_id; const city = sid && db.territories.find((t) => t.parent_id === sid && t.level === 'city' && t.kind === 'city_republican'); if (city) sid = city.id;
+    const ex = uoAccounts(o.id).find((a) => a.slot === slot); if (db.users.some((x) => x.email === email && (!ex || x.id !== ex.id))) throw new E(409, 'Этот email уже используется', { email: 'Занят' });
+    if (pw || !ex) { const pp = pwProblem(pw); if (pp) throw new E(422, pp, { password: pp }); }
+    let id; if (ex) { const x = db.users.find((y) => y.id === ex.id); x.email = email; x.phone = phone; if (pw) x.password = pw; id = x.id; }
+    else { id = Math.max(...db.users.map((x) => x.id)) + 1; db.users.push({ id, email, phone, password: pw, is_blocked: false, failed: 0, created_at: nowStr(), last_login_at: null, last_name: o.short_name, first_name: '', middle_name: null, birth_date: null, organization_id: null, position_id: null, union_org_id: o.id, member_status: 'org', ticket_number: null, union_joined_at: null, joined_current_at: null, left_at: null, previous_member: false, previous_ticket: null, dues_deduction: false }); db.roles.push({ id: nextId('roles'), user_id: id, code, scope_type: st, scope_id: sid }); }
+    audit(u, 'union_org.account', 'union_org', o.id, { slot, user_id: id }); return { ok: true, user_id: id }; });
+  on('GET', '/structure/summary', (c) => { const u = me(c); if (!can(u, 'structure.view') && !can(u, 'analytics.view')) throw new E(403, 'Недостаточно прав'); const br = db.territories.find((t) => !t.parent_id && t.kind === 'branches');
+    return { oblast_orgs: db.unionOrgs.filter((x) => x.level === 'oblast' && x.is_active).length, district_orgs: db.unionOrgs.filter((x) => ['city', 'district'].includes(x.level) && x.is_active).length, primary_orgs: db.orgs.filter((o) => o.is_active).length, branches: br ? db.territories.filter((t) => t.parent_id === br.id).length : 0, members: db.users.filter((x) => x.member_status === 'active').length }; });
   on('POST', '/organizations/import', (c) => { const u = me(c); need(u, 'organizations.manage'); throw new E(400, 'Импорт CSV работает на сервере. В демо-режиме он отключён.'); });
 
   // роли
@@ -508,7 +570,7 @@
     return false;
   };
   const finalSees = (u, r) => (r.type === 'aid' || r.sent_at) && ['sent', 'approved', 'paid', 'rejected'].includes(r.status) && canOrg(u, 'requests.final', r.organization_id);
-  const reqLoad = (u, id) => { const r = db.requests.find((x) => x.id === +id); if (!r || (r.user_id !== u.id && !canOrg(u, 'requests.review', r.organization_id) && !finalSees(u, r))) throw new E(404, 'Заявка не найдена'); return r; };
+  const reqLoad = (u, id) => { const r = db.requests.find((x) => x.id === +id); if (!r || (r.user_id !== u.id && !canOrg(u, 'requests.review', r.organization_id) && !canOrg(u, 'requests.view', r.organization_id) && !finalSees(u, r))) throw new E(404, 'Заявка не найдена'); return r; };
   const addMonths = (s, n) => { const d = new Date(String(s).replace(' ', 'T')); d.setMonth(d.getMonth() + n); return d; };
   const dRu = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
   /** Ограничения Положения: стаж и «по одному основанию не чаще раза в год» (настройки — reference.json). */
@@ -531,7 +593,7 @@
   };
   on('GET', '/requests', (c) => {
     const u = me(c); let list;
-    if (c.q.scope === 'org') { if (!can(u, 'requests.review') && !can(u, 'requests.final')) throw new E(403, 'Недостаточно прав'); list = db.requests.filter((r) => canOrg(u, 'requests.review', r.organization_id) || finalSees(u, r)); }
+    if (c.q.scope === 'org') { if (!can(u, 'requests.review') && !can(u, 'requests.final') && !can(u, 'requests.view')) throw new E(403, 'Недостаточно прав'); list = db.requests.filter((r) => canOrg(u, 'requests.review', r.organization_id) || finalSees(u, r) || canOrg(u, 'requests.view', r.organization_id)); }
     else list = db.requests.filter((r) => r.user_id === u.id);
     if (c.q.status) { const m = { open: ['pending', 'review', 'sent'], done: ['approved', 'paid'], city: ['sent'] }[c.q.status] || [c.q.status]; list = list.filter((r) => m.includes(r.status)); }
     if (c.q.type) list = list.filter((r) => r.type === c.q.type);
@@ -602,22 +664,49 @@
 
   // контент
   const visible = (oid, row) => row.scope_type === 'global' || (row.scope_type === 'organization' && row.scope_id === oid) || (row.scope_type === 'territory' && orgPath(oid).split('/').includes(String(row.scope_id)));
+  // поправки 18.12: ЧП видит материалы своей ППО, ППО — и Горкома, Горком — свои и ЦК, ЦК — свои
+  const viewerLevel = (u) => { let l = 'member'; for (const r of u.roles) { if (r.code === 'member') continue; if (r.scope_type === 'global') return 'global'; if (r.scope_type === 'territory') l = 'territory'; else if (r.scope_type === 'organization' && r.permissions.includes('content.manage') && l === 'member') l = 'ppo'; } return l; };
+  const visibleFor = (u, o) => {
+    const lvl = o && o !== u.organization_id ? 'ppo' : viewerLevel(u);
+    if (lvl === 'global') return (row) => row.scope_type === 'global';
+    if (lvl === 'territory') { const z = zones(u, 'content.view'); return (row) => row.scope_type === 'global' || (row.scope_type === 'territory' && z.paths.some((pth) => { const t = terr(row.scope_id); return t && (t.path.startsWith(pth) || pth.split('/').includes(String(row.scope_id))); })); }
+    if (lvl === 'ppo') return (row) => (row.scope_type === 'organization' && row.scope_id === o) || (row.scope_type === 'territory' && orgPath(o).split('/').includes(String(row.scope_id)));
+    return (row) => row.scope_type === 'organization' && row.scope_id === o;
+  };
   const ctxOrg = (u, c) => { const o = c.q.organization_id || c.b.organization_id; if (!o || +o === u.organization_id) return u.organization_id; if (!canOrg(u, 'content.manage', o)) throw new E(403, 'Нет доступа к этой организации'); return +o; };
   const canEdit = (u, row) => canScope(u, 'content.manage', row.scope_type, row.scope_id);
-  const target = (u, b) => { const t = b.scope_type || 'organization'; const id = t === 'organization' ? (+b.scope_id || u.organization_id) : t === 'territory' ? +b.scope_id : null; if (!canScope(u, 'content.manage', t, id)) throw new E(403, 'Нет прав публиковать в этой зоне'); return [t, id]; };
-  on('GET', '/announcements', (c) => { const u = me(c); const o = ctxOrg(u, c); return { items: db.announcements.filter((a) => visible(o, a)).sort((a, b) => (b.pinned - a.pinned) || b.created_at.localeCompare(a.created_at)).map((a) => { const au = db.users.find((x) => x.id === a.author_id) || {}; return { ...a, pinned: !!a.pinned, scope_name: scopeName(a.scope_type, a.scope_id), author: (au.first_name || '') + ' ' + (au.last_name || ''), can_edit: canEdit(u, a) }; }), can_create: can(u, 'content.manage') }; });
-  const saveAnn = (c) => { const u = me(c); const b = c.b; const d = { title: req(b, 'title', 'Заголовок'), body: req(b, 'body', 'Текст'), tag: req(b, 'tag', 'Рубрика'), pinned: !!b.pinned }; if (c.p.id) { const a = db.announcements.find((x) => x.id === +c.p.id); if (!a) throw new E(404, 'Не найдено'); if (!canEdit(u, a)) throw new E(403, 'Недостаточно прав'); Object.assign(a, d); return { id: a.id }; } const [t, sid] = target(u, b); const id = nextId('announcements'); db.announcements.push({ id, scope_type: t, scope_id: sid, ...d, author_id: u.id, created_at: nowStr() }); if (t === 'organization') db.users.filter((x) => x.organization_id === sid && x.member_status === 'active' && x.id !== u.id).forEach((x) => notify(x.id, 'Новое объявление: «' + d.title + '»', '#/announcements', 'megaphone')); audit(u, 'announcement.save', 'announcement', id); return { id }; };
+  const target = (u, b) => { const lvl = viewerLevel(u); const t = b.scope_type || (lvl === 'global' ? 'global' : lvl === 'territory' ? 'territory' : 'organization'); const ownTerr = (u.roles.find((r) => r.scope_type === 'territory' && r.permissions.includes('content.manage')) || {}).scope_id; const id = t === 'organization' ? (+b.scope_id || u.organization_id) : t === 'territory' ? (+b.scope_id || ownTerr) : null; if (!canScope(u, 'content.manage', t, id)) throw new E(403, 'Нет прав публиковать в этой зоне'); return [t, id]; };
+  on('GET', '/announcements', (c) => { const u = me(c); const o = ctxOrg(u, c); db.announcements = db.announcements.filter((a) => !a.event_date || a.event_date >= today()); const vis = visibleFor(u, o); return { items: db.announcements.filter(vis).sort((a, b) => (b.pinned - a.pinned) || b.created_at.localeCompare(a.created_at)).map((a) => { const au = db.users.find((x) => x.id === a.author_id) || {}; return { ...a, pinned: !!a.pinned, scope_name: scopeName(a.scope_type, a.scope_id), author: (au.first_name || '') + ' ' + (au.last_name || ''), can_edit: canEdit(u, a) }; }), can_create: can(u, 'content.manage') }; });
+  const saveAnn = (c) => { const u = me(c); const b = c.b; const d = { title: req(b, 'title', 'Заголовок'), body: req(b, 'body', 'Текст'), tag: req(b, 'tag', 'Рубрика'), pinned: !!b.pinned, event_date: b.event_date || null }; if (d.event_date && !/^\d{4}-\d{2}-\d{2}$/.test(d.event_date)) throw new E(422, 'Некорректная дата проведения', { event_date: 'ГГГГ-ММ-ДД' }); if (c.p.id) { const a = db.announcements.find((x) => x.id === +c.p.id); if (!a) throw new E(404, 'Не найдено'); if (!canEdit(u, a)) throw new E(403, 'Недостаточно прав'); Object.assign(a, d); return { id: a.id }; } const [t, sid] = target(u, b); const id = nextId('announcements'); db.announcements.push({ id, scope_type: t, scope_id: sid, ...d, author_id: u.id, created_at: nowStr() }); if (t === 'organization') db.users.filter((x) => x.organization_id === sid && x.member_status === 'active' && x.id !== u.id).forEach((x) => notify(x.id, 'Новое объявление: «' + d.title + '»', '#/announcements', 'megaphone')); audit(u, 'announcement.save', 'announcement', id); return { id }; };
   on('POST', '/announcements', saveAnn); on('PATCH', '/announcements/{id}', saveAnn);
   on('DELETE', '/announcements/{id}', (c) => { const u = me(c); const a = db.announcements.find((x) => x.id === +c.p.id); if (!a) throw new E(404, 'Не найдено'); if (!canEdit(u, a)) throw new E(403, 'Недостаточно прав'); db.announcements = db.announcements.filter((x) => x !== a); return { ok: true }; });
-  on('GET', '/events', (c) => { const u = me(c); const o = ctxOrg(u, c); return { items: db.events.filter((e) => visible(o, e)).sort((a, b) => b.starts_at.localeCompare(a.starts_at)).map((e) => ({ ...e, registered: db.regs.filter((r) => r.event_id === e.id).length, going: db.regs.some((r) => r.event_id === e.id && r.user_id === u.id), scope_name: scopeName(e.scope_type, e.scope_id), can_edit: canEdit(u, e) })), can_create: can(u, 'content.manage') }; });
+  on('GET', '/events', (c) => { const u = me(c); const o = ctxOrg(u, c); const vis = visibleFor(u, o); return { items: db.events.filter(vis).sort((a, b) => b.starts_at.localeCompare(a.starts_at)).map((e) => ({ ...e, registered: db.regs.filter((r) => r.event_id === e.id).length, going: db.regs.some((r) => r.event_id === e.id && r.user_id === u.id), scope_name: scopeName(e.scope_type, e.scope_id), can_edit: canEdit(u, e) })), can_create: can(u, 'content.manage') }; });
   on('POST', '/events', (c) => { const u = me(c); const b = c.b; const [t, sid] = target(u, b); const d = { title: req(b, 'title', 'Название'), category: req(b, 'category', 'Категория'), starts_at: req(b, 'starts_at', 'Дата и время').replace('T', ' ').slice(0, 16) + ':00', place: req(b, 'place', 'Место'), description: b.description || '', capacity: Math.max(1, +b.capacity || 50) }; const id = nextId('events'); db.events.push({ id, scope_type: t, scope_id: sid, ...d, author_id: u.id, created_at: nowStr() }); return { id }; });
   on('DELETE', '/events/{id}', (c) => { const u = me(c); const e = db.events.find((x) => x.id === +c.p.id); if (!e) throw new E(404, 'Не найдено'); if (!canEdit(u, e)) throw new E(403, 'Недостаточно прав'); db.events = db.events.filter((x) => x !== e); return { ok: true }; });
   on('POST', '/events/{id}/rsvp', (c) => { const u = me(c); if (u.member_status !== 'active') throw new E(403, 'Регистрация доступна действующим членам профсоюза'); const e = db.events.find((x) => x.id === +c.p.id); if (!e || !visible(u.organization_id, e)) throw new E(404, 'Мероприятие не найдено'); if (new Date(e.starts_at.replace(' ', 'T')) < new Date()) throw new E(400, 'Мероприятие уже прошло'); const i = db.regs.findIndex((r) => r.event_id === e.id && r.user_id === u.id); if (i >= 0) { db.regs.splice(i, 1); return { going: false }; } if (db.regs.filter((r) => r.event_id === e.id).length >= e.capacity) throw new E(409, 'Свободных мест нет'); db.regs.push({ event_id: e.id, user_id: u.id }); return { going: true }; });
   on('GET', '/events/{id}/participants', (c) => { const u = me(c); const e = db.events.find((x) => x.id === +c.p.id); if (!e || !canEdit(u, e)) throw new E(403, 'Недостаточно прав'); return { items: db.regs.filter((r) => r.event_id === e.id).map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, last_name: x.last_name, first_name: x.first_name, middle_name: x.middle_name, position: (posOf(x.position_id) || {}).name, organization: (org(x.organization_id) || {}).short_name }; }) }; });
-  on('GET', '/proposals', (c) => { const u = me(c); const o = ctxOrg(u, c); return { items: db.proposals.filter((p) => p.organization_id === o).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((p) => { const a = db.users.find((x) => x.id === p.user_id); return { id: p.id, text: p.text, status: p.status, reply: p.reply, created_at: p.created_at, anon: p.anon, author: p.anon ? null : a.first_name + ' ' + a.last_name, mine: p.user_id === u.id, votes: db.votes.filter((v) => v.proposal_id === p.id).length, voted: db.votes.some((v) => v.proposal_id === p.id && v.user_id === u.id) }; }), can_reply: canOrg(u, 'content.manage', o) }; });
-  on('POST', '/proposals', (c) => { const u = me(c); if (u.member_status !== 'active') throw new E(403, 'Предложения могут оставлять действующие члены профсоюза'); const text = req(c.b, 'text', 'Текст предложения'); if (text.length < 10) throw new E(422, 'Опишите предложение подробнее'); if ((text.trim().match(/\S+/g) || []).length > 200) throw new E(422, 'Предложение — не более 200 слов'); const id = nextId('proposals'); db.proposals.push({ id, organization_id: u.organization_id, user_id: u.id, anon: !!c.b.anon, text, status: 'new', reply: null, created_at: nowStr() }); db.votes.push({ proposal_id: id, user_id: u.id }); notifyAdmins(u.organization_id, 'content.manage', 'Новое предложение от участника', '#/proposals', 'lightbulb'); return { id }; });
-  on('POST', '/proposals/{id}/vote', (c) => { const u = me(c); const p = db.proposals.find((x) => x.id === +c.p.id); if (!p || p.organization_id !== u.organization_id) throw new E(404, 'Не найдено'); const i = db.votes.findIndex((v) => v.proposal_id === p.id && v.user_id === u.id); if (i >= 0) { db.votes.splice(i, 1); return { voted: false }; } db.votes.push({ proposal_id: p.id, user_id: u.id }); return { voted: true }; });
-  on('POST', '/proposals/{id}/reply', (c) => { const u = me(c); const p = db.proposals.find((x) => x.id === +c.p.id); if (!p) throw new E(404, 'Не найдено'); if (!canOrg(u, 'content.manage', p.organization_id)) throw new E(403, 'Недостаточно прав'); p.status = c.b.status; p.reply = c.b.reply || null; if (p.user_id !== u.id) notify(p.user_id, 'Профком ответил на ваше предложение', '#/proposals', 'message'); return { ok: true }; });
+  // предложения идут на уровень выше: ЧП → ППО, ППО → Горком, Горком → ЦК, ЦК → ФПРК
+  const writeTarget = (u) => { const l = viewerLevel(u); if (l === 'global') return ['fprk', null, 'ФПРК']; if (l === 'territory') return ['global', null, 'ЦК'];
+    if (l === 'ppo') { const ids = orgPath(u.organization_id).split('/').filter(Boolean).map(Number); const tid = ids.slice().reverse().find((t) => db.unionOrgs.some((x) => x.territory_id === t && x.is_active)) || ids[0]; return ['territory', tid, 'Горком']; }
+    return ['organization', u.organization_id, 'Профком']; };
+  const canReplyP = (u, p) => p.to_type === 'organization' ? canOrg(u, 'content.manage', p.to_id) : p.to_type === 'territory' ? canTerr(u, 'content.manage', p.to_id) : p.to_type === 'global' ? viewerLevel(u) === 'global' && can(u, 'content.manage') : false;
+  const shapeP = (u, p) => { const a = db.users.find((x) => x.id === p.user_id) || {}; const uo = db.unionOrgs.find((x) => x.id === a.union_org_id); const o = org(a.organization_id) || {};
+    return { id: p.id, text: p.text, status: p.status, reply: p.reply, created_at: p.created_at, anon: p.anon, author: p.anon ? null : (uo ? uo.short_name : a.first_name + ' ' + a.last_name), from_org: p.to_type !== 'organization' ? (uo ? uo.short_name : o.short_name || o.name) : null,
+      mine: p.user_id === u.id, votes: db.votes.filter((v) => v.proposal_id === p.id).length, voted: db.votes.some((v) => v.proposal_id === p.id && v.user_id === u.id), to_type: p.to_type, can_reply: canReplyP(u, p) }; };
+  on('GET', '/proposals', (c) => { const u = me(c); const l = viewerLevel(u); const o = ctxOrg(u, c); const by = (a, b) => b.created_at.localeCompare(a.created_at);
+    let items;
+    if (l === 'global') items = db.proposals.filter((p) => p.to_type === 'global');
+    else if (l === 'territory') items = db.proposals.filter((p) => p.to_type === 'territory' && canTerr(u, 'content.view', p.to_id) || (p.to_type === 'territory' && zones(u, 'content.view').paths.some((x) => x.split('/').includes(String(p.to_id)))));
+    else items = db.proposals.filter((p) => (p.to_type || 'organization') === 'organization' && (p.to_id || p.organization_id) === o);
+    const [wt, , label] = writeTarget(u);
+    const sent = wt !== 'organization' ? db.proposals.filter((p) => p.user_id === u.id && p.to_type === wt) : [];
+    return { items: items.sort(by).map((p) => shapeP(u, p)), sent: sent.sort(by).map((p) => shapeP(u, p)), can_reply: l !== 'member', write_to: label, write_type: wt }; });
+  on('POST', '/proposals', (c) => { const u = me(c); const [t, tid, label] = writeTarget(u); if (t === 'organization' && (u.member_status !== 'active' || !u.organization_id)) throw new E(403, 'Предложения могут оставлять действующие члены профсоюза'); const text = req(c.b, 'text', 'Текст предложения'); if (text.length < 10) throw new E(422, 'Опишите предложение подробнее'); if ((text.trim().match(/\S+/g) || []).length > 200) throw new E(422, 'Предложение — не более 200 слов');
+    const id = nextId('proposals'); db.proposals.push({ id, organization_id: u.organization_id || 0, user_id: u.id, anon: t === 'organization' && !!c.b.anon, to_type: t, to_id: tid, text, status: 'new', reply: null, created_at: nowStr() });
+    if (t === 'organization') { db.votes.push({ proposal_id: id, user_id: u.id }); notifyAdmins(u.organization_id, 'content.manage', 'Новое предложение от участника', '#/proposals', 'lightbulb'); }
+    return { id, to: label }; });
+  on('POST', '/proposals/{id}/vote', (c) => { const u = me(c); const p = db.proposals.find((x) => x.id === +c.p.id); if (!p || (p.to_type || 'organization') !== 'organization' || p.organization_id !== u.organization_id) throw new E(404, 'Не найдено'); const i = db.votes.findIndex((v) => v.proposal_id === p.id && v.user_id === u.id); if (i >= 0) { db.votes.splice(i, 1); return { voted: false }; } db.votes.push({ proposal_id: p.id, user_id: u.id }); return { voted: true }; });
+  on('POST', '/proposals/{id}/reply', (c) => { const u = me(c); const p = db.proposals.find((x) => x.id === +c.p.id); if (!p) throw new E(404, 'Не найдено'); if (!canReplyP(u, { to_type: 'organization', to_id: p.organization_id, ...p })) throw new E(403, 'Недостаточно прав'); p.status = c.b.status; p.reply = c.b.reply || null; if (p.user_id !== u.id) notify(p.user_id, ({ territory: 'Горком', global: 'ЦК' }[p.to_type] || 'Профком') + ' ответил на ваше предложение', '#/proposals', 'message'); return { ok: true }; });
   on('GET', '/documents', (c) => { const u = me(c); const o = ctxOrg(u, c); return { items: db.documents.filter((d) => visible(o, d)).map((d) => ({ ...d, has_file: !!d.file_id, scope_name: scopeName(d.scope_type, d.scope_id), can_edit: canEdit(u, d) })), organization_id: o, can_upload: o ? canOrg(u, 'content.manage', o) : false }; });
   on('POST', '/documents', (c) => {
     const u = me(c); const b = c.b; const f = c.files.file; if (!f) throw new E(422, 'Прикрепите файл документа (PDF)'); if (!/pdf/i.test(f.type + f.name)) throw new E(422, 'Документ должен быть в формате PDF');
@@ -673,7 +762,7 @@
   on('POST', '/notifications/read', (c) => { const u = me(c); db.notifications.filter((n) => n.user_id === u.id && (!c.b.id || n.id === +c.b.id)).forEach((n) => { n.read_at = n.read_at || nowStr(); }); return { ok: true }; });
   on('GET', '/analytics', (c) => {
     const u = me(c); need(u, 'analytics.view');
-    let ms = db.users.filter((m) => canOrg(u, 'analytics.view', m.organization_id)); let os = db.orgs.filter((o) => canOrg(u, 'analytics.view', o.id));
+    let ms = db.users.filter((m) => canOrg(u, 'analytics.view', m.organization_id)); let os = db.orgs.filter((o) => o.is_active && canOrg(u, 'analytics.view', o.id));
     if (c.q.territory_id) { const p = terr(c.q.territory_id).path; ms = ms.filter((m) => orgPath(m.organization_id).startsWith(p)); os = os.filter((o) => terr(o.territory_id).path.startsWith(p)); }
     if (c.q.organization_id) { ms = ms.filter((m) => m.organization_id === +c.q.organization_id); os = os.filter((o) => o.id === +c.q.organization_id); }
     const act = ms.filter((m) => m.member_status === 'active'); const status = {}; ms.forEach((m) => { status[m.member_status] = (status[m.member_status] || 0) + 1; });
@@ -733,7 +822,7 @@
 
   window.KSDemo = { handle, file, reset() { db = seed(); save(); }, accounts: [
     ['member@demo.kz', 'Член профсоюза', 'Личный кабинет учителя'], ['ppo@demo.kz', 'Председатель ППО', 'Администратор ППО, касса: поступления и расходы'],
-    ['city@demo.kz', 'Городской профсоюз', 'Все организации Астаны'],
-    ['republic@demo.kz', 'Республиканский профсоюз', 'Вся структура Казахстана'],
+    ['city@demo.kz', 'Горком — Админ-1', 'Страница Горкома Астаны, все Профкомы города'], ['city2@demo.kz', 'Горком — Админ-2', 'Аппарат Горкома: только просмотр'],
+    ['republic@demo.kz', 'ЦК — Админ-1', 'Страница ЦК, вся структура Казахстана'], ['republic2@demo.kz', 'ЦК — Админ-2', 'Аппарат ЦК: только просмотр'],
   ], password: 'Demo1234' };
 })();

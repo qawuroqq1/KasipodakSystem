@@ -62,7 +62,7 @@
   const qs = (o) => { const p = Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''); return p.length ? '?' + p.map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&') : ''; };
 
   window.API = {
-    demo, token, ApiError, qs, blobUrl,
+    demo, base, token, ApiError, qs, blobUrl,
     get: (p, q) => request('GET', p + qs(q)),
     post: (p, b) => request('POST', p, b === undefined ? {} : b),
     patch: (p, b) => request('PATCH', p, b),

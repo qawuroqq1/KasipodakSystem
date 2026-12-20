@@ -54,6 +54,7 @@ $permissions = [
     'finance.audit' => 'Просмотр финансов ППО в своей зоне (Горком)',
     'requests.review' => 'Рассмотрение заявок на матпомощь и заявлений', 'content.manage' => 'Публикация объявлений, мероприятий, документов, архив документов',
     'requests.final' => 'Окончательное решение по матпомощи (Горком): одобрить или отказать',
+    'requests.view' => 'Просмотр заявок своей зоны (без права решения)',
     'content.view' => 'Просмотр материалов ППО', 'analytics.view' => 'Аналитика численности', 'audit.view' => 'Журнал действий',
 ];
 $roles = [
@@ -66,8 +67,12 @@ $roles = [
     'revision_chair' => ['Председатель Ревизионной комиссии Профкома', 1, 'organization', ['content.view', 'birthdays.view']],
     'revision_member' => ['Член Ревизионной комиссии Профкома', 1, 'organization', ['content.view', 'birthdays.view']],
     'labor_inspector' => ['Технический инспектор по охране труда', 1, 'organization', ['content.view', 'birthdays.view']],
-    'city_admin' => ['Городской профсоюз', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit']],
-    'republic_admin' => ['Республиканский профсоюз', 4, 'global', ['members.view', 'members.manage', 'members.import', 'birthdays.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
+    // Поправки 18.12: Горком и ЦК — страницы профорганизаций с двумя входами. Админ-1 управляет, Админ-2 (аппарат) только смотрит.
+    // Дни рождения у Горкома и ЦК убраны; ЦК не загружает членов и не рассматривает заявки — только наблюдает.
+    'city_admin' => ['Горком — Админ-1', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit']],
+    'city_viewer' => ['Горком — Админ-2 (просмотр)', 3, 'territory', ['members.view', 'requests.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
+    'republic_admin' => ['ЦК — Админ-1', 4, 'global', ['members.view', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
+    'republic_viewer' => ['ЦК — Админ-2 (просмотр)', 4, 'global', ['members.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
 ];
 foreach ($permissions as $code => $name) {
     if (Db::value('SELECT id FROM permissions WHERE code = ?', [$code])) Db::update('permissions', ['name' => $name], 'code = ?', [$code]);
@@ -145,6 +150,72 @@ if (!Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND kind = 'b
     Db::update('territories', ['path' => '/' . $tid . '/'], 'id = ?', [$tid]);
     echo "✓ добавлен раздел «Филиалы»\n";
 }
+
+/* ------------------------------------------------------------ Справочник областей и районов (поправки 18.12) */
+// Названия по списку заказчика; переименования — на месте, новые районы и города добавляются по имени (id в базе могут отличаться от справочника)
+foreach ([['район Байконыр', 'район Байқоңыр'], ['район Нура', 'район Нұра'], ['район Сарайшык', 'район Сарайшық'], ['район Туран', 'Туранский район']] as [$old, $new])
+    Db::run('UPDATE territories SET name = ? WHERE name = ?', [$new, $old]);
+$refToDb = []; $added = 0;
+foreach ($ref['territories'] as $t) {
+    $parent = $t['parent_id'] ? ($refToDb[$t['parent_id']] ?? null) : null;
+    if ($t['parent_id'] && !$parent) continue;
+    $row = $parent ? Db::one('SELECT id, path FROM territories WHERE parent_id = ? AND name = ?', [$parent['id'], $t['name']])
+                   : Db::one('SELECT id, path FROM territories WHERE parent_id IS NULL AND name = ?', [$t['name']]);
+    if (!$row) {
+        $id = Db::insert('territories', ['parent_id' => $parent['id'] ?? null, 'level' => $t['level'], 'kind' => $t['kind'], 'name' => $t['name'], 'path' => '/tmp/', 'created_at' => Db::now()]);
+        $path = ($parent['path'] ?? '/') . $id . '/';
+        Db::update('territories', ['path' => $path], 'id = ?', [$id]);
+        $row = ['id' => $id, 'path' => $path]; $added++;
+    }
+    $refToDb[$t['id']] = $row;
+}
+if ($added) echo "✓ справочник районов и городов: добавлено $added\n";
+
+/* ------------------------------------------------------------ Профсоюзные организации: ЦК и Горком Астаны (поправки 18.12) */
+if (!Db::value("SELECT id FROM union_orgs WHERE level = 'central'")) {
+    Db::insert('union_orgs', ['level' => 'central', 'territory_id' => null,
+        'name' => 'ОО «Казахстанский отраслевой Профсоюз работников просвещения, науки и высшего образования»',
+        'short_name' => 'Казахстанский отраслевой Профсоюз работников просвещения, науки и высшего образования',
+        'bin' => '600500022478', 'kind_label' => 'Отраслевой профсоюз', 'city' => 'Астана', 'street' => 'Абая', 'house' => '38', 'office' => '315', 'phone' => '8-7172-21-04-54',
+        'member_text' => 'Қазақстан Республикасы Кәсіподақтар Федерациясының мүшелік ұйымы', 'created_at' => Db::now(), 'updated_at' => Db::now()]);
+    echo "✓ страница ЦК\n";
+}
+$astana = Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND name = 'Астана'");
+if ($astana && !Db::value('SELECT id FROM union_orgs WHERE territory_id = ?', [$astana])) {
+    Db::insert('union_orgs', ['level' => 'oblast', 'territory_id' => (int) $astana,
+        'name' => 'ОО «Профсоюз работников образования города Астаны»', 'short_name' => 'Профсоюз работников образования города Астаны',
+        'bin' => '000240005304', 'kind_label' => 'Областная профсоюзная организация (столица, город республиканского значения)', 'city' => 'Астана', 'street' => 'Абая', 'house' => '38', 'office' => '401',
+        'phone' => '8-7172-21-10-84', 'member_since' => '2000-02-20', 'created_at' => Db::now(), 'updated_at' => Db::now()]);
+    echo "✓ страница Горкома Астаны\n";
+}
+// Админы ЦК и Горкомов становятся страницами своих профорганизаций (без ФИО и профбилета)
+foreach (Db::all("SELECT ur.user_id, r.code, ur.scope_id FROM user_roles ur JOIN roles r ON r.id = ur.role_id JOIN users u ON u.id = ur.user_id
+        JOIN user_profiles p ON p.user_id = u.id LEFT JOIN organizations o ON o.id = p.organization_id
+        WHERE r.code IN ('republic_admin', 'republic_viewer', 'city_admin', 'city_viewer') AND u.union_org_id IS NULL AND (p.organization_id IS NULL OR o.name = 'Аппарат профсоюза')") as $a) {
+    if (str_starts_with($a['code'], 'republic')) $uo = Db::value("SELECT id FROM union_orgs WHERE level = 'central'");
+    else {
+        $path = (string) Db::value('SELECT path FROM territories WHERE id = ?', [$a['scope_id']]);
+        $uo = null;
+        foreach (array_reverse(array_filter(explode('/', $path))) as $tid) if ($uo = Db::value('SELECT id FROM union_orgs WHERE territory_id = ?', [(int) $tid])) break;
+    }
+    if (!$uo) continue;
+    $old = Db::value('SELECT ticket_number FROM user_profiles WHERE user_id = ?', [$a['user_id']]);
+    $uoName = (string) Db::value('SELECT COALESCE(short_name, name) FROM union_orgs WHERE id = ?', [$uo]);
+    Db::update('users', ['union_org_id' => (int) $uo], 'id = ?', [$a['user_id']]);
+    Db::update('user_profiles', ['member_status' => 'org', 'ticket_number' => null, 'previous_ticket' => null, 'organization_id' => null, 'last_name' => mb_substr($uoName, 0, 100), 'first_name' => '', 'middle_name' => null], 'user_id = ?', [$a['user_id']]);
+    Db::run("DELETE FROM user_roles WHERE user_id = ? AND role_id = (SELECT id FROM roles WHERE code = 'member')", [$a['user_id']]);
+    // номер, выданный служебной учётной записи, освобождается: первый член профсоюза региона получит «…000001»
+    if ($old && preg_match('/^\d{10}$/', (string) $old)) {
+        $prefix = substr((string) $old, 0, 4); $max = 0;
+        foreach (Db::all('SELECT ticket_number AS t FROM user_profiles WHERE ticket_number LIKE ? UNION ALL SELECT previous_ticket FROM user_profiles WHERE previous_ticket LIKE ?', [$prefix . '%', $prefix . '%']) as $r)
+            if (preg_match('/^\d{10}$/', (string) $r['t'])) $max = max($max, (int) substr((string) $r['t'], 4));
+        Db::run('UPDATE ticket_seq SET last_no = ? WHERE prefix = ?', [$max, $prefix]);
+    }
+    echo "✓ учётная запись #{$a['user_id']} — страница профорганизации\n";
+}
+// служебная «организация» для админов больше не нужна — скрываем, если в ней никого нет
+$apparat = Db::value("SELECT id FROM organizations WHERE name = 'Аппарат профсоюза' AND is_active = 1");
+if ($apparat && !Db::value('SELECT user_id FROM user_profiles WHERE organization_id = ?', [$apparat])) Db::update('organizations', ['is_active' => 0, 'has_ppo' => 0], 'id = ?', [$apparat]);
 
 $finCats = [
     ['income', 'Членские профсоюзные взносы'], ['income', 'Средства вышестоящей организации'], ['income', 'Спонсорская и благотворительная помощь'], ['income', 'Прочие поступления'],

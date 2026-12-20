@@ -332,6 +332,8 @@
     coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
     lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     id: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h4M14 14h4"/>',
+    'git-branch': '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3.5-11 6.5"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
     map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
   });
 
@@ -342,8 +344,11 @@
   const fullName = (u) => [u.last_name, u.first_name, u.middle_name].filter(Boolean).join(' ');
   const COLORS = ['#1D6F5F', '#5B6CD9', '#C98A2B', '#C2566B', '#3D8BB8', '#7A5BC7', '#4F8A3C', '#B5603A'];
   const colorFor = (id) => COLORS[Math.abs(+id || 0) % COLORS.length];
-  const avatar = (u, cls = '') => { const name = u ? (u.full_name || (u.last_name ? fullName(u) : u.name) || '') : ''; return `<span class="avatar ${cls}" style="background:${u ? colorFor(u.id) : 'var(--text-3)'}" title="${esc(name)}">${esc(initials(name))}</span>`; };
-  const roleLabel = (u) => { const r = (u.roles || []).filter((x) => x.code !== 'member').sort((a, b) => b.level - a.level)[0]; return r ? r.name : (u.member_status === 'pending' ? 'Кандидат' : 'Член Профсоюза'); };
+  /** Логотип профорганизации (Горком, ЦК): в демо — data-URL, на сервере — публичный адрес с версией. */
+  const uoLogo = (o) => !o ? null : o.logo_url || (o.has_logo && API.base ? `${API.base}/union-orgs/${o.id}/logo?v=${o.logo_v}` : null);
+  const orgTitle = (u) => (u && u.union_org ? u.union_org.short_name || u.union_org.name : '');
+  const avatar = (u, cls = '') => { if (u && u.union_org) { const lg = uoLogo(u.union_org); const nm = orgTitle(u); return lg ? `<span class="avatar avatar-logo ${cls}" title="${esc(nm)}"><img src="${esc(lg)}" alt=""></span>` : `<span class="avatar avatar-logo ${cls}" title="${esc(nm)}">${brandMark()}</span>`; } const name = u ? (u.full_name || (u.last_name ? fullName(u) : u.name) || '') : ''; return `<span class="avatar ${cls}" style="background:${u ? colorFor(u.id) : 'var(--text-3)'}" title="${esc(name)}">${esc(initials(name))}</span>`; };
+  const roleLabel = (u) => { if (u.union_org) return (u.union_org.level === 'central' ? 'ЦК' : 'Горком') + ' · ' + (u.admin_slot === 2 ? 'Админ-2 (просмотр)' : 'Админ-1'); const r = (u.roles || []).filter((x) => x.code !== 'member').sort((a, b) => b.level - a.level)[0]; return r ? r.name : (u.member_status === 'pending' ? 'Кандидат' : 'Член Профсоюза'); };
   const ref = () => state.ref;
   const position = (id) => (state.ref ? state.ref.positions.find((p) => p.id === +id) : null);
   const category = (id) => (state.ref ? state.ref.position_categories.find((c) => c.id === +id) : null);
@@ -513,7 +518,8 @@
 
   /* ------------------------------ Роутер ------------------------------ */
   /** Стартовая страница: член Профсоюза начинает с «Мой профиль», администраторы — с «Обзора». */
-  const homeRoute = () => (state.user && !can('members.view') && !can('requests.review') ? 'profile' : 'dashboard');
+  // поправки 18.12: все пользователи начинают с «Мой профиль»
+  const homeRoute = () => 'profile';
   function parseHash() {
     const h = location.hash.replace(/^#\/?/, '') || homeRoute();
     const [path, qs] = h.split('?');
@@ -531,14 +537,16 @@
       { id: 'dashboard', label: 'Обзор', icon: 'dashboard' },
       { id: 'announcements', label: 'Объявления', icon: 'megaphone' },
       { id: 'events', label: 'Мероприятия', icon: 'calendar' },
-      { id: 'requests', label: can('requests.review') ? 'Заявки' : 'Мои заявки', icon: 'inbox' },
+      { id: 'requests', label: can('requests.review') || can('requests.view') ? 'Заявки' : 'Мои заявки', icon: 'inbox' },
       { id: 'documents', label: 'Документы', icon: 'file' },
       { id: 'proposals', label: 'Предложения', icon: 'lightbulb' },
     ];
+    // ЦК: «Заявки» и «Документы» убраны (поправки 18.12)
+    if (u.union_org && u.union_org.level === 'central') { const drop = ['requests', 'documents']; for (let i = cabinet.length - 1; i >= 0; i--) if (drop.includes(cabinet[i].id)) cabinet.splice(i, 1); }
     if (can('birthdays.view') && (u.member_status === 'active' || can('members.view'))) cabinet.push({ id: 'birthdays', label: 'Дни рождения', icon: 'cake' });
     const manage = [];
     // «Профком» — первым: председатель ППО видит свою организацию, Горком — любую ППО своей зоны целиком
-    if (can('members.manage')) manage.push({ id: 'ppo', label: 'Профком', icon: 'building' });
+    if (can('members.manage') || can('structure.view')) manage.push({ id: 'ppo', label: 'Профком', icon: 'building' });
     if (can('members.view')) manage.push({ id: 'members', label: 'Члены профсоюза', icon: 'users' });
     if (can('structure.view')) manage.push({ id: 'structure', label: 'Структура', icon: 'tree' });
     if (can('finance.view')) manage.push({ id: 'finance', label: 'Финансы', icon: 'coins' });
@@ -578,7 +586,7 @@
 
   function renderSidebar() {
     const u = state.user; const route = parseHash().name;
-    const orgName = u.organization ? (u.organization.short_name || u.organization.name) : '';
+    const chipName = u.union_org ? orgTitle(u) : u.first_name + ' ' + u.last_name;
     $('#sidebar').innerHTML = `
       <a class="brand" href="#/${homeRoute()}">
         <span class="brand-mark">${brandMark()}</span>
@@ -588,15 +596,18 @@
         ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`).join('')}${g.logout ? `<a class="nav-item nav-logout" href="#" data-act="logout">${icon('logout')}<span>Выйти</span></a>` : ''}`).join('')}
       </nav>
       <div class="sidebar-foot">
-        ${can('members.manage') || can('roles.assign') ? '' : `<a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
-        <a class="user-chip" href="#/profile">${avatar(u)}<div class="meta"><div class="name">${esc(u.first_name + ' ' + u.last_name)}</div><div class="role">${esc(roleLabel(u))}</div></div></a>
+        ${can('members.manage') || can('roles.assign') || u.union_org ? '' : `<a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
+        <a class="user-chip" href="#/profile">${avatar(u)}<div class="meta"><div class="name">${esc(chipName)}</div><div class="role">${esc(roleLabel(u))}</div></div></a>
       </div>`;
   }
 
   function renderMobileNav() {
     const route = parseHash().name;
-    const items = can('members.view')
-      ? [['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox'], ['members', 'Члены', 'users']]
+    const u = state.user;
+    const items = u.union_org && u.union_org.level === 'central'
+      ? [['profile', 'Профиль', 'user'], ['structure', 'Структура', 'tree'], ['members', 'Члены', 'users']]
+      : can('members.view')
+      ? [['profile', 'Профиль', 'user'], ['requests', 'Заявки', 'inbox'], ['members', 'Члены', 'users']]
       : [['profile', 'Профиль', 'user'], ['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox']];
     $('#mobile-nav').innerHTML = items.map(([id, l, ic]) => `<a href="#/${id}" class="${route === id ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')
       + `<button data-act="notifs">${icon('bell')}<span>Уведомления</span>${state.unread ? `<span class="mn-badge">${state.unread}</span>` : ''}</button>`
@@ -842,7 +853,7 @@
   Object.assign(App, {
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, ticketOwn, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
-    state, me, can, fullName, avatar, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
+    state, me, can, fullName, avatar, uoLogo, orgTitle, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
     chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, exportPdf, writeXlsx, readXlsx, excelDate, viewPdf, go, homeRoute, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,
   });

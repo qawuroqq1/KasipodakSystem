@@ -173,6 +173,7 @@ final class StructureController
         Access::requireOrg($u, 'organizations.manage', $id);
         $d = self::validateOrg($req->body);
         if (!Access::canTerritory($u, 'organizations.manage', $d['territory_id'])) throw new HttpError(403, 'Нельзя перенести организацию за пределы своей зоны');
+        self::snapshot((int) $id, 'update', $u['id']);
         Db::update('organizations', $d + ['updated_at' => Db::now()], 'id = ?', [$id]);
         Audit::log($u['id'], 'organization.update', 'organization', $id, ['name' => $d['name']], $req->ip);
         return ['ok' => true];
@@ -199,6 +200,7 @@ final class StructureController
             throw new HttpError(409, "В Профкоме $members чел. — выберите, куда перевести членов профсоюза", ['transfer_to' => 'Обязательно']);
         }
         $toName = $to ? (string) Db::value('SELECT COALESCE(short_name, name) FROM organizations WHERE id = ?', [$to]) : '';
+        self::snapshot($id, 'delete', $u['id']);
         $moved = Db::tx(function () use ($id, $to, $u, $o, $toName) {
             $now = Db::now(); $moved = 0;
             if ($to) {
@@ -238,11 +240,82 @@ final class StructureController
         return ['created' => $created, 'errors' => $errors];
     }
 
+    /* ------------------------------------------------------------ восстановление (поправки 18.12) */
+
+    private const SNAP_FIELDS = ['name', 'short_name', 'director_name', 'type_id', 'territory_id', 'bin', 'address', 'office', 'phone', 'email', 'has_ppo', 'is_active'];
+
+    /** Копия организации до изменения — по ней можно вернуть прежнюю версию или восстановить удалённую. */
+    private static function snapshot(int $id, string $action, ?int $actor): void
+    {
+        $o = Db::one('SELECT * FROM organizations WHERE id = ?', [$id]);
+        if (!$o) return;
+        Db::insert('organization_history', ['organization_id' => $id, 'action' => $action, 'snapshot' => json_encode(array_intersect_key($o, array_flip(self::SNAP_FIELDS)), JSON_UNESCAPED_UNICODE),
+            'actor_id' => $actor, 'created_at' => Db::now()]);
+    }
+
+    /** Удалённые Профкомы своей зоны — для восстановления. */
+    public static function deletedOrganizations(Request $req): array
+    {
+        $u = Auth::require($req);
+        Access::require($u, 'organizations.manage');
+        [$cond, $p] = Access::orgFilter($u, 'organizations.manage');
+        $rows = Db::all("SELECT o.id, o.name, o.short_name, o.updated_at, t.name AS territory_name, ot.name AS type_name,
+                (SELECT h.created_at FROM organization_history h WHERE h.organization_id = o.id AND h.action = 'delete' ORDER BY h.id DESC LIMIT 1) AS deleted_at
+            FROM organizations o JOIN territories t ON t.id = o.territory_id JOIN organization_types ot ON ot.id = o.type_id WHERE o.is_active = 0 AND $cond ORDER BY o.updated_at DESC LIMIT 500", $p);
+        return ['items' => array_map(static fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'short_name' => $r['short_name'], 'territory_name' => $r['territory_name'],
+            'type_name' => $r['type_name'], 'deleted_at' => $r['deleted_at'] ?: $r['updated_at']], $rows)];
+    }
+
+    /** Вернуть удалённый Профком: организация снова видна в структуре (члены, переведённые при объединении, остаются там, куда переведены). */
+    public static function restore(Request $req): array
+    {
+        $u = Auth::require($req);
+        $id = (int) $req->params['id'];
+        $o = Db::one('SELECT id, name, territory_id, is_active FROM organizations WHERE id = ?', [$id]) ?? throw new HttpError(404, 'Организация не найдена');
+        if (!Access::canTerritory($u, 'organizations.manage', (int) $o['territory_id'])) throw new HttpError(403, 'Нет доступа к этой организации');
+        if ((int) $o['is_active'] === 1) throw new HttpError(409, 'Организация не удалена');
+        self::snapshot($id, 'restore', $u['id']);
+        Db::update('organizations', ['is_active' => 1, 'has_ppo' => 1, 'updated_at' => Db::now()], 'id = ?', [$id]);
+        Audit::log($u['id'], 'organization.restore', 'organization', $id, ['name' => $o['name']], $req->ip);
+        return ['ok' => true];
+    }
+
+    /** История изменений организации: кто, когда и что было до изменения. */
+    public static function history(Request $req): array
+    {
+        $u = Auth::require($req);
+        $id = (int) $req->params['id'];
+        $o = Db::one('SELECT id, territory_id FROM organizations WHERE id = ?', [$id]) ?? throw new HttpError(404, 'Организация не найдена');
+        if (!Access::canTerritory($u, 'organizations.manage', (int) $o['territory_id'])) throw new HttpError(403, 'Нет доступа к этой организации');
+        $rows = Db::all('SELECT h.id, h.action, h.snapshot, h.created_at, p.last_name, p.first_name, u.union_org_id FROM organization_history h LEFT JOIN users u ON u.id = h.actor_id
+            LEFT JOIN user_profiles p ON p.user_id = h.actor_id WHERE h.organization_id = ? ORDER BY h.id DESC LIMIT 100', [$id]);
+        return ['items' => array_map(static fn($r) => ['id' => (int) $r['id'], 'action' => $r['action'], 'created_at' => $r['created_at'],
+            'actor' => trim(($r['last_name'] ?? '') . ' ' . ($r['first_name'] ?? '')), 'before' => json_decode((string) $r['snapshot'], true)], $rows)];
+    }
+
+    /** Вернуть организацию к версии до выбранного изменения. */
+    public static function revert(Request $req): array
+    {
+        $u = Auth::require($req);
+        $id = (int) $req->params['id'];
+        $h = Db::one('SELECT * FROM organization_history WHERE id = ? AND organization_id = ?', [(int) $req->params['hid'], $id]) ?? throw new HttpError(404, 'Версия не найдена');
+        $o = Db::one('SELECT id, territory_id FROM organizations WHERE id = ?', [$id]) ?? throw new HttpError(404, 'Организация не найдена');
+        $snap = array_intersect_key((array) json_decode((string) $h['snapshot'], true), array_flip(self::SNAP_FIELDS));
+        if (!Access::canTerritory($u, 'organizations.manage', (int) $o['territory_id']) || !Access::canTerritory($u, 'organizations.manage', (int) ($snap['territory_id'] ?? 0)))
+            throw new HttpError(403, 'Нет доступа к этой организации');
+        self::snapshot($id, 'revert', $u['id']);
+        Db::update('organizations', $snap + ['updated_at' => Db::now()], 'id = ?', [$id]);
+        Audit::log($u['id'], 'organization.revert', 'organization', $id, ['history_id' => (int) $h['id']], $req->ip);
+        return ['ok' => true];
+    }
+
     private static function validateOrg(array $in): array
     {
         $d = (new V($in))->str('name', 'Полное наименование', true, 255, 3)->str('short_name', 'Краткое наименование', false, 190)->str('director_name', 'ФИО руководителя', false, 190)
             ->int('type_id', 'Вид организации образования')->int('territory_id', 'Населённый пункт / район')
-            ->str('bin', 'БИН', false, 12)->str('address', 'Адрес', false, 255)->done();
+            ->str('bin', 'БИН', false, 12)->str('address', 'Адрес', false, 255)
+            ->str('office', 'Офис', false, 32)->str('phone', 'Телефон', false, 32)->str('email', 'Электронная почта', false, 190)->done();
+        if ($d['email'] !== null && !filter_var($d['email'], FILTER_VALIDATE_EMAIL)) throw new HttpError(422, 'Некорректный email', ['email' => 'Неверный формат']);
         if ($d['bin'] !== null && !preg_match('/^\d{12}$/', $d['bin'])) throw new HttpError(422, 'БИН должен состоять из 12 цифр', ['bin' => 'Неверный формат']);
         if (!Db::value('SELECT id FROM organization_types WHERE id = ?', [$d['type_id']])) throw new HttpError(422, 'Выберите вид организации из справочника');
         if (!Db::value('SELECT id FROM territories WHERE id = ?', [$d['territory_id']])) throw new HttpError(422, 'Территория не найдена');

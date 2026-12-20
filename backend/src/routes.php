@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Карта API. Все пути — относительно API_BASE_PATH (по умолчанию /api). */
 
 use KS\Controllers\{ArchiveController as AR, AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
-    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY};
+    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY, UnionOrgsController as UO};
 
 /** @var KS\Core\Router $router */
 $router->get('/health', [SY::class, 'health']);
@@ -52,6 +52,20 @@ $router->get('/organizations/{id}', [S::class, 'organization']);
 $router->patch('/organizations/{id}', [S::class, 'updateOrganization']);
 $router->patch('/organizations/{id}/director', [S::class, 'setDirector']);
 $router->delete('/organizations/{id}', [S::class, 'deleteOrganization']);
+
+// Страницы профорганизаций (Горком, Обком, Райком, ЦК) — поправки 18.12
+$router->get('/union-orgs', [UO::class, 'index']);
+$router->post('/union-orgs', [UO::class, 'create']);
+$router->get('/union-orgs/{id}', [UO::class, 'show']);
+$router->patch('/union-orgs/{id}', [UO::class, 'update']);
+$router->post('/union-orgs/{id}/logo', [UO::class, 'uploadLogo']);
+$router->get('/union-orgs/{id}/logo', [UO::class, 'logo']);
+$router->post('/union-orgs/{id}/accounts', [UO::class, 'setAccount']);
+$router->get('/structure/summary', [UO::class, 'summary']);
+$router->get('/organizations/deleted', [S::class, 'deletedOrganizations']);
+$router->get('/organizations/{id}/history', [S::class, 'history']);
+$router->post('/organizations/{id}/restore', [S::class, 'restore']);
+$router->post('/organizations/{id}/history/{hid}/revert', [S::class, 'revert']);
 
 // Роли и права
 $router->get('/roles', [RL::class, 'catalog']);

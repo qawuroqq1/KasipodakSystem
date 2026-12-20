@@ -34,7 +34,28 @@ if ($scopeType === 'territory') {
 }
 
 $user = Db::one('SELECT id FROM users WHERE email = ?', [$email]);
-if (!$user) {
+// поправки 18.12: администраторы ЦК и Горкома — это страницы профорганизаций, а не члены профсоюза
+$unionOrg = null;
+if (in_array($role['code'], ['republic_admin', 'republic_viewer'], true)) $unionOrg = Db::one("SELECT * FROM union_orgs WHERE level = 'central' ORDER BY id LIMIT 1");
+elseif (in_array($role['code'], ['city_admin', 'city_viewer'], true)) {
+    foreach (array_reverse(array_filter(explode('/', (string) Db::value('SELECT path FROM territories WHERE id = ?', [$scopeId])))) as $tid)
+        if ($unionOrg = Db::one('SELECT * FROM union_orgs WHERE territory_id = ?', [(int) $tid])) break;
+}
+if (!$user && $unionOrg) {
+    $phone = Auth::normalizePhone($o['phone'] ?? '') ?: $fail('укажите --phone=+77XXXXXXXXX');
+    $pw = $o['password'] ?? null;
+    if ($pw === null) {
+        echo 'Пароль: '; system('stty -echo 2>/dev/null'); $pw = trim((string) fgets(STDIN)); system('stty echo 2>/dev/null'); echo "\n";
+    }
+    if ($e = Auth::passwordProblem($pw)) $fail($e);
+    $uid = Db::tx(function () use ($email, $phone, $pw, $unionOrg) {
+        $now = Db::now();
+        $uid = Db::insert('users', ['email' => $email, 'phone' => $phone, 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'union_org_id' => (int) $unionOrg['id'], 'password_changed_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+        Db::insert('user_profiles', ['user_id' => $uid, 'last_name' => mb_substr((string) ($unionOrg['short_name'] ?: $unionOrg['name']), 0, 100), 'first_name' => '', 'birth_date' => '1900-01-01', 'member_status' => 'org']);
+        return $uid;
+    });
+    echo "✓ вход профорганизации «{$unionOrg['name']}» создан (id $uid)\n";
+} elseif (!$user) {
     $orgId = (int) ($o['organization'] ?? 0) ?: null;
     if (!$orgId) {
         // администратору нужна организация в профиле; если её нет — создаём служебную запись аппарата профсоюза

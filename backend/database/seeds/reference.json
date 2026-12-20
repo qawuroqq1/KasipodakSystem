@@ -1739,7 +1739,7 @@
    "id": 4,
    "parent_id": 2,
    "level": "district",
-   "name": "район Байконыр",
+   "name": "район Байқоңыр",
    "kind": "district"
   },
   {
@@ -1753,7 +1753,7 @@
    "id": 6,
    "parent_id": 2,
    "level": "district",
-   "name": "район Нура",
+   "name": "район Нұра",
    "kind": "district"
   },
   {
@@ -1767,7 +1767,7 @@
    "id": 59,
    "parent_id": 2,
    "level": "district",
-   "name": "район Сарайшык",
+   "name": "район Сарайшық",
    "kind": "district"
   },
   {
@@ -1886,7 +1886,7 @@
    "id": 24,
    "parent_id": 19,
    "level": "district",
-   "name": "район Туран",
+   "name": "Туранский район",
    "kind": "district"
   },
   {
@@ -2133,6 +2133,1686 @@
    "level": "region",
    "name": "Филиалы",
    "kind": "branches"
+  },
+  {
+   "id": 61,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Абайский район",
+   "kind": "district"
+  },
+  {
+   "id": 62,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Аягозский район",
+   "kind": "district"
+  },
+  {
+   "id": 63,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Бескарагайский район",
+   "kind": "district"
+  },
+  {
+   "id": 64,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Бородулихинский район",
+   "kind": "district"
+  },
+  {
+   "id": 65,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Жарминский район",
+   "kind": "district"
+  },
+  {
+   "id": 66,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Кокпектинский район",
+   "kind": "district"
+  },
+  {
+   "id": 67,
+   "parent_id": 25,
+   "level": "district",
+   "name": "Урджарский район",
+   "kind": "district"
+  },
+  {
+   "id": 68,
+   "parent_id": 25,
+   "level": "district",
+   "name": "район Ақсуат",
+   "kind": "district"
+  },
+  {
+   "id": 69,
+   "parent_id": 25,
+   "level": "district",
+   "name": "район Жаңасемей",
+   "kind": "district"
+  },
+  {
+   "id": 299,
+   "parent_id": 25,
+   "level": "district",
+   "name": "район Мақаншы",
+   "kind": "district"
+  },
+  {
+   "id": 70,
+   "parent_id": 25,
+   "level": "city",
+   "name": "г. Курчатов",
+   "kind": "city_regional"
+  },
+  {
+   "id": 71,
+   "parent_id": 25,
+   "level": "city",
+   "name": "г. Аягоз",
+   "kind": "city_district"
+  },
+  {
+   "id": 72,
+   "parent_id": 25,
+   "level": "city",
+   "name": "г. Шар",
+   "kind": "city_district"
+  },
+  {
+   "id": 73,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Аккольский район",
+   "kind": "district"
+  },
+  {
+   "id": 74,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Аршалынский район",
+   "kind": "district"
+  },
+  {
+   "id": 75,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Астраханский район",
+   "kind": "district"
+  },
+  {
+   "id": 76,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Атбасарский район",
+   "kind": "district"
+  },
+  {
+   "id": 77,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Буландынский район",
+   "kind": "district"
+  },
+  {
+   "id": 78,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Бурабайский район",
+   "kind": "district"
+  },
+  {
+   "id": 79,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Егиндыкольский район",
+   "kind": "district"
+  },
+  {
+   "id": 80,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Ерейментауский район",
+   "kind": "district"
+  },
+  {
+   "id": 81,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Есильский район",
+   "kind": "district"
+  },
+  {
+   "id": 82,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Жаксынский район",
+   "kind": "district"
+  },
+  {
+   "id": 83,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Жаркаинский район",
+   "kind": "district"
+  },
+  {
+   "id": 84,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Зерендинский район",
+   "kind": "district"
+  },
+  {
+   "id": 85,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Коргалжынский район",
+   "kind": "district"
+  },
+  {
+   "id": 86,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Сандыктауский район",
+   "kind": "district"
+  },
+  {
+   "id": 87,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Целиноградский район",
+   "kind": "district"
+  },
+  {
+   "id": 88,
+   "parent_id": 27,
+   "level": "district",
+   "name": "Шортандинский район",
+   "kind": "district"
+  },
+  {
+   "id": 89,
+   "parent_id": 27,
+   "level": "district",
+   "name": "район Биржан сал",
+   "kind": "district"
+  },
+  {
+   "id": 90,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Косшы",
+   "kind": "city_regional"
+  },
+  {
+   "id": 91,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Степногорск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 92,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Акколь",
+   "kind": "city_district"
+  },
+  {
+   "id": 93,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Атбасар",
+   "kind": "city_district"
+  },
+  {
+   "id": 94,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Державинск",
+   "kind": "city_district"
+  },
+  {
+   "id": 95,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Ерейментау",
+   "kind": "city_district"
+  },
+  {
+   "id": 96,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Есиль",
+   "kind": "city_district"
+  },
+  {
+   "id": 97,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Макинск",
+   "kind": "city_district"
+  },
+  {
+   "id": 98,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Степняк",
+   "kind": "city_district"
+  },
+  {
+   "id": 99,
+   "parent_id": 27,
+   "level": "city",
+   "name": "г. Щучинск",
+   "kind": "city_district"
+  },
+  {
+   "id": 100,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Айтекебийский район",
+   "kind": "district"
+  },
+  {
+   "id": 101,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Алгинский район",
+   "kind": "district"
+  },
+  {
+   "id": 102,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Байганинский район",
+   "kind": "district"
+  },
+  {
+   "id": 103,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Иргизский район",
+   "kind": "district"
+  },
+  {
+   "id": 104,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Каргалинский район",
+   "kind": "district"
+  },
+  {
+   "id": 105,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Мартукский район",
+   "kind": "district"
+  },
+  {
+   "id": 106,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Мугалжарский район",
+   "kind": "district"
+  },
+  {
+   "id": 107,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Темирский район",
+   "kind": "district"
+  },
+  {
+   "id": 108,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Уилский район",
+   "kind": "district"
+  },
+  {
+   "id": 109,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Хобдинский район",
+   "kind": "district"
+  },
+  {
+   "id": 110,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Хромтауский район",
+   "kind": "district"
+  },
+  {
+   "id": 111,
+   "parent_id": 29,
+   "level": "district",
+   "name": "Шалкарский район",
+   "kind": "district"
+  },
+  {
+   "id": 112,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Алга",
+   "kind": "city_district"
+  },
+  {
+   "id": 113,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Жем",
+   "kind": "city_district"
+  },
+  {
+   "id": 114,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Кандыагаш",
+   "kind": "city_district"
+  },
+  {
+   "id": 115,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Темир",
+   "kind": "city_district"
+  },
+  {
+   "id": 116,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Хромтау",
+   "kind": "city_district"
+  },
+  {
+   "id": 117,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Шалкар",
+   "kind": "city_district"
+  },
+  {
+   "id": 118,
+   "parent_id": 29,
+   "level": "city",
+   "name": "г. Эмба",
+   "kind": "city_district"
+  },
+  {
+   "id": 119,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Балхашский район",
+   "kind": "district"
+  },
+  {
+   "id": 120,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Енбекшиказахский район",
+   "kind": "district"
+  },
+  {
+   "id": 121,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Жамбылский район",
+   "kind": "district"
+  },
+  {
+   "id": 122,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Илийский район",
+   "kind": "district"
+  },
+  {
+   "id": 123,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Карасайский район",
+   "kind": "district"
+  },
+  {
+   "id": 124,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Кегенский район",
+   "kind": "district"
+  },
+  {
+   "id": 125,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Райымбекский район",
+   "kind": "district"
+  },
+  {
+   "id": 126,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Талгарский район",
+   "kind": "district"
+  },
+  {
+   "id": 127,
+   "parent_id": 31,
+   "level": "district",
+   "name": "Уйгурский район",
+   "kind": "district"
+  },
+  {
+   "id": 128,
+   "parent_id": 31,
+   "level": "city",
+   "name": "г. Алатау",
+   "kind": "city_regional"
+  },
+  {
+   "id": 129,
+   "parent_id": 31,
+   "level": "city",
+   "name": "г. Есик",
+   "kind": "city_district"
+  },
+  {
+   "id": 130,
+   "parent_id": 31,
+   "level": "city",
+   "name": "г. Каскелен",
+   "kind": "city_district"
+  },
+  {
+   "id": 131,
+   "parent_id": 31,
+   "level": "city",
+   "name": "г. Талгар",
+   "kind": "city_district"
+  },
+  {
+   "id": 132,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Жылыойский район",
+   "kind": "district"
+  },
+  {
+   "id": 133,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Индерский район",
+   "kind": "district"
+  },
+  {
+   "id": 134,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Исатайский район",
+   "kind": "district"
+  },
+  {
+   "id": 135,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Курмангазинский район",
+   "kind": "district"
+  },
+  {
+   "id": 136,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Кызылкогинский район",
+   "kind": "district"
+  },
+  {
+   "id": 137,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Макатский район",
+   "kind": "district"
+  },
+  {
+   "id": 138,
+   "parent_id": 33,
+   "level": "district",
+   "name": "Махамбетский район",
+   "kind": "district"
+  },
+  {
+   "id": 139,
+   "parent_id": 33,
+   "level": "city",
+   "name": "г. Кульсары",
+   "kind": "city_district"
+  },
+  {
+   "id": 140,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Глубоковский район",
+   "kind": "district"
+  },
+  {
+   "id": 141,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Зайсанский район",
+   "kind": "district"
+  },
+  {
+   "id": 142,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Катон-Карагайский район",
+   "kind": "district"
+  },
+  {
+   "id": 143,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Курчумский район",
+   "kind": "district"
+  },
+  {
+   "id": 144,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Тарбагатайский район",
+   "kind": "district"
+  },
+  {
+   "id": 145,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Уланский район",
+   "kind": "district"
+  },
+  {
+   "id": 146,
+   "parent_id": 35,
+   "level": "district",
+   "name": "Шемонаихинский район",
+   "kind": "district"
+  },
+  {
+   "id": 147,
+   "parent_id": 35,
+   "level": "district",
+   "name": "район Алтай",
+   "kind": "district"
+  },
+  {
+   "id": 148,
+   "parent_id": 35,
+   "level": "district",
+   "name": "район Марқакөл",
+   "kind": "district"
+  },
+  {
+   "id": 149,
+   "parent_id": 35,
+   "level": "district",
+   "name": "район Самар",
+   "kind": "district"
+  },
+  {
+   "id": 300,
+   "parent_id": 35,
+   "level": "district",
+   "name": "район Улкен Нарын",
+   "kind": "district"
+  },
+  {
+   "id": 150,
+   "parent_id": 35,
+   "level": "city",
+   "name": "г. Риддер",
+   "kind": "city_regional"
+  },
+  {
+   "id": 151,
+   "parent_id": 35,
+   "level": "city",
+   "name": "г. Алтай",
+   "kind": "city_district"
+  },
+  {
+   "id": 152,
+   "parent_id": 35,
+   "level": "city",
+   "name": "г. Зайсан",
+   "kind": "city_district"
+  },
+  {
+   "id": 153,
+   "parent_id": 35,
+   "level": "city",
+   "name": "г. Серебрянск",
+   "kind": "city_district"
+  },
+  {
+   "id": 154,
+   "parent_id": 35,
+   "level": "city",
+   "name": "г. Шемонаиха",
+   "kind": "city_district"
+  },
+  {
+   "id": 155,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Байзакский район",
+   "kind": "district"
+  },
+  {
+   "id": 156,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Жамбылский район",
+   "kind": "district"
+  },
+  {
+   "id": 157,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Жуалынский район",
+   "kind": "district"
+  },
+  {
+   "id": 158,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Кордайский район",
+   "kind": "district"
+  },
+  {
+   "id": 159,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Меркенский район",
+   "kind": "district"
+  },
+  {
+   "id": 160,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Мойынкумский район",
+   "kind": "district"
+  },
+  {
+   "id": 161,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Сарысуский район",
+   "kind": "district"
+  },
+  {
+   "id": 162,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Таласский район",
+   "kind": "district"
+  },
+  {
+   "id": 163,
+   "parent_id": 37,
+   "level": "district",
+   "name": "Шуский район",
+   "kind": "district"
+  },
+  {
+   "id": 164,
+   "parent_id": 37,
+   "level": "district",
+   "name": "район имени Т. Рыскулова",
+   "kind": "district"
+  },
+  {
+   "id": 165,
+   "parent_id": 37,
+   "level": "city",
+   "name": "г. Жанатас",
+   "kind": "city_district"
+  },
+  {
+   "id": 166,
+   "parent_id": 37,
+   "level": "city",
+   "name": "г. Каратау",
+   "kind": "city_district"
+  },
+  {
+   "id": 167,
+   "parent_id": 37,
+   "level": "city",
+   "name": "г. Шу",
+   "kind": "city_district"
+  },
+  {
+   "id": 168,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Аксуский район",
+   "kind": "district"
+  },
+  {
+   "id": 169,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Алакольский район",
+   "kind": "district"
+  },
+  {
+   "id": 170,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Ескельдинский район",
+   "kind": "district"
+  },
+  {
+   "id": 171,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Каратальский район",
+   "kind": "district"
+  },
+  {
+   "id": 172,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Кербулакский район",
+   "kind": "district"
+  },
+  {
+   "id": 173,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Коксуский район",
+   "kind": "district"
+  },
+  {
+   "id": 174,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Панфиловский район",
+   "kind": "district"
+  },
+  {
+   "id": 175,
+   "parent_id": 39,
+   "level": "district",
+   "name": "Сарканский район",
+   "kind": "district"
+  },
+  {
+   "id": 176,
+   "parent_id": 39,
+   "level": "city",
+   "name": "г. Текели",
+   "kind": "city_regional"
+  },
+  {
+   "id": 177,
+   "parent_id": 39,
+   "level": "city",
+   "name": "г. Жаркент",
+   "kind": "city_district"
+  },
+  {
+   "id": 178,
+   "parent_id": 39,
+   "level": "city",
+   "name": "г. Саркан",
+   "kind": "city_district"
+  },
+  {
+   "id": 179,
+   "parent_id": 39,
+   "level": "city",
+   "name": "г. Ушарал",
+   "kind": "city_district"
+  },
+  {
+   "id": 180,
+   "parent_id": 39,
+   "level": "city",
+   "name": "г. Уштобе",
+   "kind": "city_district"
+  },
+  {
+   "id": 181,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Акжаикский район",
+   "kind": "district"
+  },
+  {
+   "id": 182,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Бокейординский район",
+   "kind": "district"
+  },
+  {
+   "id": 183,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Бурлинский район",
+   "kind": "district"
+  },
+  {
+   "id": 184,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Жангалинский район",
+   "kind": "district"
+  },
+  {
+   "id": 185,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Жанибекский район",
+   "kind": "district"
+  },
+  {
+   "id": 186,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Казталовский район",
+   "kind": "district"
+  },
+  {
+   "id": 187,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Каратобинский район",
+   "kind": "district"
+  },
+  {
+   "id": 188,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Сырымский район",
+   "kind": "district"
+  },
+  {
+   "id": 189,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Таскалинский район",
+   "kind": "district"
+  },
+  {
+   "id": 190,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Теректинский район",
+   "kind": "district"
+  },
+  {
+   "id": 191,
+   "parent_id": 41,
+   "level": "district",
+   "name": "Чингирлауский район",
+   "kind": "district"
+  },
+  {
+   "id": 192,
+   "parent_id": 41,
+   "level": "district",
+   "name": "район Бәйтерек",
+   "kind": "district"
+  },
+  {
+   "id": 193,
+   "parent_id": 41,
+   "level": "city",
+   "name": "г. Аксай",
+   "kind": "city_district"
+  },
+  {
+   "id": 194,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Абайский район",
+   "kind": "district"
+  },
+  {
+   "id": 195,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Актогайский район",
+   "kind": "district"
+  },
+  {
+   "id": 196,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Бухар-Жырауский район",
+   "kind": "district"
+  },
+  {
+   "id": 197,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Каркаралинский район",
+   "kind": "district"
+  },
+  {
+   "id": 198,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Нуринский район",
+   "kind": "district"
+  },
+  {
+   "id": 199,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Осакаровский район",
+   "kind": "district"
+  },
+  {
+   "id": 200,
+   "parent_id": 43,
+   "level": "district",
+   "name": "Шетский район",
+   "kind": "district"
+  },
+  {
+   "id": 201,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Балхаш",
+   "kind": "city_regional"
+  },
+  {
+   "id": 202,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Приозёрск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 203,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Сарань",
+   "kind": "city_regional"
+  },
+  {
+   "id": 204,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Темиртау",
+   "kind": "city_regional"
+  },
+  {
+   "id": 205,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Шахтинск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 206,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Абай",
+   "kind": "city_district"
+  },
+  {
+   "id": 207,
+   "parent_id": 43,
+   "level": "city",
+   "name": "г. Каркаралинск",
+   "kind": "city_district"
+  },
+  {
+   "id": 208,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Алтынсаринский район",
+   "kind": "district"
+  },
+  {
+   "id": 209,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Амангельдинский район",
+   "kind": "district"
+  },
+  {
+   "id": 210,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Аулиекольский район",
+   "kind": "district"
+  },
+  {
+   "id": 211,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Денисовский район",
+   "kind": "district"
+  },
+  {
+   "id": 212,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Джангельдинский район",
+   "kind": "district"
+  },
+  {
+   "id": 213,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Житикаринский район",
+   "kind": "district"
+  },
+  {
+   "id": 214,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Камыстинский район",
+   "kind": "district"
+  },
+  {
+   "id": 215,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Карабалыкский район",
+   "kind": "district"
+  },
+  {
+   "id": 216,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Карасуский район",
+   "kind": "district"
+  },
+  {
+   "id": 217,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Костанайский район",
+   "kind": "district"
+  },
+  {
+   "id": 218,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Мендыкаринский район",
+   "kind": "district"
+  },
+  {
+   "id": 219,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Наурзумский район",
+   "kind": "district"
+  },
+  {
+   "id": 220,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Сарыкольский район",
+   "kind": "district"
+  },
+  {
+   "id": 221,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Узункольский район",
+   "kind": "district"
+  },
+  {
+   "id": 222,
+   "parent_id": 45,
+   "level": "district",
+   "name": "Фёдоровский район",
+   "kind": "district"
+  },
+  {
+   "id": 223,
+   "parent_id": 45,
+   "level": "district",
+   "name": "район Беимбета Майлина",
+   "kind": "district"
+  },
+  {
+   "id": 224,
+   "parent_id": 45,
+   "level": "city",
+   "name": "г. Аркалык",
+   "kind": "city_regional"
+  },
+  {
+   "id": 225,
+   "parent_id": 45,
+   "level": "city",
+   "name": "г. Лисаковск",
+   "kind": "city_regional"
+  },
+  {
+   "id": 226,
+   "parent_id": 45,
+   "level": "city",
+   "name": "г. Рудный",
+   "kind": "city_regional"
+  },
+  {
+   "id": 227,
+   "parent_id": 45,
+   "level": "city",
+   "name": "г. Житикара",
+   "kind": "city_district"
+  },
+  {
+   "id": 228,
+   "parent_id": 45,
+   "level": "city",
+   "name": "г. Тобыл",
+   "kind": "city_district"
+  },
+  {
+   "id": 229,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Аральский район",
+   "kind": "district"
+  },
+  {
+   "id": 230,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Жалагашский район",
+   "kind": "district"
+  },
+  {
+   "id": 231,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Жанакорганский район",
+   "kind": "district"
+  },
+  {
+   "id": 232,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Казалинский район",
+   "kind": "district"
+  },
+  {
+   "id": 233,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Кармакшинский район",
+   "kind": "district"
+  },
+  {
+   "id": 234,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Сырдарьинский район",
+   "kind": "district"
+  },
+  {
+   "id": 235,
+   "parent_id": 47,
+   "level": "district",
+   "name": "Шиелийский район",
+   "kind": "district"
+  },
+  {
+   "id": 236,
+   "parent_id": 47,
+   "level": "city",
+   "name": "г. Байконур",
+   "kind": "city_regional"
+  },
+  {
+   "id": 237,
+   "parent_id": 47,
+   "level": "city",
+   "name": "г. Аральск",
+   "kind": "city_district"
+  },
+  {
+   "id": 238,
+   "parent_id": 47,
+   "level": "city",
+   "name": "г. Казалинск",
+   "kind": "city_district"
+  },
+  {
+   "id": 239,
+   "parent_id": 49,
+   "level": "district",
+   "name": "Бейнеуский район",
+   "kind": "district"
+  },
+  {
+   "id": 240,
+   "parent_id": 49,
+   "level": "district",
+   "name": "Каракиянский район",
+   "kind": "district"
+  },
+  {
+   "id": 241,
+   "parent_id": 49,
+   "level": "district",
+   "name": "Мангистауский район",
+   "kind": "district"
+  },
+  {
+   "id": 242,
+   "parent_id": 49,
+   "level": "district",
+   "name": "Мунайлинский район",
+   "kind": "district"
+  },
+  {
+   "id": 243,
+   "parent_id": 49,
+   "level": "district",
+   "name": "Тупкараганский район",
+   "kind": "district"
+  },
+  {
+   "id": 244,
+   "parent_id": 49,
+   "level": "city",
+   "name": "г. Жанаозен",
+   "kind": "city_regional"
+  },
+  {
+   "id": 245,
+   "parent_id": 49,
+   "level": "city",
+   "name": "г. Форт-Шевченко",
+   "kind": "city_district"
+  },
+  {
+   "id": 246,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Актогайский район",
+   "kind": "district"
+  },
+  {
+   "id": 247,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Баянаульский район",
+   "kind": "district"
+  },
+  {
+   "id": 248,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Железинский район",
+   "kind": "district"
+  },
+  {
+   "id": 249,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Иртышский район",
+   "kind": "district"
+  },
+  {
+   "id": 250,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Майский район",
+   "kind": "district"
+  },
+  {
+   "id": 251,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Павлодарский район",
+   "kind": "district"
+  },
+  {
+   "id": 252,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Успенский район",
+   "kind": "district"
+  },
+  {
+   "id": 253,
+   "parent_id": 51,
+   "level": "district",
+   "name": "Щербактинский район",
+   "kind": "district"
+  },
+  {
+   "id": 254,
+   "parent_id": 51,
+   "level": "district",
+   "name": "район Аққулы",
+   "kind": "district"
+  },
+  {
+   "id": 255,
+   "parent_id": 51,
+   "level": "district",
+   "name": "район Тереңкөл",
+   "kind": "district"
+  },
+  {
+   "id": 256,
+   "parent_id": 51,
+   "level": "city",
+   "name": "г. Аксу",
+   "kind": "city_regional"
+  },
+  {
+   "id": 257,
+   "parent_id": 51,
+   "level": "city",
+   "name": "г. Экибастуз",
+   "kind": "city_regional"
+  },
+  {
+   "id": 258,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Айыртауский район",
+   "kind": "district"
+  },
+  {
+   "id": 259,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Акжайский район",
+   "kind": "district"
+  },
+  {
+   "id": 260,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Аккайынский район",
+   "kind": "district"
+  },
+  {
+   "id": 261,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Есильский район",
+   "kind": "district"
+  },
+  {
+   "id": 262,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Жамбылский район",
+   "kind": "district"
+  },
+  {
+   "id": 263,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Кызылжарский район",
+   "kind": "district"
+  },
+  {
+   "id": 264,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Мамлютский район",
+   "kind": "district"
+  },
+  {
+   "id": 265,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Тайыншинский район",
+   "kind": "district"
+  },
+  {
+   "id": 266,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Тимирязевский район",
+   "kind": "district"
+  },
+  {
+   "id": 267,
+   "parent_id": 53,
+   "level": "district",
+   "name": "Уалихановский район",
+   "kind": "district"
+  },
+  {
+   "id": 268,
+   "parent_id": 53,
+   "level": "district",
+   "name": "район имени Габита Мусрепова",
+   "kind": "district"
+  },
+  {
+   "id": 269,
+   "parent_id": 53,
+   "level": "district",
+   "name": "район Магжана Жумабаева",
+   "kind": "district"
+  },
+  {
+   "id": 270,
+   "parent_id": 53,
+   "level": "district",
+   "name": "район Шал акына",
+   "kind": "district"
+  },
+  {
+   "id": 271,
+   "parent_id": 53,
+   "level": "city",
+   "name": "г. Булаево",
+   "kind": "city_district"
+  },
+  {
+   "id": 272,
+   "parent_id": 53,
+   "level": "city",
+   "name": "г. Мамлютка",
+   "kind": "city_district"
+  },
+  {
+   "id": 273,
+   "parent_id": 53,
+   "level": "city",
+   "name": "г. Сергеевка",
+   "kind": "city_district"
+  },
+  {
+   "id": 274,
+   "parent_id": 53,
+   "level": "city",
+   "name": "г. Тайынша",
+   "kind": "city_district"
+  },
+  {
+   "id": 275,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Байдибекский район",
+   "kind": "district"
+  },
+  {
+   "id": 276,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Жетысайский район",
+   "kind": "district"
+  },
+  {
+   "id": 277,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Казыгуртский район",
+   "kind": "district"
+  },
+  {
+   "id": 278,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Келесский район",
+   "kind": "district"
+  },
+  {
+   "id": 279,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Мактааральский район",
+   "kind": "district"
+  },
+  {
+   "id": 280,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Ордабасинский район",
+   "kind": "district"
+  },
+  {
+   "id": 281,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Отырарский район",
+   "kind": "district"
+  },
+  {
+   "id": 282,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Сайрамский район",
+   "kind": "district"
+  },
+  {
+   "id": 283,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Сарыагашский район",
+   "kind": "district"
+  },
+  {
+   "id": 284,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Сауранский район",
+   "kind": "district"
+  },
+  {
+   "id": 285,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Сузакский район",
+   "kind": "district"
+  },
+  {
+   "id": 286,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Толебийский район",
+   "kind": "district"
+  },
+  {
+   "id": 287,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Тюлькубасский район",
+   "kind": "district"
+  },
+  {
+   "id": 288,
+   "parent_id": 55,
+   "level": "district",
+   "name": "Шардаринский район",
+   "kind": "district"
+  },
+  {
+   "id": 289,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Арыс",
+   "kind": "city_regional"
+  },
+  {
+   "id": 290,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Кентау",
+   "kind": "city_regional"
+  },
+  {
+   "id": 291,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Жетысай",
+   "kind": "city_district"
+  },
+  {
+   "id": 292,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Ленгер",
+   "kind": "city_district"
+  },
+  {
+   "id": 293,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Сарыагаш",
+   "kind": "city_district"
+  },
+  {
+   "id": 294,
+   "parent_id": 55,
+   "level": "city",
+   "name": "г. Шардара",
+   "kind": "city_district"
+  },
+  {
+   "id": 295,
+   "parent_id": 57,
+   "level": "district",
+   "name": "Жанааркинский район",
+   "kind": "district"
+  },
+  {
+   "id": 296,
+   "parent_id": 57,
+   "level": "district",
+   "name": "Улытауский район",
+   "kind": "district"
+  },
+  {
+   "id": 297,
+   "parent_id": 57,
+   "level": "city",
+   "name": "г. Каражал",
+   "kind": "city_regional"
+  },
+  {
+   "id": 298,
+   "parent_id": 57,
+   "level": "city",
+   "name": "г. Сатпаев",
+   "kind": "city_regional"
   }
  ],
  "aid_types": [

@@ -3,7 +3,7 @@
 #  Установка ЦСП (KasipodakSystem) на чистый сервер Ubuntu 22.04 / 24.04.
 #
 #  Запуск на сервере (под root):
-#    curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | bash -s -- es-kasipodaq.kz admin@почта.kz
+#    curl -fsSL https://raw.githubusercontent.com/qawuroqq1/KasipodakSystem/main/deploy/install.sh | bash -s -- eskasipodaq.kz admin@почта.kz
 #
 #  Что делает: ставит nginx, PHP, MySQL, certbot; скачивает систему из GitHub;
 #  создаёт базу и пользователя БД (пароль генерируется и хранится только на сервере);
@@ -12,7 +12,7 @@
 # =====================================================================
 set -euo pipefail
 
-DOMAIN="${1:-es-kasipodaq.kz}"
+DOMAIN="${1:-eskasipodaq.kz}"
 EMAIL="${2:-}"
 REPO="https://github.com/qawuroqq1/KasipodakSystem.git"
 APP="/var/www/kasipodak"
@@ -134,7 +134,13 @@ server {
     location / { try_files \$uri \$uri/ /index.html; }
 }
 NGX
+# другие адреса (старый домен, обращение по IP) сайт не открывают
+cat > /etc/nginx/sites-available/kasipodak-default <<'NGX'
+server { listen 80 default_server; server_name _; return 444; }
+server { listen 443 ssl default_server; server_name _; ssl_reject_handshake on; }
+NGX
 ln -sf /etc/nginx/sites-available/kasipodak /etc/nginx/sites-enabled/kasipodak
+ln -sf /etc/nginx/sites-available/kasipodak-default /etc/nginx/sites-enabled/kasipodak-default
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
 
@@ -159,6 +165,11 @@ resolvectl flush-caches 2>/dev/null || systemd-resolve --flush-caches 2>/dev/nul
 CB=(certbot --nginx -n --agree-tos --redirect --keep-until-expiring)
 if [ -n "$EMAIL" ]; then CB+=(-m "$EMAIL"); else CB+=(--register-unsafely-without-email); fi
 HTTPS_OK=0
+# при смене домена сертификаты прежнего адреса больше не нужны
+for d in /etc/letsencrypt/live/*/; do
+  [ -d "$d" ] || continue; n=$(basename "$d")
+  case "$n" in "$DOMAIN"|"$DOMAIN"-[0-9]*) ;; *) certbot delete -n --cert-name "$n" >/dev/null 2>&1 && echo "(сертификат прежнего домена $n удалён)" ;; esac
+done
 if "${CB[@]}" -d "$DOMAIN" -d "www.$DOMAIN"; then HTTPS_OK=1
 elif "${CB[@]}" -d "$DOMAIN"; then HTTPS_OK=1; echo "(сертификат выпущен только для $DOMAIN, без www)"
 else

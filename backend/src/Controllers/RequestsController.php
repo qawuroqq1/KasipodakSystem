@@ -28,8 +28,8 @@ final class RequestsController
         $u = Auth::require($req);
         $scope = $req->q('scope', 'mine');
         if ($scope === 'org') {
-            if (!Access::can($u, 'requests.review') && !Access::can($u, 'requests.final')) throw new HttpError(403, 'Недостаточно прав');
-            [$c1, $p1] = Access::orgFilter($u, 'requests.review');
+            if (!Access::can($u, 'requests.review') && !Access::can($u, 'requests.final') && !Access::can($u, 'requests.view')) throw new HttpError(403, 'Недостаточно прав');
+            [$c1, $p1] = Access::orgFilter($u, Access::can($u, 'requests.review') ? 'requests.review' : 'requests.view');
             [$c2, $p2] = Access::orgFilter($u, 'requests.final');
             $where = ["($c1 OR ($c2 AND (r.type = 'aid' OR r.sent_at IS NOT NULL) AND r.status IN ('sent', 'approved', 'paid', 'rejected')))"]; $p = array_merge($p1, $p2);
         } else { $where = ['r.user_id = ?']; $p = [$u['id']]; }
@@ -275,7 +275,7 @@ final class RequestsController
         if (!$r) throw new HttpError(404, 'Заявка не найдена');
         $org = $r['organization_id'] !== null ? (int) $r['organization_id'] : null;
         $final = ($r['type'] === 'aid' || $r['sent_at']) && in_array($r['status'], ['sent', 'approved', 'paid', 'rejected'], true) && Access::canOrg($u, 'requests.final', $org);
-        if ((int) $r['user_id'] !== $u['id'] && !Access::canOrg($u, 'requests.review', $org) && !$final) throw new HttpError(404, 'Заявка не найдена');
+        if ((int) $r['user_id'] !== $u['id'] && !Access::canOrg($u, 'requests.review', $org) && !Access::canOrg($u, 'requests.view', $org) && !$final) throw new HttpError(404, 'Заявка не найдена');
         return $r;
     }
 

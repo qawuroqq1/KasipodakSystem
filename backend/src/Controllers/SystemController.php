@@ -40,7 +40,7 @@ final class SystemController
         $base = "FROM user_profiles pr JOIN organizations o ON o.id = pr.organization_id JOIN territories t ON t.id = o.territory_id";
         $status = [];
         foreach (Db::all("SELECT pr.member_status AS s, COUNT(*) AS n $base WHERE $w GROUP BY pr.member_status", $p) as $r) $status[$r['s']] = (int) $r['n'];
-        $orgs = (int) Db::value("SELECT COUNT(*) FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE $w", $p);
+        $orgs = (int) Db::value("SELECT COUNT(*) FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.is_active = 1 AND $w", $p);
         $byCategory = Db::all("SELECT pc.name_ru AS label, COUNT(*) AS n $base JOIN positions pos ON pos.id = pr.position_id JOIN position_categories pc ON pc.id = pos.category_id WHERE $w AND pr.member_status = 'active' GROUP BY pc.name_ru ORDER BY n DESC", $p);
         $byType = Db::all("SELECT ot.name AS label, COUNT(*) AS n $base JOIN organization_types ot ON ot.id = o.type_id WHERE $w AND pr.member_status = 'active' GROUP BY ot.name ORDER BY n DESC", $p);
         // разбивка по верхнему уровню структуры, доступному пользователю

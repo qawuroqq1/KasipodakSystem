@@ -76,7 +76,7 @@ def t_setup():
     ast_city = call('GET', f'/ref/territories?parent_id={astana["id"]}', expect=200)[1]['items'][0]
     alm_city = call('GET', f'/ref/territories?parent_id={almaty["id"]}', expect=200)[1]['items'][0]
     esil = next(t for t in call('GET', f'/ref/territories?parent_id={ast_city["id"]}')[1]['items'] if 'Есиль' in t['name'])
-    S.update(ast_city=ast_city['id'], alm_city=alm_city['id'], esil=esil['id'])
+    S.update(ast_region=astana['id'], ast_city=ast_city['id'], alm_city=alm_city['id'], esil=esil['id'])
     school = 2  # Организации среднего образования (школы)
     S['A'] = call('POST', '/organizations', {'name': 'Тестовая школа А', 'type_id': school, 'territory_id': esil['id'], 'bin': '111111111111'}, S['rep'], expect=200)[1]['id']
     S['B'] = call('POST', '/organizations', {'name': 'Тестовая школа Б', 'type_id': school, 'territory_id': ast_city['id']}, S['rep'], expect=200)[1]['id']
@@ -126,12 +126,17 @@ def t_register():
 check('регистрация ЧП: статус «ожидает», «Персонал по реестру» из категории должности, дубль email → 409', t_register)
 
 def t_approve_and_roles():
+    # поправки 18.12: Горком — страница профорганизации; вход Админ-1 заводит ЦК. ЦК сам членов не принимает.
     rep = S['rep']
-    for uid in (S['city_id'],):
-        call('POST', f'/members/{uid}/approve', {}, rep, expect=200)
-    call('POST', '/role-assignments', {'user_id': S['city_id'], 'role': 'city_admin', 'scope_type': 'territory', 'scope_id': S['ast_city']}, rep, expect=200)
-    S['city'] = login('city@test.kz')
-check('республика принимает и назначает городской профсоюз (Астана)', t_approve_and_roles)
+    assert call('POST', f'/members/{S["city_id"]}/approve', {}, rep)[0] in (403, 404)
+    uo = call('GET', f'/union-orgs?territory_id={S["ast_region"]}', token=rep, expect=200)[1]['items'][0]
+    assert uo['level'] == 'oblast' and uo['bin'] == '000240005304', uo
+    call('POST', f'/union-orgs/{uo["id"]}/accounts', {'slot': 1, 'email': 'gorkom@test.kz', 'phone': '+77010009001', 'password': 'Gorkom123'}, rep, expect=200)
+    S['city'] = login('gorkom@test.kz', 'Gorkom123'); S['ast_union'] = uo['id']
+    me = call('GET', '/auth/me', token=S['city'], expect=200)[1]['user']
+    assert me['union_org']['short_name'] == 'Профсоюз работников образования города Астаны' and me['admin_slot'] == 1, me
+    call('POST', f'/members/{S["city_id"]}/approve', {}, S['city'], expect=200)
+check('ЦК заводит вход Горкома Астаны (страница профорганизации), Горком принимает членов', t_approve_and_roles)
 
 def t_city_scope():
     c = S['city']
@@ -158,7 +163,11 @@ def t_republic():
     assert len([n for n in root['children'] if n['kind'] != 'branches']) == 20 and sum(n['kind'] == 'branches' for n in root['children']) == 1, len(root['children'])
     ast = next(n for n in root['children'] if n['name'] == 'Астана')
     assert ast['organizations'] >= 3 and ast['members'] >= 3, ast
-    call('POST', f'/members/{S["m3"]}/approve', {}, rep, expect=200)
+    assert call('POST', f'/members/{S["m3"]}/approve', {}, rep)[0] in (403, 404)        # ЦК — только наблюдатель
+    alm = next(n for n in root['children'] if n['name'] == 'Алматы')
+    uo = call('POST', '/union-orgs', {'territory_id': alm['id'], 'name': 'ОО «Профсоюз работников образования города Алматы»'}, rep, expect=200)[1]['id']
+    call('POST', f'/union-orgs/{uo}/accounts', {'slot': 1, 'email': 'almaty@test.kz', 'phone': '+77010009002', 'password': 'Almaty123'}, rep, expect=200)
+    call('POST', f'/members/{S["m3"]}/approve', {}, login('almaty@test.kz', 'Almaty123'), expect=200)
     an = call('GET', '/analytics', token=rep, expect=200)[1]
     assert an['members'].get('active', 0) >= 5 and an['organizations'] >= 5, an
     t = call('POST', '/territories', {'name': 'г. Косшы', 'parent_id': next(n['id'] for n in root['children'] if n['name'] == 'Акмолинская область'), 'level': 'city', 'kind': 'city_regional'}, rep, expect=200)[1]['id']
@@ -213,12 +222,10 @@ def t_birthdays():
     r_all = call('GET', '/birthdays', token=S['mem'], expect=200)[1]['items']
     assert {i['organization_id'] for i in r_all} == {S['A']}, r_all
     assert all('birth_date' not in i for i in r_all)          # год рождения не раскрывается
-    city = call('GET', '/birthdays', token=S['city'], expect=200)[1]['items']
-    assert S['C'] not in {i['organization_id'] for i in city}
-    rep = call('GET', '/birthdays', token=S['rep'], expect=200)[1]['items']
-    assert S['C'] in {i['organization_id'] for i in rep}
-    assert call('GET', '/birthdays?month=13', token=S['rep'])[0] == 422
-check('дни рождения: ЧП — своя ППО, город — Астана, республика — все; год не раскрывается', t_birthdays)
+    # поправки 18.12: у Горкома и ЦК раздела «Дни рождения» нет
+    assert call('GET', '/birthdays', token=S['city'])[0] == 403 and call('GET', '/birthdays', token=S['rep'])[0] == 403
+    assert call('GET', '/birthdays?month=13', token=S['mem'])[0] == 422
+check('дни рождения: ЧП — своя ППО, у Горкома и ЦК раздела нет; год не раскрывается', t_birthdays)
 
 def t_profile():
     t = S['mem']
@@ -370,7 +377,9 @@ def t_content():
     assert len(call('GET', '/announcements', token=t3, expect=200)[1]['items']) == 0
     assert call('POST', '/announcements', {'title': 'Взлом', 'body': 'текст', 'tag': 'x'}, S['mem'])[0] == 403
     call('POST', '/announcements', {'title': 'Городская новость', 'body': 'Для всех школ Астаны', 'tag': 'Общее', 'scope_type': 'territory', 'scope_id': S['ast_city']}, S['city'], expect=200)
-    assert len(call('GET', '/announcements', token=S['mem'])[1]['items']) == 2
+    # поправки 18.12: ЧП видит объявления своей ППО, ППО — и Горкома, Горком — свои и ЦК
+    assert len(call('GET', '/announcements', token=S['mem'])[1]['items']) == 1
+    assert len(call('GET', '/announcements', token=S['ppo'])[1]['items']) == 2
     assert len(call('GET', '/announcements', token=t3)[1]['items']) == 0
     assert call('POST', '/proposals', {'text': ' '.join(['идея'] * 201), 'anon': False}, S['mem'])[0] == 422   # предложение ≤ 200 слов
     pid = call('POST', '/proposals', {'text': 'Предлагаю зону отдыха в учительской', 'anon': True}, S['mem'], expect=200)[1]['id']
@@ -402,7 +411,7 @@ def t_security():
     call('POST', f'/members/{S["m2"]}/block', {'reason': 'Проверка'}, S['city'], expect=200)
     assert call('POST', '/auth/login', {'login': 'm2@test.kz', 'password': 'Secret123'})[0] == 403
     call('POST', f'/members/{S["m2"]}/unblock', {}, S['city'], expect=200)
-    assert call('POST', f'/members/{S["city_id"]}/block', {'reason': 'x'}, S['ppo'])[0] in (403, 404)
+    assert call('POST', f'/members/{S["m3"]}/block', {'reason': 'x'}, S['ppo'])[0] in (403, 404)
     # неверный токен
     assert call('GET', '/auth/me', token='x' * 43)[0] == 401
     assert call('GET', '/members')[0] == 401
@@ -519,6 +528,49 @@ def t_corrections_16_12():
     br = next(t for t in roots if t['kind'] == 'branches')
     call('POST', '/territories', {'name': 'Филиал ЦК (тест)', 'level': 'city', 'kind': 'branch', 'parent_id': br['id']}, S['rep'], expect=200)
 check('поправки 16.12: Горкому не видна роль Республиканского профсоюза; раздел «Филиалы» в структуре', t_corrections_16_12)
+
+def t_corrections_18_12():
+    city, rep, ppo = S['city'], S['rep'], S['ppo']
+    # предложения идут на уровень выше: ППО → Горком → ЦК
+    call('POST', '/proposals', {'text': 'Предлагаем провести семинар для председателей'}, ppo, expect=200)
+    assert any('семинар' in i['text'] for i in call('GET', '/proposals', token=city, expect=200)[1]['items'])
+    r = call('POST', '/proposals', {'text': 'Предлагаем обновить положение о матпомощи'}, city, expect=200)[1]
+    assert r['to'] == 'ЦК'
+    inc = call('GET', '/proposals', token=rep, expect=200)[1]['items']
+    pid = next(i['id'] for i in inc if 'положение' in i['text'])
+    call('POST', f'/proposals/{pid}/reply', {'status': 'review', 'reply': 'Рассмотрим на пленуме'}, rep, expect=200)
+    assert call('GET', '/proposals', token=city, expect=200)[1]['sent'][0]['reply'] == 'Рассмотрим на пленуме'
+    # объявления: дата проведения, после неё — автоудаление; ЦК → видит Горком, но не ЧП
+    call('POST', '/announcements', {'title': 'Пленум ЦК', 'body': 'Повестка во вложении', 'tag': 'Заседание коллегиального органа', 'event_date': '2099-03-01'}, rep, expect=200)
+    assert any(a['title'] == 'Пленум ЦК' for a in call('GET', '/announcements', token=city, expect=200)[1]['items'])
+    assert not any(a['title'] == 'Пленум ЦК' for a in call('GET', '/announcements', token=S['mem'], expect=200)[1]['items'])
+    call('POST', '/announcements', {'title': 'Прошедшее обучение', 'body': 'Было вчера', 'tag': 'Обучение', 'event_date': '2020-01-01'}, city, expect=200)
+    assert not any(a['title'] == 'Прошедшее обучение' for a in call('GET', '/announcements', token=city, expect=200)[1]['items'])
+    # Админ-2 Горкома: заводит Админ-1, только просмотр
+    call('POST', f'/union-orgs/{S["ast_union"]}/accounts', {'slot': 2, 'email': 'apparat@test.kz', 'phone': '+77010009003', 'password': 'Apparat123'}, city, expect=200)
+    v = login('apparat@test.kz', 'Apparat123')
+    me = call('GET', '/auth/me', token=v, expect=200)[1]['user']
+    assert me['admin_slot'] == 2 and 'members.manage' not in me['permissions'] and 'members.view' in me['permissions'], me['permissions']
+    assert call('GET', '/members', token=v, expect=200)[1]['items']
+    assert call('GET', '/requests?scope=org', token=v, expect=200)
+    assert call('POST', '/organizations', {'name': 'Школа от Админа-2', 'type_id': 2, 'territory_id': S['esil']}, v)[0] == 403
+    assert call('PATCH', f'/union-orgs/{S["ast_union"]}', {'name': 'Взлом'}, v)[0] == 403
+    call('PATCH', f'/union-orgs/{S["ast_union"]}', {'name': 'ОО «Профсоюз работников образования города Астаны»', 'short_name': 'Профсоюз работников образования города Астаны', 'office': '402', 'member_since': '2000-02-20'}, city, expect=200)
+    assert call('GET', f'/union-orgs/{S["ast_union"]}', token=city, expect=200)[1]['item']['member_years'] >= 26
+    # восстановление удалённой ППО и возврат прежней версии
+    o = call('POST', '/organizations', {'name': 'Школа для проверки восстановления', 'type_id': 2, 'territory_id': S['esil']}, city, expect=200)[1]['id']
+    call('PATCH', f'/organizations/{o}', {'name': 'Ошибочное название', 'type_id': 2, 'territory_id': S['esil']}, city, expect=200)
+    h = call('GET', f'/organizations/{o}/history', token=city, expect=200)[1]['items']
+    call('POST', f'/organizations/{o}/history/{h[0]["id"]}/revert', {}, city, expect=200)
+    assert call('GET', f'/organizations/{o}', token=city, expect=200)[1]['organization']['name'] == 'Школа для проверки восстановления'
+    call('DELETE', f'/organizations/{o}', {}, city, expect=200)
+    assert any(x['id'] == o for x in call('GET', '/organizations/deleted', token=city, expect=200)[1]['items'])
+    call('POST', f'/organizations/{o}/restore', {}, city, expect=200)
+    assert any(x['id'] == o for x in call('GET', '/organizations', token=city, expect=200)[1]['items'])
+    # сводка ЦК по республике
+    sm = call('GET', '/structure/summary', token=rep, expect=200)[1]
+    assert sm['oblast_orgs'] >= 2 and sm['primary_orgs'] >= 3 and sm['members'] >= 3, sm
+check('поправки 18.12: страницы Горкома/ЦК, Админ-2 только просмотр, предложения и объявления по уровням, восстановление ППО, сводка ЦК', t_corrections_18_12)
 
 print(f'\nИтого: {passed} пройдено, {failed} с ошибками')
 sys.exit(1 if failed else 0)

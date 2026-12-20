@@ -44,7 +44,7 @@ final class Auth
 
     public static function load(int $id): ?array
     {
-        $u = Db::one('SELECT u.id, u.email, u.phone, u.is_blocked, u.created_at, u.last_login_at,
+        $u = Db::one('SELECT u.id, u.email, u.phone, u.is_blocked, u.created_at, u.last_login_at, u.union_org_id,
                 p.last_name, p.first_name, p.middle_name, p.birth_date, p.organization_id, p.position_id,
                 p.member_status, p.ticket_number, p.union_joined_at, p.joined_current_at, p.left_at,
                 p.previous_member, p.previous_ticket, p.dues_deduction
@@ -52,6 +52,7 @@ final class Auth
         if (!$u) return null;
         $u['id'] = (int) $u['id'];
         $u['organization_id'] = $u['organization_id'] !== null ? (int) $u['organization_id'] : null;
+        $u['union_org_id'] = $u['union_org_id'] !== null ? (int) $u['union_org_id'] : null;
         $u['roles'] = self::roles($u['id']);
         return $u;
     }

@@ -150,9 +150,17 @@ final class AuthController
     /** Данные текущего пользователя для фронтенда: профиль, роли, права и зоны. */
     public static function publicUser(array $u): array
     {
-        $org = $u['organization_id'] ? Db::one('SELECT o.id, o.name, o.short_name, o.director_name, o.type_id, o.territory_id, ot.name AS type_name, t.name AS territory_name
+        $org = $u['organization_id'] ? Db::one('SELECT o.id, o.name, o.short_name, o.director_name, o.type_id, o.territory_id, o.bin, o.address, o.office, o.phone, o.email, ot.name AS type_name, t.name AS territory_name, t.path AS territory_path
             FROM organizations o JOIN organization_types ot ON ot.id = o.type_id JOIN territories t ON t.id = o.territory_id WHERE o.id = ?', [$u['organization_id']]) : null;
         if ($org) {
+            // «Место работы» (поправки 18.12): область, район и город — по цепочке территорий; улица и дом — из адреса «улица, № дома»
+            $chain = Db::all('SELECT id, name, level, kind FROM territories WHERE id IN (' . (implode(',', array_map('intval', array_filter(explode('/', (string) $org['territory_path'])))) ?: '0') . ')');
+            $byLevel = []; foreach ($chain as $c) $byLevel[$c['level']] = $c;
+            $org['region_name'] = isset($byLevel['region']) && $byLevel['region']['kind'] === 'oblast' ? $byLevel['region']['name'] : null;
+            $org['district_name'] = $byLevel['district']['name'] ?? null;
+            $org['city_name'] = isset($byLevel['city']) ? preg_replace('/^г\.\s*/u', '', $byLevel['city']['name']) : (isset($byLevel['region']) && $byLevel['region']['kind'] === 'city_republican' ? $byLevel['region']['name'] : null);
+            if (preg_match('/^(.*?),\s*(?:№\s*)?([^,]+)$/u', (string) $org['address'], $m)) { $org['street'] = $m[1]; $org['house'] = $m[2]; } else { $org['street'] = $org['address']; $org['house'] = null; }
+            unset($org['territory_path']);
             // Председатель / администраторы ППО — для кнопки «Связаться с Профкомом»
             $org['committee'] = array_map(static fn($c) => ['id' => (int) $c['user_id'], 'name' => trim("{$c['last_name']} {$c['first_name']} {$c['middle_name']}"), 'role' => $c['role'], 'phone' => $c['phone']],
                 Db::all("SELECT ur.user_id, p.last_name, p.first_name, p.middle_name, u.phone, r.name AS role FROM user_roles ur JOIN roles r ON r.id = ur.role_id
@@ -178,6 +186,9 @@ final class AuthController
             'union_joined_at' => $u['union_joined_at'], 'joined_current_at' => $u['joined_current_at'], 'left_at' => $u['left_at'],
             'previous_member' => (bool) $u['previous_member'], 'dues_deduction' => (bool) $u['dues_deduction'],
             'organization' => $org, 'position' => $pos,
+            // поправки 18.12: учётная запись — страница профорганизации (Горком, ЦК…), Админ-1 или Админ-2
+            'union_org' => $u['union_org_id'] ? UnionOrgsController::shape(Db::one('SELECT * FROM union_orgs WHERE id = ?', [$u['union_org_id']])) : null,
+            'admin_slot' => $u['union_org_id'] ? (array_filter($u['roles'], static fn($r) => str_ends_with($r['code'], '_viewer')) ? 2 : 1) : null,
             'roles' => $roles, 'permissions' => array_values(array_unique($perms)),
             'created_at' => $u['created_at'],
         ];
