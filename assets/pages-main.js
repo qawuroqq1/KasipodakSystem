@@ -409,7 +409,7 @@
   const fmtBin = (b) => String(b || '').replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
   function orgTicketHTML(o) {
     // поправки 21.12: на карточке только наименование (у ЦК — на казахском) и БИН, без вида организации и текста под номером
-    const lg = A.uoLogo(o);
+    const lg = A.uoLogo(o, false);   // на карточке справа уже есть логотип Профсоюза
     return `<div class="ticket ticket-org" data-ticket>
       <div class="ticket-orn">${ORN}</div>
       <div class="ticket-in">

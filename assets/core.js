@@ -345,7 +345,9 @@
   const COLORS = ['#1D6F5F', '#5B6CD9', '#C98A2B', '#C2566B', '#3D8BB8', '#7A5BC7', '#4F8A3C', '#B5603A'];
   const colorFor = (id) => COLORS[Math.abs(+id || 0) % COLORS.length];
   /** Логотип профорганизации (Горком, ЦК): в демо — data-URL, на сервере — публичный адрес с версией. */
-  const uoLogo = (o) => !o ? null : o.logo_url || (o.has_logo && API.base ? `${API.base}/union-orgs/${o.id}/logo?v=${o.logo_v}` : null);
+  // поправки 22.12: пока профорганизация не загрузила свой логотип, на аватарке — логотип Профсоюза (книга и солнце)
+  const UNION_AVATAR = (window.KS_CONFIG && window.KS_CONFIG.unionLogo) || 'assets/img/rk-union-logo.png';
+  const uoLogo = (o, fallback = true) => !o ? null : o.logo_url || (o.has_logo && API.base ? `${API.base}/union-orgs/${o.id}/logo?v=${o.logo_v}` : null) || (fallback ? UNION_AVATAR : null);
   const orgTitle = (u) => (u && u.union_org ? u.union_org.short_name || u.union_org.name : '');
   const avatar = (u, cls = '') => { if (u && u.union_org) { const lg = uoLogo(u.union_org); const nm = orgTitle(u); return lg ? `<span class="avatar avatar-logo ${cls}" title="${esc(nm)}"><img src="${esc(lg)}" alt=""></span>` : `<span class="avatar avatar-logo ${cls}" title="${esc(nm)}">${brandMark()}</span>`; } const name = u ? (u.full_name || (u.last_name ? fullName(u) : u.name) || '') : ''; return `<span class="avatar ${cls}" style="background:${u ? colorFor(u.id) : 'var(--text-3)'}" title="${esc(name)}">${esc(initials(name))}</span>`; };
   const roleLabel = (u) => { if (u.union_org) return (u.union_org.level === 'central' ? 'ЦК' : 'Горком') + ' · ' + (u.admin_slot === 2 ? 'Админ-2 (просмотр)' : 'Админ-1'); const r = (u.roles || []).filter((x) => x.code !== 'member').sort((a, b) => b.level - a.level)[0]; return r ? r.name : (u.member_status === 'pending' ? 'Кандидат' : 'Член Профсоюза'); };

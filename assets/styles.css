@@ -980,3 +980,4 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .table .group-row td { background: var(--surface-2, rgba(0,0,0,.03)); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); padding-top: 10px; padding-bottom: 8px; }
 .tree-node .row-between { flex-wrap: wrap; gap: 4px 8px; }
 .text-rose { color: var(--rose); }
+.avatar-logo img[src*='rk-union-logo'] { border-radius: 0; object-fit: contain; padding: 1px; }
