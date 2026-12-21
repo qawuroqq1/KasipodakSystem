@@ -263,14 +263,19 @@ final class ContentController
             $items = $ids ? self::proposalRows("pp.to_type = 'territory' AND pp.to_id IN (" . Db::in($ids) . ')', $ids, $u) : [];
         } else $items = $org ? self::proposalRows("pp.to_type = 'organization' AND pp.to_id = ?", [$org], $u) : [];
         [$type, , $label] = self::writeTarget($u);
-        $sent = $type !== 'organization' ? self::proposalRows('pp.user_id = ? AND pp.to_type = ?', [$u['id'], $type], $u) : [];
-        return ['items' => $items, 'sent' => $sent, 'can_reply' => $lvl !== 'member', 'write_to' => $label, 'write_type' => $type];
+        // поправки 21.12: Админ-2 видит предложения, отправленные его профорганизацией, но сам не пишет
+        if ($type === 'organization') $sent = [];
+        elseif ($u['union_org_id']) $sent = self::proposalRows('pp.to_type = ? AND (pp.author_union_id = ? OR pp.user_id = ?)', [$type, $u['union_org_id'], $u['id']], $u);
+        else $sent = self::proposalRows('pp.user_id = ? AND pp.to_type = ?', [$u['id'], $type], $u);
+        $canWrite = !($u['union_org_id'] && !Access::can($u, 'content.manage'));
+        return ['items' => $items, 'sent' => $sent, 'can_reply' => $lvl !== 'member', 'can_write' => $canWrite, 'write_to' => $label, 'write_type' => $type];
     }
 
     public static function createProposal(Request $req): array
     {
         $u = Auth::require($req);
         [$type, $toId, $label] = self::writeTarget($u);
+        if ($u['union_org_id'] && !Access::can($u, 'content.manage')) throw new HttpError(403, 'Админ-2 только просматривает предложения');
         if ($type === 'organization' && ($u['member_status'] !== 'active' || !$u['organization_id'])) throw new HttpError(403, 'Предложения могут оставлять действующие члены профсоюза');
         $d = (new V($req->body))->str('text', 'Текст предложения', true, 3000, 10)->words('text', 'Текст предложения', 200)->bool('anon')->done();
         $id = Db::insert('proposals', ['organization_id' => $u['organization_id'] ?? 0, 'user_id' => $u['id'], 'anon' => $type === 'organization' && $d['anon'] ? 1 : 0, 'text' => $d['text'],

@@ -408,16 +408,15 @@
   /* «Профбилет» профорганизации: вместо номера — БИН, под ним — с какого года в отраслевом Профсоюзе (Горком) или членство в ФПРК (ЦК). */
   const fmtBin = (b) => String(b || '').replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
   function orgTicketHTML(o) {
-    const since = o.level === 'central' ? (o.member_text || '') : o.member_since ? `Қазақстандық салалық оқу-ағарту, ғылым және жоғары білім қызметкерлерінің салалық Кәсіподағында ${dateRu(o.member_since)} жылдан бастап` : '';
+    // поправки 21.12: на карточке только наименование (у ЦК — на казахском) и БИН, без вида организации и текста под номером
     const lg = A.uoLogo(o);
     return `<div class="ticket ticket-org" data-ticket>
       <div class="ticket-orn">${ORN}</div>
       <div class="ticket-in">
         <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b><span class="ticket-label">${esc(o.level_label || '')}</span></span></span>
           ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза" onerror="this.closest('.ticket-union').classList.add('missing')"></div>` : ''}</div>
-        <div class="ticket-person">${lg ? `<span class="ticket-chip ticket-logo"><img src="${esc(lg)}" alt=""></span>` : `<span class="ticket-chip">${CHIP}</span>`}<div class="ticket-who"><div class="ticket-name">${esc(o.short_name || o.name)}</div><div class="ticket-org">${esc(o.kind_label || '')}</div></div></div>
+        <div class="ticket-person">${lg ? `<span class="ticket-chip ticket-logo"><img src="${esc(lg)}" alt=""></span>` : `<span class="ticket-chip">${CHIP}</span>`}<div class="ticket-who"><div class="ticket-name">${esc(o.name_kz || o.short_name || o.name)}</div></div></div>
         <div class="ticket-no num" aria-label="БИН">${esc(fmtBin(o.bin) || '—')}</div>
-        ${since ? `<div class="ticket-since">${esc(since)}</div>` : ''}
       </div>
       <div class="ticket-fx ticket-holo" aria-hidden="true"></div><div class="ticket-fx ticket-shine" aria-hidden="true"></div><div class="ticket-fx ticket-light" aria-hidden="true"></div></div>`;
   }
@@ -507,7 +506,7 @@
             <div class="card-body"><dl class="kv">
               ${row('Наименование', v(o.name))}${row('БИН', o.bin ? `<span class="num">${esc(fmtBin(o.bin))}</span>` : '—')}${row('Вид организации', v(o.kind_label))}
               ${row('Город', v(o.city))}${row('Улица', v(o.street))}${row('Дом', v(o.house))}${row('Офис', v(o.office))}
-              ${row('Телефон', o.phone ? `<span class="num">${esc(o.phone)}</span>` : '—')}${row('Электронная почта', v(o.email))}
+              ${row('Телефон', o.phone ? `<span class="num">${esc(o.phone)}</span>` : '—')}${row('Электронная почта', v(o.email))}${row('Вышестоящая организация', v(o.upper_name))}
             </dl></div></div>
           ${u.admin_slot !== 2 ? `<div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body"><form class="form-grid" data-pw novalidate>
             <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
@@ -549,11 +548,11 @@
       body: `<form class="form-grid" data-f novalidate>
         <div class="field full"><label>Наименование</label><input class="input" name="name" value="${esc(o.name || '')}" required></div>
         <div class="field full"><label>Краткое наименование <span class="subtle">(в меню и приветствии)</span></label><input class="input" name="short_name" value="${esc(o.short_name || '')}"></div>
+        <div class="field full"><label>Наименование на казахском <span class="subtle">(на карточке; если пусто — краткое наименование)</span></label><input class="input" name="name_kz" value="${esc(o.name_kz || '')}"></div>
         ${f('bin', 'БИН', o.bin ? fmtBin(o.bin) : '', 'inputmode="numeric" placeholder="000 000 000 000"')}${f('kind_label', 'Вид организации', o.kind_label)}
         ${f('city', 'Город', o.city)}${f('street', 'Улица (проспект, переулок)', o.street)}${f('house', 'Дом', o.house)}${f('office', 'Офис', o.office)}
         ${f('phone', 'Телефон', o.phone)}${f('email', 'Электронная почта', o.email, 'type="email"')}
-        ${o.level === 'central' ? `<div class="field full"><label>Текст под БИН</label><input class="input" name="member_text" value="${esc(o.member_text || '')}"></div>`
-          : `<div class="field"><label>В отраслевом Профсоюзе с</label><input class="input" type="date" name="member_since" value="${esc(o.member_since || '')}"></div>`}
+        ${o.level === 'central' ? '' : `<div class="field"><label>В отраслевом Профсоюзе с</label><input class="input" type="date" name="member_since" value="${esc(o.member_since || '')}"></div>`}
       </form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Сохранить</button>`,
       onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => {
@@ -633,6 +632,8 @@
      Объявления
      ================================================================ */
   const annState = { tag: 'Все', q: '' };
+  // поправки 18.12/21.12: рубрики по алфавиту, общие для объявлений и мероприятий
+  const CONTENT_TAGS = ['Документы', 'Заседание коллегиального органа', 'Обучение', 'Общее', 'Поздравления', 'Собрания', 'Социальная поддержка', 'Спорт'];
   pages.announcements = {
     title: 'Объявления',
     load: () => API.get('/announcements'),
@@ -642,7 +643,7 @@
       return `${head('Объявления', me().union_org ? (me().union_org.level === 'central' ? 'Объявления ЦК для членских организаций' : 'Ваши объявления и объявления ЦК') : can('members.manage') ? 'Объявления Профкома и Горкома' : 'Объявления вашего Профкома', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Новое объявление</button>` : '')}
       <div class="row-between wrap" style="margin-bottom:16px"><div class="chips">${tags.map((t) => `<button class="chip ${annState.tag === t ? 'active' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="input-icon" style="width:260px;max-width:100%">${icon('search')}<input class="input" data-q placeholder="Поиск по объявлениям" value="${esc(annState.q)}"></div></div>
       <div class="stack">${list.map((a) => `<article class="card ann ${a.pinned ? 'pinned' : ''}">
-        <div class="row-between"><div class="row wrap" style="gap:8px">${a.pinned ? `<span class="pin">${icon('pin', 'i-sm')}Закреплено</span>` : ''}<span class="tag">${esc(a.tag)}</span><span class="tag tag-scope">${esc(a.scope_name)}</span>${a.event_date ? `<span class="tag tag-date">${icon('calendar', 'i-sm')}${dateRu(a.event_date)}</span>` : ''}<span class="subtle" style="font-size:12.5px">${fmtDate(dt(a.created_at))}</span></div>${a.can_edit ? `<button class="icon-btn" data-menu="${a.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div>
+        <div class="row-between"><div class="row wrap" style="gap:8px">${a.pinned ? `<span class="pin">${icon('pin', 'i-sm')}Закреплено</span>` : ''}<span class="tag">${esc(a.tag)}</span><span class="tag tag-scope">${esc(a.scope_name)}</span>${a.event_date ? `<span class="tag tag-date" title="Дата проведения; после неё объявление удалится">${icon('calendar', 'i-sm')}Дата проведения: ${dateRu(a.event_date)}</span>` : ''}<span class="subtle" style="font-size:12.5px">опубликовано ${fmtDate(dt(a.created_at))}</span></div>${a.can_edit ? `<button class="icon-btn" data-menu="${a.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div>
         <h3>${esc(a.title)}</h3><p class="body">${esc(a.body)}</p><div class="subtle" style="font-size:12.5px">${esc(a.author)}</div></article>`).join('') || `<div class="card">${empty('megaphone', 'Ничего не найдено', 'Измените фильтр или поисковый запрос')}</div>`}</div>`;
     },
     mount(root, ctx, d) {
@@ -669,7 +670,7 @@
   const scopeBody = (v) => { const [scope_type, scope_id] = String(v || 'organization:').split(':'); return { scope_type, scope_id: scope_id || null }; };
   function editAnnouncement(a) {
     // поправки 18.12: рубрики по алфавиту, «Оздоровление» убрано
-    const tags = ['Документы', 'Заседание коллегиального органа', 'Обучение', 'Общее', 'Поздравления', 'Собрания', 'Социальная поддержка', 'Спорт'];
+    const tags = CONTENT_TAGS;
     openModal({ title: a ? 'Редактировать объявление' : 'Новое объявление', desc: a ? '' : 'Члены профсоюза получат уведомление', wide: true,
       body: `<form class="stack" data-f novalidate><div class="field"><label>Заголовок</label><input class="input" name="title" value="${esc(a?.title || '')}"></div>
         <div class="field"><label>Текст</label><textarea class="textarea" name="body" style="min-height:140px">${esc(a?.body || '')}</textarea></div>
@@ -723,7 +724,8 @@
       foot: `<button class="btn" data-x>${icon('download')}Экспорт в PDF</button>`, onMount: (d) => $('[data-x]', d).addEventListener('click', () => A.exportPdf('Участники: ' + e.title, { subtitle: e.starts_at ? fmtDate(dt(e.starts_at)) : '', columns: [{ label: '№' }, { label: 'ФИО' }, { label: 'Должность' }, { label: 'Организация' }], rows: r.items.map((p, i) => [i + 1, p.last_name + ' ' + p.first_name + ' ' + (p.middle_name || ''), p.position, p.organization]) })) });
   }
   function createEvent() {
-    const cats = ['Собрание', 'Обучение', 'Праздник', 'Спартакиада', 'Культура', 'Оздоровление'];
+    // поправки 21.12: категории мероприятий — те же, что рубрики объявлений
+    const cats = CONTENT_TAGS;
     const def = new Date(Date.now() + 7 * 864e5); def.setHours(15, 0, 0, 0);
     const local = new Date(def.getTime() - def.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
     openModal({ title: 'Новое мероприятие', desc: 'Члены профсоюза получат уведомление', wide: true,
@@ -754,16 +756,17 @@
       const member = (d.write_type || 'organization') === 'organization';
       const to = d.write_to || 'Профком';
       const toDat = { 'Профком': 'Профком', 'Горком': 'Горком', 'ЦК': 'ЦК', 'ФПРК': 'ФПРК' }[to] || to;
-      const tab = ['write', 'sent'].includes(prState.tab) && (prState.tab !== 'sent' || !member) ? prState.tab : 'list';
+      const canWrite = d.can_write !== false;   // Админ-2 только смотрит (поправки 21.12)
+      const tab = ['write', 'sent'].includes(prState.tab) && (prState.tab !== 'sent' || !member) && (prState.tab !== 'write' || canWrite) ? prState.tab : 'list';
       const by = (a, b) => dt(b.created_at) - dt(a.created_at);
       const list = d.items.slice().sort(by); const sent = (d.sent || []).slice().sort(by);
       const active = member ? me().member_status === 'active' : true;
       const incomingLabel = member ? 'Предложения коллектива' : 'Поступившие предложения';
-      const tabs = `<div class="segmented pr-tabs" role="tablist"><button role="tab" class="${tab === 'list' ? 'active' : ''}" data-tab="list">${icon('inbox', 'i-sm')}${incomingLabel}<span class="cnt">${list.length}</span></button>${member ? '' : `<button role="tab" class="${tab === 'sent' ? 'active' : ''}" data-tab="sent">${icon('send', 'i-sm')}Отправленные в ${esc(toDat)}<span class="cnt">${sent.length}</span></button>`}<button role="tab" class="${tab === 'write' ? 'active' : ''}" data-tab="write">${icon('edit', 'i-sm')}Написать предложение</button></div>`;
+      const tabs = `<div class="segmented pr-tabs" role="tablist"><button role="tab" class="${tab === 'list' ? 'active' : ''}" data-tab="list">${icon('inbox', 'i-sm')}${incomingLabel}<span class="cnt">${list.length}</span></button>${member ? '' : `<button role="tab" class="${tab === 'sent' ? 'active' : ''}" data-tab="sent">${icon('send', 'i-sm')}Отправленные в ${esc(toDat)}<span class="cnt">${sent.length}</span></button>`}${canWrite ? `<button role="tab" class="${tab === 'write' ? 'active' : ''}" data-tab="write">${icon('edit', 'i-sm')}Написать предложение</button>` : ''}</div>`;
       const replyWho = (p) => ({ organization: 'Профком', territory: 'Горком', global: 'ЦК', fprk: 'ФПРК' }[p.to_type] || 'Профком');
       const card = (p, mode) => {
         const voteable = (p.to_type || 'organization') === 'organization';
-        const who = mode === 'sent' ? `Вы → ${esc(replyWho(p))}` : p.anon ? 'Анонимно' : esc(p.from_org || p.author || '');
+        const who = mode === 'sent' ? `${p.mine ? 'Вы' : esc(p.author || '')} → ${esc(replyWho(p))}` : p.anon ? 'Анонимно' : esc(p.from_org || p.author || '');
         return `<article class="card card-pad row" style="align-items:flex-start;gap:16px">${voteable ? `<button class="vote ${p.voted ? 'voted' : ''}" data-vote="${p.id}" ${active && member ? '' : 'disabled'} title="Поддержать">${icon('arrow-up', 'i-sm')}<span>${p.votes}</span></button>` : `<span class="ico-box">${icon(mode === 'sent' ? 'send' : 'lightbulb')}</span>`}
           <div style="flex:1;min-width:0"><div class="row-between wrap" style="gap:8px"><span class="subtle" style="font-size:12.5px">${who} · ${relTime(dt(p.created_at))}</span><span class="row" style="gap:6px">${statusBadge(p.status === 'done' ? 'approved' : p.status === 'review' ? 'review' : 'new', { approved: 'Реализовано', review: 'Рассматривается', new: 'Новое' })}${mode !== 'sent' && p.can_reply ? `<button class="btn btn-sm btn-ghost" data-reply="${p.id}">${icon('message', 'i-sm')}Ответить</button>` : ''}</span></div>
           <p style="margin-top:8px">${esc(p.text)}</p>${p.reply ? `<div class="reply"><b>${esc(replyWho(p))}:</b> ${esc(p.reply)}</div>` : ''}</div></article>`;

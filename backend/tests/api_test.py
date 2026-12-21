@@ -555,6 +555,13 @@ def t_corrections_18_12():
     assert call('GET', '/requests?scope=org', token=v, expect=200)
     assert call('POST', '/organizations', {'name': 'Школа от Админа-2', 'type_id': 2, 'territory_id': S['esil']}, v)[0] == 403
     assert call('PATCH', f'/union-orgs/{S["ast_union"]}', {'name': 'Взлом'}, v)[0] == 403
+    # поправки 21.12: Админ-2 видит предложения, отправленные Горкомом в ЦК, но сам не пишет
+    pr = call('GET', '/proposals', token=v, expect=200)[1]
+    assert pr['can_write'] is False and any('положение' in i['text'] for i in pr['sent']), pr
+    assert call('POST', '/proposals', {'text': 'Попытка Админа-2 отправить предложение'}, v)[0] == 403
+    assert me['union_org']['upper_name'].startswith('Казахстанский отраслевой')
+    cen = call('GET', '/union-orgs?central=1', token=rep, expect=200)[1]['items'][0]
+    assert cen['upper_name'] == 'Федерация профсоюзов Республики Казахстан' and cen['name_kz'].startswith('Қазақстандық'), cen
     call('PATCH', f'/union-orgs/{S["ast_union"]}', {'name': 'ОО «Профсоюз работников образования города Астаны»', 'short_name': 'Профсоюз работников образования города Астаны', 'office': '402', 'member_since': '2000-02-20'}, city, expect=200)
     assert call('GET', f'/union-orgs/{S["ast_union"]}', token=city, expect=200)[1]['item']['member_years'] >= 26
     # восстановление удалённой ППО и возврат прежней версии

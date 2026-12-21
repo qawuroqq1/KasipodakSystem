@@ -188,6 +188,8 @@ if ($astana && !Db::value('SELECT id FROM union_orgs WHERE territory_id = ?', [$
         'phone' => '8-7172-21-10-84', 'member_since' => '2000-02-20', 'created_at' => Db::now(), 'updated_at' => Db::now()]);
     echo "✓ страница Горкома Астаны\n";
 }
+// поправки 21.12: на карточке ЦК — наименование на казахском
+Db::run("UPDATE union_orgs SET name_kz = ? WHERE level = 'central' AND (name_kz IS NULL OR name_kz = '')", ['Қазақстандық салалық оқу-ағарту, ғылым және жоғары білім қызметкерлерінің салалық Кәсіподағы']);
 // Админы ЦК и Горкомов становятся страницами своих профорганизаций (без ФИО и профбилета)
 foreach (Db::all("SELECT ur.user_id, r.code, ur.scope_id FROM user_roles ur JOIN roles r ON r.id = ur.role_id JOIN users u ON u.id = ur.user_id
         JOIN user_profiles p ON p.user_id = u.id LEFT JOIN organizations o ON o.id = p.organization_id

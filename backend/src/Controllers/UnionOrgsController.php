@@ -21,13 +21,27 @@ final class UnionOrgsController
         return self::LEVELS[$o['level']] ?? '';
     }
 
+    /** Вышестоящая организация: Райком/Горком области → Обком → ЦК → ФПРК (поправки 21.12). */
+    public static function upperName(array $o): string
+    {
+        if ($o['level'] === 'central') return 'Федерация профсоюзов Республики Казахстан';
+        if ($o['level'] !== 'oblast' && $o['territory_id']) {
+            $path = (string) Db::value('SELECT path FROM territories WHERE id = ?', [$o['territory_id']]);
+            foreach (array_reverse(array_filter(explode('/', $path))) as $tid) {
+                if ((int) $tid === (int) $o['territory_id']) continue;
+                if ($n = Db::value('SELECT COALESCE(short_name, name) FROM union_orgs WHERE territory_id = ? AND is_active = 1', [(int) $tid])) return (string) $n;
+            }
+        }
+        return (string) (Db::value("SELECT COALESCE(short_name, name) FROM union_orgs WHERE level = 'central' AND is_active = 1") ?: 'ЦК Профсоюза');
+    }
+
     public static function shape(?array $o): ?array
     {
         if (!$o) return null;
         $years = $o['member_since'] ? (int) (new \DateTime($o['member_since']))->diff(new \DateTime('today'))->y : null;
         return ['id' => (int) $o['id'], 'level' => $o['level'], 'level_label' => self::label($o), 'territory_id' => $o['territory_id'] !== null ? (int) $o['territory_id'] : null,
             'territory_name' => $o['territory_id'] ? Db::value('SELECT name FROM territories WHERE id = ?', [$o['territory_id']]) : null,
-            'name' => $o['name'], 'short_name' => $o['short_name'] ?: $o['name'], 'bin' => $o['bin'], 'kind_label' => $o['kind_label'],
+            'name' => $o['name'], 'short_name' => $o['short_name'] ?: $o['name'], 'name_kz' => $o['name_kz'] ?? null, 'upper_name' => self::upperName($o), 'bin' => $o['bin'], 'kind_label' => $o['kind_label'],
             'city' => $o['city'], 'street' => $o['street'], 'house' => $o['house'], 'office' => $o['office'], 'phone' => $o['phone'], 'email' => $o['email'],
             'member_since' => $o['member_since'], 'member_years' => $years, 'member_text' => $o['member_text'], 'has_logo' => (bool) $o['logo_path'],
             'logo_v' => $o['logo_path'] ? substr(md5((string) $o['logo_path']), 0, 8) : null];
@@ -77,7 +91,7 @@ final class UnionOrgsController
 
     private static function validate(array $in, bool $create): array
     {
-        $v = (new V($in))->str('name', 'Полное наименование', true, 255, 3)->str('short_name', 'Краткое наименование', false, 255)->str('bin', 'БИН', false, 12)
+        $v = (new V($in))->str('name', 'Полное наименование', true, 255, 3)->str('short_name', 'Краткое наименование', false, 255)->str('name_kz', 'Наименование на казахском', false, 255)->str('bin', 'БИН', false, 12)
             ->str('kind_label', 'Вид организации', false, 255)->str('city', 'Город', false, 100)->str('street', 'Улица', false, 255)->str('house', 'Дом', false, 32)
             ->str('office', 'Офис', false, 32)->str('phone', 'Телефон', false, 32)->str('email', 'Электронная почта', false, 190)
             ->str('member_since', 'Дата начала членства в ЦК', false, 10)->str('member_text', 'Текст под номером', false, 500);
@@ -109,7 +123,7 @@ final class UnionOrgsController
         $u = Auth::require($req);
         $o = self::find((int) $req->params['id']);
         if (!self::canManage($u, $o)) throw new HttpError(403, 'Недостаточно прав');
-        $in = $req->body + array_intersect_key($o, array_flip(['name', 'short_name', 'bin', 'kind_label', 'city', 'street', 'house', 'office', 'phone', 'email', 'member_since', 'member_text']));
+        $in = $req->body + array_intersect_key($o, array_flip(['name', 'short_name', 'name_kz', 'bin', 'kind_label', 'city', 'street', 'house', 'office', 'phone', 'email', 'member_since', 'member_text']));
         if (isset($in['bin'])) $in['bin'] = preg_replace('/\s+/', '', (string) $in['bin']);
         $d = self::validate($in, false);
         Db::update('union_orgs', $d + ['updated_at' => Db::now()], 'id = ?', [$o['id']]);
