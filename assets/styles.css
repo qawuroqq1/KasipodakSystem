@@ -981,3 +981,15 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .tree-node .row-between { flex-wrap: wrap; gap: 4px 8px; }
 .text-rose { color: var(--rose); }
 .avatar-logo img[src*='rk-union-logo'] { border-radius: 0; object-fit: contain; padding: 1px; }
+/* поправки 22.12: выбор вида организации и ППО плашками */
+.field-label { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.chip .cnt { font-size: 11.5px; opacity: .6; font-variant-numeric: tabular-nums; }
+.chip.chip-empty { opacity: .55; }
+.chip.chip-empty.active { opacity: 1; }
+.ppo-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ppo-tile { text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; font: inherit; color: var(--text); transition: border-color .15s, background .15s; }
+.ppo-tile b { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.ppo-tile .subtle { font-size: 12px; }
+.ppo-tile:hover { border-color: var(--accent); }
+.ppo-tile.active { border-color: var(--accent); background: var(--accent-soft, rgba(20,120,100,.08)); box-shadow: inset 0 0 0 1px var(--accent); }
+.ppo-tile[hidden], .ppo-tiles[hidden], .group-title[hidden] { display: none; }

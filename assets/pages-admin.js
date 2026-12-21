@@ -300,8 +300,9 @@
     },
     mount(root, ctx, d) {
       // выбор ППО: «Организация образования» → «Первичная профсоюзная организация»
-      $('[data-st-type]', root)?.addEventListener('change', (e) => { stState.type = e.target.value; refresh(); });
-      $('[data-st-org]', root)?.addEventListener('change', (e) => { if (e.target.value) openOrg(+e.target.value); });
+      $$('[data-st-type]', root).forEach((b) => b.addEventListener('click', () => { stState.type = b.dataset.stType; refresh(); }));
+      $$('[data-st-org]', root).forEach((b) => b.addEventListener('click', () => openOrg(+b.dataset.stOrg)));
+      bindPpoSearch(root);
       $('[data-uo-view]', root)?.addEventListener('click', () => viewUnionOrg(d.unionOrg));
       $('[data-addt]', root)?.addEventListener('click', () => addTerritory(d.node));
       $('[data-addo]', root)?.addEventListener('click', () => orgForm(null, d.node));
@@ -313,17 +314,28 @@
       if (ctx.query.org) { setHashSilently('#/structure' + (ctx.query.t ? '?t=' + ctx.query.t : '')); openOrg(+ctx.query.org); }
     },
   };
-  /** Выбор ППО на странице района (поправки 21.12): два списка вместо длинной таблицы. */
+  /** Плашки видов организаций образования: видны все виды справочника, у каждого — сколько ППО (поправки 22.12). */
+  function typeChips(orgs, cur, attr) {
+    const R = ref().organization_types; const cnt = (t) => orgs.filter((o) => (o.type_name || (R.find((x) => +x.id === +o.type_id) || {}).name) === t.name).length;
+    return `<div class="chips type-chips mt-8"><button type="button" class="chip ${!cur ? 'active' : ''}" ${attr}="">Все <span class="cnt">${orgs.length}</span></button>${R.map((t) => { const n = cnt(t); return `<button type="button" class="chip ${+cur === +t.id ? 'active' : ''} ${n ? '' : 'chip-empty'}" ${attr}="${t.id}">${esc(t.name)} <span class="cnt">${n}</span></button>`; }).join('')}</div>`;
+  }
+  /** ППО плашками, по видам организаций; при большом списке — поиск по названию. */
+  function ppoTiles(list, cur, attr = 'data-ppo') {
+    if (!list.length) return `<p class="hint mt-8">Организаций этого вида здесь нет.</p>`;
+    return `${list.length > 12 ? `<div class="input-icon mt-8" style="max-width:360px">${icon('search')}<input class="input" data-ppo-q placeholder="Найти ППО по названию…"></div>` : ''}${groupByType(list).map(([g, os]) => `<div class="group-title">${esc(g)} · ${os.length}</div><div class="ppo-tiles">${os.map((o) => `<button type="button" class="ppo-tile ${o.id === cur ? 'active' : ''}" ${attr}="${o.id}" data-name="${esc((o.short_name || o.name).toLowerCase())}"><b>${esc(o.short_name || o.name)}</b><span class="subtle">${o.members != null ? o.members + ' чл.' : esc(o.territory_name || '')}${+o.pending ? ` · <span class="badge pending">${o.pending}</span>` : ''}</span></button>`).join('')}</div>`).join('')}`;
+  }
+  /** Поиск по плашкам ППО прячет неподходящие. */
+  function bindPpoSearch(root) {
+    $('[data-ppo-q]', root)?.addEventListener('input', (e) => { const q = e.target.value.trim().toLowerCase(); $$('.ppo-tile', root).forEach((t) => { t.hidden = q && !t.dataset.name.includes(q); }); $$('.ppo-tiles', root).forEach((g) => { const any = [...g.children].some((t) => !t.hidden); g.hidden = !any; g.previousElementSibling.hidden = !any; }); });
+  }
+  /** Выбор ППО на странице района (поправки 21.12/22.12): плашки вида организации и плашки ППО. */
   const stState = { type: '' };
   function ppoPicker(d) {
     const nid = d.node ? d.node.id : 0; if (stState.node !== nid) { stState.node = nid; stState.type = ''; }
-    const types = ref().organization_types.filter((t) => d.organizations.some((o) => o.type_name === t.name));
     const list = d.organizations.filter((o) => !stState.type || o.type_name === (ref().organization_types.find((t) => +t.id === +stState.type) || {}).name);
-    const groups = groupByType(list);
-    return `<div class="card card-pad mt-16"><div class="row wrap" style="gap:10px">
-      <div class="field" style="min-width:220px;flex:1"><label>Организация образования</label><select class="select" data-st-type><option value="">Все виды (${d.organizations.length})</option>${types.map((t) => `<option value="${t.id}" ${+stState.type === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
-      <div class="field" style="min-width:260px;flex:2"><label>Первичная профсоюзная организация</label><select class="select" data-st-org ${list.length ? '' : 'disabled'}><option value="">${list.length ? '— выберите ППО (' + list.length + ') —' : 'Организаций нет'}</option>${groups.map(([g, os]) => `<optgroup label="${esc(g)}">${os.map((o) => `<option value="${o.id}">${esc(o.short_name || o.name)} · ${o.members} чл.${+o.pending ? ', ожидают ' + o.pending : ''}</option>`).join('')}</optgroup>`).join('')}</select></div>
-    </div>${d.organizations.length ? '' : `<p class="hint mt-8">${d.can_manage_orgs ? 'Добавьте организацию кнопкой «Добавить организацию».' : 'На этом уровне организаций нет.'}</p>`}</div>`;
+    return `<div class="card card-pad mt-16"><div class="field-label">Организация образования</div>${typeChips(d.organizations, stState.type, 'data-st-type')}
+      <div class="field-label mt-16">Первичная профсоюзная организация <span class="subtle">· ${list.length}</span></div>${ppoTiles(list, null, 'data-st-org')}
+      ${d.organizations.length ? '' : `<p class="hint mt-8">${d.can_manage_orgs ? 'Добавьте организацию кнопкой «Добавить организацию».' : 'На этом уровне организаций нет.'}</p>`}</div>`;
   }
   /** Страница Горкома / Обкома глазами ЦК: карточка с БИН и профиль. */
   function viewUnionOrg(o) {
@@ -336,7 +348,8 @@
   /** ППО сгруппированы по виду организации образования (поправки 18.12). */
   function groupByType(list) {
     const m = new Map(); list.forEach((o) => { const k = o.type_name || 'Прочие'; if (!m.has(k)) m.set(k, []); m.get(k).push(o); });
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru'));
+    const ord = (n) => { const i = ref().organization_types.findIndex((t) => t.name === n); return i < 0 ? 99 : i; };   // по справочнику: садик, школа, колледж…
+    return [...m.entries()].sort((a, b) => ord(a[0]) - ord(b[0]));
   }
   /** Страница профорганизации территории (Обком, Горком, Райком): профиль и входы Админ-1 / Админ-2. */
   function unionOrgCard(d, node) {
@@ -477,10 +490,10 @@
       if (upper && central) {
         regions = (await API.get('/ref/territories')).items.filter((t) => t.kind !== 'branches').sort((a, b) => regionOrder(a) - regionOrder(b));
         districts = await districtsOf(pkState.region);
-        orgs = pkState.region ? (await API.get('/organizations', { territory_id: pkState.district || pkState.region, type_id: pkState.type || undefined })).items : [];
+        orgs = pkState.region ? (await API.get('/organizations', { territory_id: pkState.district || pkState.region })).items : [];
       } else if (upper) {
         const all = await zoneOrgs(); districts = await zoneDistricts(all);
-        orgs = pkState.district ? (await API.get('/organizations', { territory_id: pkState.district, type_id: pkState.type || undefined })).items : all.filter((o) => !pkState.type || +o.type_id === +pkState.type);
+        orgs = pkState.district ? (await API.get('/organizations', { territory_id: pkState.district })).items : all;
       }
       if (!upper) pkState.org = ownPpo() || (me().organization && me().organization.id);
       if (upper && pkState.org && !orgs.some((o) => o.id === pkState.org) && !ctx.query.org) pkState.org = null;
@@ -492,14 +505,17 @@
       return { orgs, upper, central, regions, districts, org, openReq: req.items.length, fin };
     },
     render(ctx, d) {
-      const districts = d.districts; const shown = d.orgs;
-      const types = ref().organization_types;
+      const districts = d.districts;
+      const typeName = (id) => (ref().organization_types.find((t) => +t.id === +id) || {}).name;
+      const shown = d.orgs.filter((o) => !pkState.type || (o.type_name || typeName(o.type_id)) === typeName(pkState.type));
+      const off = d.central && !pkState.region;
       const fld = (label, inner, grow = 1) => `<div class="field" style="min-width:200px;flex:${grow}"><label>${label}</label>${inner}</div>`;
       const picker = d.upper ? `<div class="card card-pad row wrap" style="gap:10px;margin-bottom:16px">
         ${d.central ? fld('Область', `<select class="select" data-region><option value="">— выберите область —</option>${d.regions.map((t) => `<option value="${t.id}" ${+pkState.region === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`) : ''}
         ${fld('Район', `<select class="select" data-district ${d.central && !pkState.region ? 'disabled' : ''}><option value="">Все районы</option>${districts.map(([id, n]) => `<option value="${id}" ${+pkState.district === +id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
-        ${fld('Организация образования', `<select class="select" data-type ${d.central && !pkState.region ? 'disabled' : ''}><option value="">Все виды</option>${types.map((t) => `<option value="${t.id}" ${+pkState.type === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`)}
-        ${fld('Первичная профсоюзная организация', `<select class="select" data-org data-search ${d.central && !pkState.region ? 'disabled' : ''}><option value="">— выберите ППО (${shown.length}) —</option>${shown.map((o) => `<option value="${o.id}" ${o.id === pkState.org ? 'selected' : ''}>${esc(o.short_name || o.name)}</option>`).join('')}</select>`, 2)}</div>` : '';
+        </div>
+        ${off ? '' : `<div class="card card-pad" style="margin-bottom:16px"><div class="field-label">Организация образования</div>${typeChips(d.orgs, pkState.type, 'data-type')}
+          <div class="field-label mt-16">Первичная профсоюзная организация <span class="subtle">· ${shown.length}</span></div>${ppoTiles(shown, pkState.org)}</div>`}` : '';
       if (!d.org) return `${head('Профком', 'Профиль, члены профсоюза, заявки и финансы первичной профсоюзной организации')}${picker}<div class="card">${empty('building', 'Выберите ППО', d.central ? 'Выберите область, район и вид организации образования — затем ППО' : 'Горком видит профиль, членов, заявки и финансы любой ППО своей зоны')}</div>`;
       const o = d.org.organization; const st = Object.fromEntries(d.org.stats.map((x) => [x.member_status, +x.n]));
       const chairs = d.org.admins.filter((a) => a.code === 'ppo_admin');
@@ -532,8 +548,9 @@
       if (ctx.query.org) setHashSilently('#/ppo');
       $('[data-region]', root)?.addEventListener('change', (e) => { pkState.region = e.target.value; pkState.district = ''; pkState.org = null; refresh(); });
       $('[data-district]', root)?.addEventListener('change', (e) => { pkState.district = e.target.value; pkState.org = null; refresh(); });
-      $('[data-type]', root)?.addEventListener('change', (e) => { pkState.type = e.target.value; pkState.org = null; refresh(); });
-      $('[data-org]', root)?.addEventListener('change', (e) => { pkState.org = +e.target.value || null; refresh(); });
+      $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => { pkState.type = b.dataset.type; refresh(); }));
+      $$('[data-ppo]', root).forEach((b) => b.addEventListener('click', () => { pkState.org = +b.dataset.ppo; refresh(); }));
+      bindPpoSearch(root);
       if (!d.org) return;
       const o = d.org.organization;
       $('[data-edit]', root)?.addEventListener('click', () => orgForm(o));
