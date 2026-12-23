@@ -45,6 +45,8 @@ say "3/9 База данных"
 mkdir -p "$CONF"; chmod 700 "$CONF"
 if [ ! -s "$CONF/db.pass" ]; then openssl rand -base64 33 | tr -dc 'A-Za-z0-9' | head -c 32 > "$CONF/db.pass"; chmod 600 "$CONF/db.pass"; fi
 DBPASS=$(cat "$CONF/db.pass")
+# ключ шифрования Authenticator; если система уже успела создать свой — берём его, иначе подключённые телефоны перестанут подходить
+if [ ! -s "$CONF/app.key" ]; then if [ -s "$APP/backend/storage/app.key" ]; then cp "$APP/backend/storage/app.key" "$CONF/app.key"; else openssl rand -hex 32 > "$CONF/app.key"; fi; chmod 600 "$CONF/app.key"; fi
 mysql <<SQL
 CREATE DATABASE IF NOT EXISTS \`$DB\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$DBUSER'@'localhost' IDENTIFIED BY '$DBPASS';
@@ -72,7 +74,11 @@ UPLOAD_MAX_MB=10
 MAIL_DRIVER=mail
 MAIL_FROM=no-reply@$DOMAIN
 MAIL_FROM_NAME=ЦСП
+TWO_FACTOR_REQUIRED=admins
+APP_KEY=$(cat "$CONF/app.key")
 ENV
+# почтовый ящик, настроенный командой deploy/pochta.sh, переживает повторную установку
+if [ -s "$CONF/mail.env" ]; then sed -i -E '/^(MAIL_DRIVER|MAIL_FROM|SMTP_[A-Z]+)=/d' "$APP/backend/.env"; cat "$CONF/mail.env" >> "$APP/backend/.env"; fi
 mkdir -p "$APP/backend/storage/uploads"
 chown -R www-data:www-data "$APP/backend/storage"
 chown root:www-data "$APP/backend/.env"; chmod 640 "$APP/backend/.env"
@@ -109,6 +115,9 @@ server {
 
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=15552000" always;
+    add_header Content-Security-Policy "frame-ancestors 'self'" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     # служебное не отдаётся наружу
     location ~ /\.            { deny all; }
@@ -116,7 +125,7 @@ server {
     location ^~ /deploy/      { deny all; }
     location ^~ /docs/        { deny all; }
     location ^~ /tools/       { deny all; }
-    location ~* \.(md|bat|sh|sql|json|sqlite|env|log)\$ { deny all; }
+    location ~* \.(md|bat|ps1|sh|sql|json|sqlite|env|log|key)\$ { deny all; }
 
     # настройки фронтенда для рабочей версии
     location = /assets/config.js { alias $CONF/config.js; add_header Cache-Control "no-cache"; }

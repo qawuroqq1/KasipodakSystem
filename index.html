@@ -2,6 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <!-- защита: скрипты только свои, встроенный код и чужие адреса браузер не выполнит -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob: https://bilimkasipodaq.kz; object-src 'self' blob:; media-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kasipodak — Цифровая система Профсоюза</title>
   <meta name="description" content="Kasipodak — Цифровая система Профсоюза работников образования">
@@ -10,20 +12,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261224-4">
-  <script>try{var t=localStorage.getItem('kp.theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var d=document.documentElement;d.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="assets/styles.css?v=20261224-5">
+  <script src="assets/theme.js?v=1"></script>
 </head>
 <body>
   <div id="root"></div>
   <noscript>Для работы платформы включите JavaScript.</noscript>
-  <script src="assets/config.js?v=20261224-4"></script>
-  <script src="assets/reference.js?v=20261224-4"></script>
-  <script src="assets/api.js?v=20261224-4"></script>
-  <script src="assets/demo-server.js?v=20261224-4"></script>
-  <script src="assets/core.js?v=20261224-4"></script>
-  <script src="assets/pages-main.js?v=20261224-4"></script>
-  <script src="assets/pages-docs.js?v=20261224-4"></script>
-  <script src="assets/pages-admin.js?v=20261224-4"></script>
-  <script>App.boot();</script>
+  <script src="assets/config.js?v=20261224-5"></script>
+  <script src="assets/reference.js?v=20261224-5"></script>
+  <script src="assets/api.js?v=20261224-5"></script>
+  <script src="assets/demo-server.js?v=20261224-5"></script>
+  <script src="assets/core.js?v=20261224-5"></script>
+  <script src="assets/pages-main.js?v=20261224-5"></script>
+  <script src="assets/pages-docs.js?v=20261224-5"></script>
+  <script src="assets/pages-admin.js?v=20261224-5"></script>
+  <script src="assets/boot.js?v=1"></script>
 </body>
 </html>

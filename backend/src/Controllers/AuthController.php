@@ -83,8 +83,16 @@ final class AuthController
         }
         if ($u['is_blocked']) throw new HttpError(403, 'Аккаунт заблокирован. Обратитесь в Профком.');
         if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) Db::update('users', ['password_hash' => password_hash($password, PASSWORD_DEFAULT)], 'id = ?', [$u['id']]);
+        // входы Горкома и ЦК (и те, кто включил сам) — ещё и код: сеанс выдаётся только после него
+        if ($step = TwoFactorController::begin($u, $req)) return $step;
+        return self::finishLogin($u, $req);
+    }
+
+    /** Все проверки пройдены: сбросить счётчик ошибок, записать вход в журнал, выдать сеанс. */
+    public static function finishLogin(array $u, Request $req, ?string $code = null): array
+    {
         Db::update('users', ['failed_logins' => 0, 'locked_until' => null, 'last_login_at' => Db::now()], 'id = ?', [$u['id']]);
-        Audit::log((int) $u['id'], 'auth.login', 'user', (int) $u['id'], [], $req->ip);
+        Audit::log((int) $u['id'], 'auth.login', 'user', (int) $u['id'], $code ? ['code' => $code] : [], $req->ip);
         return ['token' => Auth::issue((int) $u['id'], $req), 'user' => self::publicUser(Auth::load((int) $u['id']))];
     }
 
@@ -128,6 +136,7 @@ final class AuthController
             Db::update('users', ['password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'password_changed_at' => Db::now(), 'failed_logins' => 0, 'locked_until' => null], 'id = ?', [$r['user_id']]);
             Db::update('password_resets', ['used_at' => Db::now()], 'id = ?', [$r['id']]);
             Auth::revokeAll((int) $r['user_id']);
+            TwoFactorController::forgetDevices((int) $r['user_id']);
         });
         Audit::log((int) $r['user_id'], 'auth.password_reset', 'user', (int) $r['user_id'], [], $req->ip);
         return ['ok' => true];
@@ -143,6 +152,7 @@ final class AuthController
         if ($e = Auth::passwordProblem($new)) throw new HttpError(422, $e, ['password' => $e]);
         Db::update('users', ['password_hash' => password_hash($new, PASSWORD_DEFAULT), 'password_changed_at' => Db::now()], 'id = ?', [$u['id']]);
         Auth::revokeAll($u['id'], $u['session_id']);
+        TwoFactorController::forgetDevices($u['id']);
         Audit::log($u['id'], 'auth.password_changed', 'user', $u['id'], [], $req->ip);
         return ['ok' => true];
     }
@@ -191,6 +201,7 @@ final class AuthController
             'union_org' => $u['union_org_id'] ? UnionOrgsController::shape(Db::one('SELECT * FROM union_orgs WHERE id = ?', [$u['union_org_id']])) : null,
             'admin_slot' => $u['union_org_id'] ? (array_filter($u['roles'], static fn($r) => str_ends_with($r['code'], '_viewer')) ? 2 : 1) : null,
             'roles' => $roles, 'permissions' => array_values(array_unique($perms)),
+            'two_factor' => TwoFactorController::state($u),
             'created_at' => $u['created_at'],
         ];
     }

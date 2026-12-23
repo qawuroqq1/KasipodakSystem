@@ -141,15 +141,67 @@ final class V
 /** Отправка писем через mail() хостинга (Plesk/Hoster.kz) либо запись в лог в режиме разработки. */
 final class Mailer
 {
+    /** Причина последней неудачи — для проверки почты на сервере. */
+    public static string $error = '';
+
+    /** Умеет ли сервер отправлять письма: MAIL_DRIVER=smtp (почтовый ящик) или mail (программа sendmail на сервере). */
+    public static function ready(): bool
+    {
+        return match (Env::get('MAIL_DRIVER', 'mail')) {
+            'log' => true,
+            'smtp' => (string) Env::get('SMTP_HOST', '') !== '',
+            'mail' => PHP_OS_FAMILY === 'Windows' || is_executable(explode(' ', (string) ini_get('sendmail_path'))[0] ?: '/usr/sbin/sendmail'),
+            default => false,
+        };
+    }
+
     public static function send(string $to, string $subject, string $text): bool
     {
+        self::$error = '';
         if (Env::get('MAIL_DRIVER', 'mail') === 'log') {
             @file_put_contents(KS_ROOT . '/storage/mail.log', date('c') . " TO:$to SUBJ:$subject\n$text\n\n", FILE_APPEND);
             return true;
         }
+        if (!self::ready() || preg_match('/[\r\n<>\s]/', $to)) return false;
         $from = Env::get('MAIL_FROM', 'no-reply@localhost');
-        $headers = "From: =?UTF-8?B?" . base64_encode(Env::get('MAIL_FROM_NAME', 'Kasipodak')) . "?= <{$from}>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit";
-        return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $text, $headers);
+        $headers = "From: =?UTF-8?B?" . base64_encode(Env::get('MAIL_FROM_NAME', 'Kasipodak')) . "?= <{$from}>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: ";
+        $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+        if (Env::get('MAIL_DRIVER', 'mail') === 'smtp') {
+            try {
+                self::smtp($from, $to, "Date: " . date('r') . "\r\nMessage-ID: <" . bin2hex(random_bytes(12)) . '@' . (explode('@', $from)[1] ?? 'localhost') . ">\r\nTo: <{$to}>\r\nSubject: {$subj}\r\n{$headers}base64\r\n\r\n" . chunk_split(base64_encode($text)));
+                return true;
+            } catch (\Throwable $e) { self::$error = $e->getMessage(); error_log('[kasipodak] почта: ' . $e->getMessage()); return false; }
+        }
+        return @mail($to, $subj, $text, $headers . '8bit');
+    }
+
+    /** Отправка через почтовый ящик: порт 465 — сразу шифрование, остальные — STARTTLS. Без шифрования пароль не передаётся. */
+    private static function smtp(string $from, string $to, string $message): void
+    {
+        $host = (string) Env::get('SMTP_HOST'); $port = (int) Env::get('SMTP_PORT', '465');
+        $ssl = $port === 465;
+        $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $host] + (Env::get('SMTP_CAFILE') ? ['cafile' => Env::get('SMTP_CAFILE')] : [])]);
+        $s = @stream_socket_client(($ssl ? 'ssl://' : 'tcp://') . "$host:$port", $no, $err, 15, STREAM_CLIENT_CONNECT, $ctx);
+        if (!$s) throw new \RuntimeException("нет связи с $host:$port ($err)");
+        stream_set_timeout($s, 15);
+        try {
+            $read = static function (int $ok) use ($s): void {
+                do { $l = fgets($s, 2048); if ($l === false) throw new \RuntimeException('почтовый сервер не ответил'); } while (($l[3] ?? '') === '-');
+                if ((int) $l !== $ok) throw new \RuntimeException('почтовый сервер ответил: ' . trim($l));
+            };
+            $cmd = static function (string $c, int $ok) use ($s, $read): void { fwrite($s, $c . "\r\n"); $read($ok); };
+            $me = parse_url((string) Env::get('APP_URL', ''), PHP_URL_HOST) ?: 'localhost';
+            $read(220); $cmd("EHLO $me", 250);
+            if (!$ssl) {
+                $cmd('STARTTLS', 220);
+                if (!@stream_socket_enable_crypto($s, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new \RuntimeException('не удалось включить шифрование');
+                $cmd("EHLO $me", 250);
+            }
+            $cmd('AUTH LOGIN', 334); $cmd(base64_encode((string) Env::get('SMTP_USER', '')), 334); $cmd(base64_encode((string) Env::get('SMTP_PASSWORD', '')), 235);
+            $cmd("MAIL FROM:<$from>", 250); $cmd("RCPT TO:<$to>", 250); $cmd('DATA', 354);
+            $cmd(preg_replace('/^\./m', '..', rtrim($message)) . "\r\n.", 250);
+            @fwrite($s, "QUIT\r\n");
+        } finally { fclose($s); }
     }
 }
 

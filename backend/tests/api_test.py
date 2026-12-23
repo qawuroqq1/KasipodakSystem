@@ -3,6 +3,7 @@
 Интеграционные тесты API KasipodakSystem.
 Запуск: backend/tests/run.sh — поднимает PHP-сервер на SQLite, применяет миграции и прогоняет сценарии.
 """
+import base64, hashlib, hmac, struct, time
 import re, json, os, re, sys, uuid, urllib.parse, urllib.request, urllib.error
 
 BASE = os.environ.get('KS_API', 'http://127.0.0.1:8099/api')
@@ -47,7 +48,19 @@ PDF = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
 S = {}
 
 def login(login_, pw='Secret123'):
-    return call('POST', '/auth/login', {'login': login_, 'password': pw}, expect=200)[1]['token']
+    r = call('POST', '/auth/login', {'login': login_, 'password': pw}, expect=200)[1]
+    if 'token' in r: return r['token']
+    # ЦК, Горком и председатель ППО входят ещё и с кодом
+    code = totp(S['totp'][login_]) if r['step'] == 'totp' else mail_code(login_)
+    return call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': code}, expect=200)[1]['token']
+
+def mail_code(email):
+    log = open(MAIL_LOG, encoding='utf8').read()
+    return re.findall(r'TO:' + re.escape(email) + r' SUBJ:Код[^\n]*\nКод для входа в ЦСП: (\d{6})', log)[-1]
+
+def totp(secret, shift=0):
+    k = base64.b32decode(secret); h = hmac.new(k, struct.pack('>Q', int(time.time()) // 30 + shift), hashlib.sha1).digest(); o = h[19] & 15
+    return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
 
 def reg(email, phone, org, last, first, birth='1990-03-15', pos=None, **extra):
     ref = S['ref']
@@ -647,6 +660,63 @@ def t_corrections_22_12():
     assert call('POST', '/territories', {'name': 'Чужой район', 'parent_id': S['ast_city'], 'level': 'district', 'kind': 'district'}, obk)[0] == 403
     assert call('POST', '/territories', {'name': 'Область от Обкома', 'level': 'region', 'kind': 'oblast'}, obk)[0] == 403
 check('поправки 22.12: архив на год, ЦК ведёт только свои филиалы и ППО и не меняет чужие страницы и пароли, Обком сам ведёт область', t_corrections_22_12)
+
+def t_two_factor():
+    S['totp'] = {}
+    bad = lambda c: '000000' if c != '000000' else '111111'
+    # член профсоюза — только пароль, но код может включить сам
+    r = call('POST', '/auth/login', {'login': 'm4@test.kz', 'password': 'Secret123'}, expect=200)[1]
+    assert 'token' in r and r['user']['two_factor'] == {'enabled': False, 'required': False, 'mail': True}, r
+    # Горком: после пароля сеанса ещё нет — только «введите код»
+    r = call('POST', '/auth/login', {'login': 'almaty@test.kz', 'password': 'Gorkom123'}, expect=200)[1]
+    assert set(r) == {'step', 'ticket', 'to'} and r['step'] == 'mail' and r['to'] == 'al***@test.kz', r
+    code = mail_code('almaty@test.kz')
+    assert call('GET', '/auth/me', token=r['ticket'])[0] == 401
+    assert call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': bad(code)})[0] == 422
+    assert call('POST', '/auth/login/code', {'ticket': 'x' * 64, 'code': code})[0] == 410
+    ok = call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': code, 'remember': True}, expect=200)[1]
+    assert ok['user']['two_factor']['required'] and len(ok['device']) == 64
+    assert call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': code})[0] == 410                       # второй раз не срабатывает
+    # «не спрашивать на этом компьютере» — только для этого входа
+    assert 'token' in call('POST', '/auth/login', {'login': 'almaty@test.kz', 'password': 'Gorkom123', 'device': ok['device']}, expect=200)[1]
+    assert 'step' in call('POST', '/auth/login', {'login': 'gorkom@test.kz', 'password': 'Gorkom123', 'device': ok['device']}, expect=200)[1]
+    # подключение Authenticator
+    tok = ok['token']
+    assert call('POST', '/auth/2fa/setup', {'password': 'Wrong1234'}, tok)[0] == 422
+    s = call('POST', '/auth/2fa/setup', {'password': 'Gorkom123'}, tok, expect=200)[1]
+    assert s['uri'].startswith('otpauth://totp/Kasipodak') and len(s['secret']) == 32, s
+    assert call('POST', '/auth/2fa/enable', {'ticket': s['ticket'], 'code': bad(totp(s['secret']))}, tok)[0] == 422
+    assert call('POST', '/auth/2fa/enable', {'ticket': s['ticket'], 'code': totp(s['secret'])}, S['mem'])[0] == 403   # чужой запрос
+    call('POST', '/auth/2fa/enable', {'ticket': s['ticket'], 'code': totp(s['secret'], -1)}, tok, expect=200)
+    assert call('POST', '/auth/2fa/disable', {'password': 'Gorkom123', 'code': totp(s['secret'])}, tok)[0] == 403     # для Горкома обязателен
+    r = call('POST', '/auth/login', {'login': 'almaty@test.kz', 'password': 'Gorkom123', 'device': ok['device']}, expect=200)[1]
+    assert r['step'] == 'totp' and r['can_mail'], r                                                                 # компьютер забыт, код из приложения
+    c = totp(s['secret'])
+    S['alm'] = call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': c}, expect=200)[1]['token']
+    r = call('POST', '/auth/login', {'login': 'almaty@test.kz', 'password': 'Gorkom123'}, expect=200)[1]
+    assert call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': c})[0] == 422                           # тот же код повторно
+    call('POST', '/auth/login/mail', {'ticket': r['ticket']}, expect=200)                                           # телефона нет под рукой
+    call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': mail_code('almaty@test.kz')}, expect=200)
+    # 5 неверных кодов подряд — блокировка
+    r = call('POST', '/auth/login', {'login': 'alm2@test.kz', 'password': 'Gorkom999'}, expect=200)[1]
+    c = mail_code('alm2@test.kz')
+    assert [call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': bad(c)})[0] for _ in range(5)] == [422] * 5
+    assert call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': c})[0] == 410
+    assert call('POST', '/auth/login', {'login': 'alm2@test.kz', 'password': 'Gorkom999'})[0] == 429
+    # после сброса пароля по почте код на ту же почту Authenticator не заменяет
+    call('POST', '/auth/password/forgot', {'email': 'almaty@test.kz'}, expect=200)
+    tk = re.findall(r'token=([a-f0-9]{64})', open(MAIL_LOG, encoding='utf8').read())[-1]
+    call('POST', '/auth/password/reset', {'token': tk, 'password': 'Gorkom777'}, expect=200)
+    r = call('POST', '/auth/login', {'login': 'almaty@test.kz', 'password': 'Gorkom777'}, expect=200)[1]
+    assert r['step'] == 'totp' and r['can_mail'] is False and call('POST', '/auth/login/mail', {'ticket': r['ticket']})[0] == 403, r
+    # Админ-1 задал Админу-2 новый пароль — прежние телефоны и сеансы не действуют
+    v = login('apparat@test.kz', 'Apparat123')
+    s2 = call('POST', '/auth/2fa/setup', {'password': 'Apparat123'}, v, expect=200)[1]
+    call('POST', '/auth/2fa/enable', {'ticket': s2['ticket'], 'code': totp(s2['secret'])}, v, expect=200)
+    call('POST', f'/union-orgs/{S["ast_union"]}/accounts', {'slot': 2, 'email': 'apparat@test.kz', 'phone': '+77010009003', 'password': 'Apparat456'}, S['city'], expect=200)
+    assert call('GET', '/auth/me', token=v)[0] == 401
+    assert call('POST', '/auth/login', {'login': 'apparat@test.kz', 'password': 'Apparat456'}, expect=200)[1]['step'] == 'mail'
+check('24.12: вход с кодом — почта, Authenticator, запоминание компьютера, блокировка, повтор кода, смена пароля', t_two_factor)
 
 print(f'\nИтого: {passed} пройдено, {failed} с ошибками')
 sys.exit(1 if failed else 0)

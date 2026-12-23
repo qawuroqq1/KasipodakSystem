@@ -3,3 +3,4 @@ backend/storage/uploads/*
 backend/storage/mail.log
 *.sqlite
 .DS_Store
+backend/storage/app.key

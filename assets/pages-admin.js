@@ -848,7 +848,7 @@
   /* ================================================================
      Журнал действий
      ================================================================ */
-  const ACTIONS = { 'auth.login': 'Вход в систему', 'auth.register': 'Регистрация', 'auth.locked': 'Блокировка после неудачных попыток', 'auth.password_changed': 'Смена пароля', 'auth.password_reset': 'Сброс пароля', 'auth.reset_requested': 'Запрос сброса пароля',
+  const ACTIONS = { 'auth.login': 'Вход в систему', 'auth.register': 'Регистрация', 'auth.locked': 'Блокировка после неудачных попыток', 'auth.2fa_on': 'Включён вход с кодом', 'auth.2fa_off': 'Выключен вход с кодом', 'auth.password_changed': 'Смена пароля', 'auth.password_reset': 'Сброс пароля', 'auth.reset_requested': 'Запрос сброса пароля',
     'profile.update': 'Правка профиля', 'member.create': 'Добавлен член профсоюза', 'member.update': 'Изменены данные члена', 'member.approve': 'Приём в Профсоюз', 'member.reject': 'Отказ в приёме', 'member.exclude': 'Исключение', 'member.block': 'Блокировка аккаунта', 'member.unblock': 'Разблокировка', 'member.import': 'Импорт членов',
     'structure.create': 'Добавлен уровень структуры', 'structure.update': 'Изменён уровень структуры', 'structure.delete': 'Удалён уровень структуры', 'organization.create': 'Добавлена организация', 'organization.update': 'Изменена организация', 'organization.import': 'Импорт организаций',
     'role.assign': 'Назначена роль', 'role.revoke': 'Снята роль', 'finance.create': 'Финансовая операция', 'finance.update': 'Изменена финансовая операция', 'finance.delete': 'Удалена финансовая операция', 'finance.category_create': 'Новая категория финансов',

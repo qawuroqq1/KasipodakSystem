@@ -999,3 +999,12 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .ppo-tile:hover { border-color: var(--accent); }
 .ppo-tile.active { border-color: var(--accent); background: var(--accent-soft, rgba(20,120,100,.08)); box-shadow: inset 0 0 0 1px var(--accent); }
 .ppo-tile[hidden], .ppo-tiles[hidden], .group-title[hidden] { display: none; }
+
+/* ---------- вход с кодом (24.12) ---------- */
+.code-input { font-size: 24px; letter-spacing: .22em; text-align: center; font-weight: 600; }
+.qr { width: 208px; margin: 12px auto; background: #fff; border-radius: 14px; border: 1px solid var(--border); padding: 6px; min-height: 194px; }
+.qr svg { width: 100%; height: auto; display: block; }
+.qr-key { display: block; margin-top: 6px; font-size: 14px; letter-spacing: .04em; overflow-wrap: anywhere; color: var(--text); user-select: all; }
+.steps-2fa { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.tfa { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+details.hint summary { cursor: pointer; }

@@ -148,6 +148,67 @@
       <section class="auth-main"><div class="auth-box">${API.demo ? `<div class="demo-pill">${icon('info', 'i-sm')}Демо-режим: данные вымышлены и хранятся в браузере</div>` : ''}${inner}</div></section>
     </div>`;
 
+  /* ---------- вход с кодом (24.12): Google Authenticator, запасной — код на почту ---------- */
+  const enter = async (r) => { await A.setUser(r.user, r.token); location.hash = '#/' + A.homeRoute(); render(); };
+  /** «Не спрашивать на этом компьютере»: отметка хранится в браузере отдельно для каждого входа. */
+  const devices = {
+    all() { try { return JSON.parse(localStorage.getItem('ks.devices')) || {}; } catch (e) { return {}; } },
+    get(login) { return this.all()[String(login).toLowerCase()] || ''; },
+    set(login, t) { try { localStorage.setItem('ks.devices', JSON.stringify({ ...this.all(), [String(login).toLowerCase()]: t })); } catch (e) {} },
+  };
+  let qrLib = null;
+  /** QR-код рисуется в браузере: ключ никуда не отправляется. */
+  async function drawQr(el, text) {
+    qrLib = qrLib || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'assets/vendor/qrcode.js?v=1'; s.onload = res; s.onerror = () => rej(new Error('Не удалось загрузить QR-код')); document.head.appendChild(s); });
+    try { await qrLib; const q = window.qrcode(0, 'M'); q.addData(text, 'Byte'); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); } catch (e) { qrLib = null; el.innerHTML = '<p class="hint">QR-код не загрузился. Введите ключ вручную.</p>'; }
+  }
+  const qrBlock = (r) => `<ol class="steps-2fa"><li>Установите на телефон приложение <b>Google Authenticator</b>.</li><li>В приложении нажмите «+» и отсканируйте код:</li></ol>
+    <div class="qr" data-qr></div><details class="hint"><summary>Не получается отсканировать?</summary><p>Выберите в приложении «Ввести ключ настройки», имя — Kasipodak, ключ:</p><code class="qr-key">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code></details>`;
+  const codeInput = `<input class="input num code-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" required>`;
+  function codeStep(root, login, r) {
+    const by = { totp: ['Код из приложения', 'Откройте Google Authenticator на телефоне и введите 6 цифр для Kasipodak.'], mail: ['Код из письма', `Мы отправили 6 цифр на ${esc(r.to || '')}. Письмо приходит за минуту, проверьте и «Спам».`], enroll: ['Подключите телефон', 'Для вашей роли вход защищён кодом. Это делается один раз.'] }[r.step];
+    root.innerHTML = authShell(`<div><a href="#/login" class="link-sm" data-again>${icon('chevron-left', 'i-sm')} Войти заново</a><h2 class="mt-8">${by[0]}</h2><p class="muted mt-8" data-lead>${by[1]}</p></div>
+      ${r.step === 'enroll' ? qrBlock(r) : ''}
+      <form class="stack" data-code novalidate>
+        <div class="field"><label>${r.step === 'enroll' ? 'Введите код, который показало приложение' : 'Код'}</label>${codeInput}</div>
+        <label class="check"><input type="checkbox" name="remember"> Не спрашивать на этом компьютере 30 дней</label>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Войти</button>
+        ${r.step === 'mail' ? '<button class="btn btn-block" type="button" data-mail>Отправить письмо ещё раз</button>' : r.can_mail ? '<button class="btn btn-block" type="button" data-mail>Телефона нет под рукой — прислать код на почту</button>' : ''}
+        ${API.demo ? '<button class="btn btn-ghost btn-block" type="button" data-demo-reset>Демо: нет кода — сбросить демо</button>' : r.step === 'totp' && !r.can_mail ? '<p class="hint">Потеряли телефон? Обратитесь к администратору системы.</p>' : ''}
+      </form>`);
+    if (r.step === 'enroll') drawQr($('[data-qr]', root), r.uri);
+    const form = $('[data-code]', root); form.code.focus();
+    $('[data-again]', root).addEventListener('click', (e) => { e.preventDefault(); pages['public:login'].mount(root); });
+    $('[data-demo-reset]', root)?.addEventListener('click', () => { window.KSDemo.reset(); toast('Демо сброшено'); pages['public:login'].mount(root); });
+    $('[data-mail]', root)?.addEventListener('click', async (e) => { busy(e.currentTarget, true); try { const x = await API.post('/auth/login/mail', { ticket: r.ticket }); $('[data-lead]', root).textContent = 'Код отправлен на ' + x.to + '. Действует 10 минут.'; form.code.value = ''; form.code.focus(); toast('Письмо отправлено'); } catch (err) { toast(errMsg(err), 'alert'); } finally { busy(e.target.closest('button'), false); } });
+    const send = async () => {
+      const btn = $('button[type=submit]', form); if (btn.disabled) return; busy(btn, true);
+      try { const x = await API.post('/auth/login/code', { ticket: r.ticket, code: form.code.value, remember: form.remember.checked }); if (x.device) devices.set(login, x.device); await enter(x); }
+      catch (err) { if (err.status === 410 || err.status === 429) { toast(errMsg(err), 'alert'); pages['public:login'].mount(root); return; } form.code.value = ''; showErrors(form, err); form.code.focus(); } finally { busy(btn, false); }
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  }
+  /** Блок «Вход с кодом» в «Безопасности» профиля. */
+  function twoFactorBlock(u) {
+    const t = u.two_factor || {};
+    return `<div class="tfa"><div class="row-between wrap" style="gap:12px"><div style="flex:1;min-width:220px"><b>Вход с кодом</b> ${t.enabled ? '<span class="badge approved">Включён</span>' : t.required && t.mail ? '<span class="badge approved">Код на почту</span>' : '<span class="badge plain">Выключен</span>'}
+      <div class="subtle" style="font-size:12.5px;margin-top:4px">${t.enabled ? 'При входе нужен код из Google Authenticator.' : t.required ? 'Код приходит на почту. Приложение на телефоне надёжнее и работает без интернета.' : 'Кроме пароля понадобится код с телефона: чужой не войдёт, даже если узнает пароль.'}</div></div>
+      <div class="row" style="gap:8px">${t.enabled && !t.required ? '<button class="btn" type="button" data-tfa-off>Выключить</button>' : ''}<button class="btn ${t.enabled ? '' : 'btn-primary'}" type="button" data-tfa-on>${icon('lock')}${t.enabled ? 'Сменить телефон' : 'Подключить'}</button></div></div></div>`;
+  }
+  function twoFactorMount(root) {
+    const on = !!(me().two_factor || {}).enabled;
+    const ask = (title, okText, path, next) => openModal({ title, desc: 'Подтвердите, что это вы',
+      body: `<form class="stack" data-f novalidate><div class="field"><label>Пароль от Kasipodak</label><input class="input" type="password" name="password" autocomplete="current-password"></div>${on ? `<div class="field"><label>Текущий код из приложения</label>${codeInput}</div>` : ''}</form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>${okText}</button>`,
+      onMount: (m, close) => { const f = $('[data-f]', m); const go = async () => { try { const r = await API.post(path, { password: f.password.value, code: f.code ? f.code.value : '' }); close(); next(r); } catch (e) { showErrors(f, e); } }; f.addEventListener('submit', (e) => { e.preventDefault(); go(); }); $('[data-ok]', m).addEventListener('click', go); f.password.focus(); } });
+    const done = async (text) => { await A.reloadMe(); toast(text); refresh(); };
+    $('[data-tfa-off]', root)?.addEventListener('click', () => ask('Выключить вход с кодом', 'Выключить', '/auth/2fa/disable', () => done('Вход с кодом выключен')));
+    $('[data-tfa-on]', root)?.addEventListener('click', () => ask(on ? 'Сменить телефон' : 'Подключить Google Authenticator', 'Далее', '/auth/2fa/setup', (r) => openModal({ title: 'Подключить Google Authenticator', desc: 'Шаг 2 из 2',
+      body: `${qrBlock(r)}<form class="stack mt-16" data-f novalidate><div class="field"><label>Введите код, который показало приложение</label>${codeInput}</div></form>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>Подключить</button>`,
+      onMount: (m, close) => { drawQr($('[data-qr]', m), r.uri); const f = $('[data-f]', m); const go = async () => { try { await API.post('/auth/2fa/enable', { ticket: r.ticket, code: f.code.value }); close(); done('Готово: теперь при входе нужен код'); } catch (e) { showErrors(f, e); } }; f.addEventListener('submit', (e) => { e.preventDefault(); go(); }); $('[data-ok]', m).addEventListener('click', go); } })));
+  }
+
   pages['public:login'] = {
     mount(root) {
       document.title = 'Вход · Kasipodak';
@@ -165,7 +226,7 @@
       const form = $('[data-form]', root);
       const submit = async (login, password) => {
         const btn = $('button[type=submit]', form); busy(btn, true);
-        try { const r = await API.post('/auth/login', { login, password }); await A.setUser(r.user, r.token); location.hash = '#/' + A.homeRoute(); render(); }
+        try { const r = await API.post('/auth/login', { login, password, device: devices.get(login) }); if (r.step) codeStep(root, login, r); else await enter(r); }
         catch (e) { showErrors(form, e); } finally { busy(btn, false); }
       };
       form.addEventListener('submit', (e) => { e.preventDefault(); submit(form.login.value.trim(), form.password.value); });
@@ -335,7 +396,7 @@
       <div class="ticket-orn">${ORN()}</div>${WATER()}
       <div class="ticket-in">
         <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b><span class="ticket-label">Кәсіподақ билеті</span></span></span>
-          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан" onerror="this.closest('.ticket-union').classList.add('missing')">${SPARK}</div>` : ''}</div>
+          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан">${SPARK}</div>` : ''}</div>
         <div class="ticket-person"><div class="ticket-who"><div class="ticket-name">${esc(fullName(u))}</div><div class="ticket-org">${esc(orgName)}</div></div></div>
         <div class="ticket-no num" aria-label="Кәсіподақ билетінің нөмірі">${esc(A.ticketNo(u.ticket_number) || '—')}</div>
         <div class="ticket-since">Астана қаласының білім беру қызметкерлерінің Кәсіподағында ${dateRu(u.union_joined_at || u.joined_current_at)} жылдан бастап</div>
@@ -353,8 +414,11 @@
     const logo = UNION_LOGO ? new URL(UNION_LOGO, location.href).href : '';
     w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Профбилет ${esc(A.ticketNo(u.ticket_number))}</title><style>${css}
       @page { size: A4; margin: 20mm; } body { background: #fff; padding: 0; } .ticket { width: 105mm; min-height: 66mm; box-shadow: none; animation: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .ticket-fx { display: none !important; } .ticket-no { animation: none !important; color: #fff !important; -webkit-text-fill-color: #fff !important; background: none !important; }
-      </style></head><body>${UNION_LOGO ? ticketHTML(u).replace(esc(UNION_LOGO), esc(logo)) : ticketHTML(u)}<script>window.onload=()=>{setTimeout(()=>{window.print();},300)}<\/script></body></html>`);
+      </style></head><body>${UNION_LOGO ? ticketHTML(u).replace(esc(UNION_LOGO), esc(logo)) : ticketHTML(u)}</body></html>`);
     w.document.close();
+    // печать запускает основная страница: встроенные скрипты запрещены защитой (CSP)
+    let printed = false; const go = () => { if (printed) return; printed = true; setTimeout(() => { w.focus(); w.print(); }, 300); };
+    if (w.document.readyState === 'complete') go(); else { w.addEventListener('load', go); setTimeout(go, 2500); }
   }
   document.addEventListener('click', (e) => { if (e.target.closest('[data-ticket-print]')) printTicket(me()); });
   // наклон и блик билета за курсором / пальцем
@@ -366,6 +430,8 @@
     t.style.setProperty('--tx', (x * 100).toFixed(1) + '%'); t.style.setProperty('--ty', (y * 100).toFixed(1) + '%');
   });
   document.addEventListener('pointerout', (e) => { const t = e.target.closest && e.target.closest('[data-ticket]'); if (t && !t.contains(e.relatedTarget)) t.style.transform = ''; });
+  // логотип Профсоюза не загрузился — прячем пустой круг
+  document.addEventListener('error', (e) => { const b = e.target.closest && e.target.closest('.ticket-union'); if (b) b.classList.add('missing'); }, true);
   A.ui.ticketCard = ticketCard;
   /* ---------- Обзор Горкома и ЦК (поправки 18.12) ---------- */
   async function orgDashLoad(u) {
@@ -419,7 +485,7 @@
       <div class="ticket-orn">${ORN()}</div>${WATER()}
       <div class="ticket-in">
         <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b></span></span>
-          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза" onerror="this.closest('.ticket-union').classList.add('missing')">${SPARK}</div>` : ''}</div>
+          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза">${SPARK}</div>` : ''}</div>
         <div class="ticket-person"><div class="ticket-who"><div class="ticket-level">${esc(LEVEL_KZ[o.level_label] || '')}</div><div class="ticket-name">${esc(noBreakHyphen(o.name_kz || o.short_name || o.name))}</div></div></div>
         <div class="ticket-no num" aria-label="БИН">${esc(fmtBin(o.bin) || '—')}</div>
       </div>
@@ -471,7 +537,7 @@
             <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
             <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>
             <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
-          </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p></div></div>
+          </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p>${twoFactorBlock(u)}</div></div>
         </div>
         <div class="stack">
           ${ticketCard(u)}
@@ -492,6 +558,7 @@
     mount(root, ctx, d) {
       if (d.org) { orgProfileMount(root, d.item); return; }
       $('[data-edit]', root).addEventListener('click', () => editProfile(d.profile));
+      twoFactorMount(root);
       $('[data-pw]', root).addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await API.post('/auth/password/change', { current: f.current.value, password: f.password.value }); f.reset(); toast('Пароль изменён'); } catch (err) { showErrors(f, err); } });
       $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => A.docs.open(b.dataset.doc, { lang: b.dataset.lang || 'ru' })));
       $('[data-rejoin]', root)?.addEventListener('click', () => rejoin(d.profile));
@@ -519,7 +586,7 @@
             <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
             <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>
             <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
-          </form><p class="hint">Вход Админ-1: <b>${esc(u.email)}</b>. После смены пароля все остальные сеансы будут завершены.</p></div></div>` : ''}
+          </form><p class="hint">Вход Админ-1: <b>${esc(u.email)}</b>. После смены пароля все остальные сеансы будут завершены.</p>${twoFactorBlock(u)}</div></div>` : ''}
         </div>
         <div class="stack">
           ${orgTicketCard({ union_org: o })}
@@ -531,6 +598,7 @@
       </div>`;
   }
   function orgProfileMount(root, o) {
+    twoFactorMount(root);
     $('[data-pw]', root)?.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await API.post('/auth/password/change', { current: f.current.value, password: f.password.value }); f.reset(); toast('Пароль изменён'); } catch (err) { showErrors(f, err); } });
     $('[data-org-edit]', root)?.addEventListener('click', () => editUnionOrg(o, async () => { await A.reloadMe(); refresh(); }));
     $('[data-acc2]', root)?.addEventListener('click', () => unionAccount(o, 2, (o.accounts || []).find((a) => a.slot === 2), refresh));

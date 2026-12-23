@@ -248,7 +248,7 @@
       position: p ? { id: p.id, name: p.name, category_id: p.category_id, category: catOf(p.category_id).name_ru } : null,
       union_org: shapeUO(db.unionOrgs.find((x) => x.id === u.union_org_id)), admin_slot: u.union_org_id ? (u.roles.some((r) => /_viewer$/.test(r.code)) ? 2 : 1) : null,
       roles: u.roles.map((r) => ({ id: r.id, code: r.code, name: r.name, level: r.level, scope_type: r.scope_type, scope_id: r.scope_id, scope_name: scopeName(r.scope_type, r.scope_id) })),
-      permissions: [...new Set(u.roles.flatMap((r) => r.permissions))], created_at: u.created_at,
+      permissions: [...new Set(u.roles.flatMap((r) => r.permissions))], two_factor: { enabled: !!(db.users.find((x) => x.id === u.id) || {}).totp, required: false, mail: false }, created_at: u.created_at,
     };
   }
   function shapeMember(u) {
@@ -292,10 +292,32 @@
     if (!u || u.password !== c.b.password) { if (u) { u.failed = (u.failed || 0) + 1; if (u.failed >= 5) u.locked_until = Date.now() + 9e5; } throw new E(401, 'Неверный логин или пароль'); }
     if (u.locked_until && u.locked_until > Date.now()) throw new E(429, 'Аккаунт временно заблокирован из-за неудачных попыток входа. Попробуйте через 15 минут.');
     if (u.is_blocked) throw new E(403, 'Аккаунт заблокирован. Обратитесь в Профком.');
-    u.failed = 0; u.last_login_at = nowStr();
-    const full = { ...u, roles: userRoles(u.id) }; audit(full, 'auth.login', 'user', u.id);
-    return { token: issue(u.id), user: publicUser(full) };
+    // в демо код по умолчанию не спрашивается (чтобы входить одной кнопкой), но Authenticator можно подключить в профиле
+    if (u.totp && !(u.devices || []).includes(c.b.device)) return { step: 'totp', ticket: openCh(u.id), can_mail: false };
+    return finish(u);
   });
+  /* ---------- вход с кодом: настоящие коды Google Authenticator считаются прямо в браузере ---------- */
+  const challenges = new Map();
+  const openCh = (uid, secret) => { const t = 'ch' + Math.random().toString(36).slice(2) + Date.now(); challenges.set(t, { uid, secret, tries: 0 }); return t; };
+  const chOf = (t) => { const x = challenges.get(t); if (!x || x.tries >= 5) throw new E(410, 'Время на ввод кода вышло. Войдите заново.'); return x; };
+  const finish = (u) => { u.failed = 0; u.last_login_at = nowStr(); const full = { ...u, roles: userRoles(u.id) }; audit(full, 'auth.login', 'user', u.id); return { token: issue(u.id), user: publicUser(full) }; };
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const totpMatch = async (secret, code) => {
+    const c6 = String(code || '').replace(/\D/g, ''); if (c6.length !== 6) throw new E(422, 'Введите 6 цифр кода', { code: '6 цифр' });
+    const bits = [...secret].map((ch) => B32.indexOf(ch).toString(2).padStart(5, '0')).join(''); const key = new Uint8Array(Math.floor(bits.length / 8)).map((_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2));
+    const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']); const now = Math.floor(Date.now() / 30000);
+    for (const s of [now, now - 1, now + 1]) { const m = new DataView(new ArrayBuffer(8)); m.setUint32(4, s); const h = new Uint8Array(await crypto.subtle.sign('HMAC', k, m.buffer)); const o = h[19] & 15;
+      if (String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0') === c6) return true; }
+    return false; };
+  const badCode = () => { throw new E(422, 'Код не подошёл. Проверьте цифры или дождитесь следующего кода.', { code: 'Неверный код' }); };
+  const rawMe = (c) => { const u = me(c); return db.users.find((x) => x.id === u.id); };
+  const confirmMe = async (c) => { const u = rawMe(c); if (u.password !== c.b.password) throw new E(422, 'Пароль указан неверно', { password: 'Неверно' }); if (u.totp && !(await totpMatch(u.totp, c.b.code))) throw new E(422, 'Код из приложения не подошёл', { code: 'Неверно' }); return u; };
+  on('POST', '/auth/login/code', async (c) => { const x = chOf(c.b.ticket); const u = db.users.find((y) => y.id === x.uid); if (!(await totpMatch(u.totp, c.b.code))) { x.tries++; badCode(); }
+    challenges.delete(c.b.ticket); const out = finish(u); if (c.b.remember) { out.device = 'dev' + Math.random().toString(36).slice(2); u.devices = [...(u.devices || []), out.device]; } return out; });
+  on('POST', '/auth/login/mail', () => { throw new E(403, 'В демо-режиме письма не отправляются'); });
+  on('POST', '/auth/2fa/setup', async (c) => { const u = await confirmMe(c); const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => B32[b & 31]).join(''); return { ticket: openCh(u.id, secret), secret, uri: 'otpauth://totp/' + encodeURIComponent('Kasipodak демо:' + u.email) + '?secret=' + secret + '&issuer=Kasipodak' }; });
+  on('POST', '/auth/2fa/enable', async (c) => { const u = rawMe(c); const x = chOf(c.b.ticket); if (x.uid !== u.id || !x.secret) throw new E(403, 'Недостаточно прав'); if (!(await totpMatch(x.secret, c.b.code))) { x.tries++; badCode(); } challenges.delete(c.b.ticket); u.totp = x.secret; u.devices = []; audit(u, 'auth.2fa_on', 'user', u.id); return { ok: true }; });
+  on('POST', '/auth/2fa/disable', async (c) => { const u = await confirmMe(c); u.totp = null; u.devices = []; audit(u, 'auth.2fa_off', 'user', u.id); return { ok: true }; });
   on('POST', '/auth/logout', (c) => { delete db.sessions[c.token]; return { ok: true }; });
   on('GET', '/auth/me', (c) => ({ user: publicUser(me(c)) }));
   on('POST', '/auth/password/forgot', () => ({ ok: true, message: 'Если такой email зарегистрирован, мы отправили на него ссылку для смены пароля. (В демо-режиме письма не отправляются.)' }));

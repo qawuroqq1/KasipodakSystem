@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Карта API. Все пути — относительно API_BASE_PATH (по умолчанию /api). */
 
 use KS\Controllers\{ArchiveController as AR, AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
-    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY, UnionOrgsController as UO};
+    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY, TwoFactorController as TF, UnionOrgsController as UO};
 
 /** @var KS\Core\Router $router */
 $router->get('/health', [SY::class, 'health']);
@@ -12,6 +12,11 @@ $router->get('/health', [SY::class, 'health']);
 // Авторизация
 $router->post('/auth/register', [A::class, 'register']);
 $router->post('/auth/login', [A::class, 'login']);
+$router->post('/auth/login/code', [TF::class, 'verify']);
+$router->post('/auth/login/mail', [TF::class, 'sendMail']);
+$router->post('/auth/2fa/setup', [TF::class, 'setup']);
+$router->post('/auth/2fa/enable', [TF::class, 'enable']);
+$router->post('/auth/2fa/disable', [TF::class, 'disable']);
 $router->post('/auth/logout', [A::class, 'logout']);
 $router->get('/auth/me', [A::class, 'me']);
 $router->post('/auth/password/forgot', [A::class, 'forgot']);

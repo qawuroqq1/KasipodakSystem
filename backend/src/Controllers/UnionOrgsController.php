@@ -216,7 +216,8 @@ final class UnionOrgsController
                 $upd = $d + ['updated_at' => $now];
                 if ($pw !== '') $upd += ['password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'password_changed_at' => $now];
                 Db::update('users', $upd, 'id = ?', [$existing['id']]);
-                if ($pw !== '') Db::run('DELETE FROM sessions WHERE user_id = ?', [$existing['id']]);
+                // новый пароль — новый человек: прежние сеансы и подключённые телефоны больше не действуют
+                if ($pw !== '') { Db::run('DELETE FROM sessions WHERE user_id = ?', [$existing['id']]); TwoFactorController::reset((int) $existing['id']); }
                 return (int) $existing['id'];
             }
             $uid = Db::insert('users', $d + ['password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'union_org_id' => (int) $o['id'], 'password_changed_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
