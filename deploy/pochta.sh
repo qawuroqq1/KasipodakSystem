@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Почта ЦСП: письма «Забыли пароль?» и коды для входа. Запуск на сервере под root:  bash /var/www/kasipodak/deploy/pochta.sh
-# Нужен почтовый ящик, например no-reply@eskasipodaq.kz. Пароль вводится здесь и хранится только на сервере.
+# Нужен почтовый ящик, например kasipodak@bilimkasipodaq.kz (почта на хостинге Hoster.kz). Пароль вводится здесь и хранится только на сервере.
 set -euo pipefail
 APP=/var/www/kasipodak; CONF=/etc/kasipodak
 [ "$(id -u)" = 0 ] || { echo "запустите под root"; exit 1; }
 [ -f "$APP/backend/.env" ] || { echo "сначала установите ЦСП"; exit 1; }
 ask() { local v=""; while [ -z "$v" ]; do printf '%s' "$1" > /dev/tty; IFS= read -r v < /dev/tty; v=${v:-${2:-}}; done; printf '%s' "$v"; }
 echo "Данные почтового ящика (их даёт хостинг или почтовая служба)."
-HOST=$(ask "  Сервер исходящей почты (SMTP), например smtp.yandex.kz: ")
+HOST=$(ask "  Сервер исходящей почты (SMTP), например mail.bilimkasipodaq.kz: ")
 PORT=$(ask "  Порт [465]: " 465)
 MUSER=$(ask "  Адрес ящика: ")
 printf '  Пароль ящика (не виден при вводе): '; IFS= read -rs PASS < /dev/tty; echo

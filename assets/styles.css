@@ -1005,7 +1005,21 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .qr { width: 208px; margin: 12px auto; background: #fff; border-radius: 14px; border: 1px solid var(--border); padding: 6px; min-height: 194px; }
 .qr svg { width: 100%; height: auto; display: block; }
 .qr-key { display: block; margin-top: 6px; font-size: 14px; letter-spacing: .04em; overflow-wrap: anywhere; color: var(--text); user-select: all; }
-.steps-2fa { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.pair-head { display: flex; flex-direction: column; gap: 4px; }
+.pair-head span { font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.pair-head b { font-size: 18px; line-height: 1.3; }
+.pair p.muted { margin: 6px 0 0; }
+.pair[data-pair="app"] .pair-key, .pair[data-pair="key"] .pair-app, .pair-phone { display: none; }
+.pair-stores { display: flex; gap: 10px; margin: 14px 0; }
+.pair-stores .btn { flex: 1; }
+.pair-back { display: inline-flex; align-items: center; gap: 4px; margin-top: 14px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; }
+[data-code][hidden], [data-f][hidden], [data-ok][hidden] { display: none; }
+/* сам телефон себя не отсканирует: вместо QR-кода кнопки */
+@media (pointer: coarse) and (max-width: 760px) { .pair .pair-desk { display: none; } .pair p.pair-phone { display: block; } .pair a.pair-phone { display: flex; margin: 14px 0; } }
+.get-app { max-width: 420px; margin: 0 auto; padding: 48px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.get-app h1 { font-size: 24px; line-height: 1.25; margin: 6px 0 0; }
+.get-app p { margin: 0; line-height: 1.5; }
+.get-app-next { margin-top: 8px !important; }
 .tfa { display: flex; align-items: center; flex-wrap: wrap; gap: 18px 20px; margin-bottom: 24px; padding: 24px; border-radius: 16px; color: #fff; background: linear-gradient(120deg, #0E4A40, #1D6F5F 60%, #23806D); }
 .tfa-ico { flex: none; width: 60px; height: 60px; border-radius: 16px; display: grid; place-items: center; background: rgba(255, 255, 255, .15); }
 .tfa-ico svg { width: 30px; height: 30px; }

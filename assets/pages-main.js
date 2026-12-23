@@ -162,13 +162,33 @@
     qrLib = qrLib || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'assets/vendor/qrcode.js?v=1'; s.onload = res; s.onerror = () => rej(new Error('Не удалось загрузить QR-код')); document.head.appendChild(s); });
     try { await qrLib; const q = window.qrcode(0, 'M'); q.addData(text, 'Byte'); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); } catch (e) { qrLib = null; el.innerHTML = '<p class="hint">QR-код не загрузился. Введите ключ вручную.</p>'; }
   }
-  const qrBlock = (r) => `<ol class="steps-2fa"><li>Установите на телефон приложение <b>Google Authenticator</b>.</li><li>В приложении нажмите «+» и отсканируйте код:</li></ol>
-    <div class="qr" data-qr></div><details class="hint"><summary>Не получается отсканировать?</summary><p>Выберите в приложении «Ввести ключ настройки», имя — Kasipodak, ключ:</p><code class="qr-key">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code></details>`;
+  const STORES = { android: 'https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2', ios: 'https://apps.apple.com/app/google-authenticator/id388497605' };
+  /** Подключение телефона в два шага, чтобы на экране всегда был только один QR-код: сначала приложение, потом ключ. */
+  const pairBlock = (r) => `<div class="pair" data-pair="app">
+    <div class="pair-app"><div class="pair-head"><span>Шаг 1 из 2</span><b>Скачайте приложение Google Authenticator</b></div>
+      <p class="muted pair-desk">Наведите камеру телефона на код, откроется магазин приложений. Оно бесплатное.</p>
+      <p class="muted pair-phone">Выберите свой телефон. Приложение бесплатное.</p>
+      <div class="qr pair-desk" data-qr-app></div>
+      <div class="pair-stores"><a class="btn" href="${STORES.android}" target="_blank" rel="noopener">Для Android</a><a class="btn" href="${STORES.ios}" target="_blank" rel="noopener">Для iPhone</a></div>
+      <button class="btn btn-primary btn-lg btn-block" type="button" data-pair-next>Приложение есть, дальше</button></div>
+    <div class="pair-key"><div class="pair-head"><span>Шаг 2 из 2</span><b>Добавьте Kasipodak в приложение</b></div>
+      <p class="muted pair-desk">Откройте Google Authenticator, нажмите «+» и отсканируйте этот код.</p>
+      <p class="muted pair-phone">Нажмите кнопку: приложение откроется и добавит Kasipodak. Потом вернитесь сюда с кодом.</p>
+      <div class="qr pair-desk" data-qr></div>
+      <a class="btn btn-primary btn-lg btn-block pair-phone" href="${esc(r.uri)}">Открыть в приложении</a>
+      <details class="hint"><summary>Не получается?</summary><p>Выберите в приложении «Ввести ключ настройки», имя — Kasipodak, ключ:</p><code class="qr-key">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code></details>
+      <button class="link-sm pair-back" type="button" data-pair-back>${icon('chevron-left', 'i-sm')} Нет приложения? Скачать</button></div></div>`;
+  function pairMount(root, r, onStep) {
+    const box = $('[data-pair]', root);
+    const go = (step) => { box.dataset.pair = step; onStep(step === 'key'); };
+    drawQr($('[data-qr-app]', box), new URL('app.html', location.href.split('#')[0]).href.split('?')[0]); drawQr($('[data-qr]', box), r.uri);
+    $('[data-pair-next]', box).addEventListener('click', () => go('key')); $('[data-pair-back]', box).addEventListener('click', () => go('app')); go('app');
+  }
   const codeInput = `<input class="input num code-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" required>`;
   function codeStep(root, login, r) {
     const by = { totp: ['Код из приложения', 'Откройте Google Authenticator на телефоне и введите 6 цифр для Kasipodak.'], mail: ['Код из письма', `Мы отправили 6 цифр на ${esc(r.to || '')}. Письмо приходит за минуту, проверьте и «Спам».`], enroll: ['Подключите телефон', 'Для вашей роли вход защищён кодом. Это делается один раз.'] }[r.step];
     root.innerHTML = authShell(`<div><a href="#/login" class="link-sm" data-again>${icon('chevron-left', 'i-sm')} Войти заново</a><h2 class="mt-8">${by[0]}</h2><p class="muted mt-8" data-lead>${by[1]}</p></div>
-      ${r.step === 'enroll' ? qrBlock(r) : ''}
+      ${r.step === 'enroll' ? pairBlock(r) : ''}
       <form class="stack" data-code novalidate>
         <div class="field"><label>${r.step === 'enroll' ? 'Введите код, который показало приложение' : 'Код'}</label>${codeInput}</div>
         <label class="check"><input type="checkbox" name="remember"> Не спрашивать на этом компьютере 30 дней</label>
@@ -176,8 +196,8 @@
         ${r.step === 'mail' ? '<button class="btn btn-block" type="button" data-mail>Отправить письмо ещё раз</button>' : r.can_mail ? '<button class="btn btn-block" type="button" data-mail>Телефона нет под рукой — прислать код на почту</button>' : ''}
         ${API.demo ? '<button class="btn btn-ghost btn-block" type="button" data-demo-reset>Демо: нет кода — сбросить демо</button>' : r.step === 'totp' && !r.can_mail ? '<p class="hint">Потеряли телефон? Обратитесь к администратору системы.</p>' : ''}
       </form>`);
-    if (r.step === 'enroll') drawQr($('[data-qr]', root), r.uri);
-    const form = $('[data-code]', root); form.code.focus();
+    const form = $('[data-code]', root);
+    if (r.step === 'enroll') pairMount(root, r, (key) => { form.hidden = !key; if (key) form.code.focus(); }); else form.code.focus();
     $('[data-again]', root).addEventListener('click', (e) => { e.preventDefault(); pages['public:login'].mount(root); });
     $('[data-demo-reset]', root)?.addEventListener('click', () => { window.KSDemo.reset(); toast('Демо сброшено'); pages['public:login'].mount(root); });
     $('[data-mail]', root)?.addEventListener('click', async (e) => { busy(e.currentTarget, true); try { const x = await API.post('/auth/login/mail', { ticket: r.ticket }); $('[data-lead]', root).textContent = 'Код отправлен на ' + x.to + '. Действует 10 минут.'; form.code.value = ''; form.code.focus(); toast('Письмо отправлено'); } catch (err) { toast(errMsg(err), 'alert'); } finally { busy(e.target.closest('button'), false); } });
@@ -205,10 +225,10 @@
       onMount: (m, close) => { const f = $('[data-f]', m); const go = async () => { try { const r = await API.post(path, { password: f.password.value, code: f.code ? f.code.value : '' }); close(); next(r); } catch (e) { showErrors(f, e); } }; f.addEventListener('submit', (e) => { e.preventDefault(); go(); }); $('[data-ok]', m).addEventListener('click', go); f.password.focus(); } });
     const done = async (text) => { await A.reloadMe(); toast(text); refresh(); };
     $('[data-tfa-off]', root)?.addEventListener('click', () => ask('Выключить вход с кодом', 'Выключить', '/auth/2fa/disable', () => done('Вход с кодом выключен')));
-    $('[data-tfa-on]', root)?.addEventListener('click', () => ask(on ? 'Сменить телефон' : 'Подключить Google Authenticator', 'Далее', '/auth/2fa/setup', (r) => openModal({ title: 'Подключить Google Authenticator', desc: 'Шаг 2 из 2',
-      body: `${qrBlock(r)}<form class="stack mt-16" data-f novalidate><div class="field"><label>Введите код, который показало приложение</label>${codeInput}</div></form>`,
+    $('[data-tfa-on]', root)?.addEventListener('click', () => ask(on ? 'Сменить телефон' : 'Подключить Google Authenticator', 'Далее', '/auth/2fa/setup', (r) => openModal({ title: 'Подключить Google Authenticator',
+      body: `${pairBlock(r)}<form class="stack mt-16" data-f novalidate><div class="field"><label>Введите код, который показало приложение</label>${codeInput}</div></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>Подключить</button>`,
-      onMount: (m, close) => { drawQr($('[data-qr]', m), r.uri); const f = $('[data-f]', m); const go = async () => { try { await API.post('/auth/2fa/enable', { ticket: r.ticket, code: f.code.value }); close(); done('Готово: теперь при входе нужен код'); } catch (e) { showErrors(f, e); } }; f.addEventListener('submit', (e) => { e.preventDefault(); go(); }); $('[data-ok]', m).addEventListener('click', go); } })));
+      onMount: (m, close) => { const f = $('[data-f]', m); pairMount(m, r, (key) => { f.hidden = !key; $('[data-ok]', m).hidden = !key; if (key) f.code.focus(); }); const go = async () => { try { await API.post('/auth/2fa/enable', { ticket: r.ticket, code: f.code.value }); close(); done('Готово: теперь при входе нужен код'); } catch (e) { showErrors(f, e); } }; f.addEventListener('submit', (e) => { e.preventDefault(); go(); }); $('[data-ok]', m).addEventListener('click', go); } })));
   }
 
   pages['public:login'] = {
