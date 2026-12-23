@@ -293,15 +293,17 @@
       let unionOrg = t ? await uoOf(t) : null;
       if (!unionOrg && st.node && st.node.kind === 'city_republican' && st.node.level === 'city') unionOrg = await uoOf(st.node.parent_id);
       const summary = !t && central ? await API.get('/structure/summary').catch(() => null) : null;
+      // 24.12: «Удалённые Профкомы» появляются, только когда в своей зоне есть что восстанавливать
+      const deleted = can('organizations.manage') && (st.can_manage || st.can_manage_orgs) ? (await API.get('/organizations/deleted').catch(() => ({ items: [] }))).items.length : 0;
       await A.loadRef();
-      return { ...st, central, unionOrg, summary };
+      return { ...st, central, unionOrg, summary, deleted };
     },
     render(ctx, d) {
       const node = d.node; const title = node ? node.name : d.central ? 'Членские организации ЦК' : 'Структура профсоюза';
       if (!node) d.children = [...d.children].sort((a, b) => regionOrder(a) - regionOrder(b) || String(a.name).localeCompare(String(b.name), 'ru'));
       const totals = node || d.children.reduce((a, c) => ({ organizations: a.organizations + c.organizations, members: a.members + c.members }), { organizations: d.organizations.length, members: d.organizations.reduce((s, o) => s + +o.members, 0) });
       return `${head(title, node ? KIND[node.kind] || '' : 'Республика → области и города → районы → организации образования → члены профсоюза',
-        `${can('organizations.manage') ? `<button class="btn" data-deleted>${icon('history')}Удалённые Профкомы</button>` : ''}${d.can_manage && !(node && node.kind === 'central_ppo') ? `<button class="btn ${node && node.kind === 'branches' ? 'btn-primary' : ''}" data-addt>${icon('plus')}${node ? (node.kind === 'branches' ? 'Добавить филиал' : 'Добавить уровень') : 'Добавить регион'}</button>` : ''}${node && d.can_manage_orgs ? `<button class="btn btn-primary" data-addo>${icon('building')}Добавить организацию</button>` : ''}`)}
+        `${d.deleted ? `<button class="btn" data-deleted>${icon('history')}Удалённые Профкомы · ${d.deleted}</button>` : ''}${d.can_manage && !(node && node.kind === 'central_ppo') ? `<button class="btn ${node && node.kind === 'branches' ? 'btn-primary' : ''}" data-addt>${icon('plus')}${node ? (node.kind === 'branches' ? 'Добавить филиал' : 'Добавить уровень') : 'Добавить регион'}</button>` : ''}${node && d.can_manage_orgs ? `<button class="btn btn-primary" data-addo>${icon('building')}Добавить организацию</button>` : ''}`)}
       <nav class="tree-crumbs"><a href="#/structure">${icon('map', 'i-sm')}${d.central ? 'Казахстан' : 'Моя зона'}</a>${d.breadcrumbs.map((b) => `${icon('chevron-right', 'i-sm subtle')}<a href="#/structure?t=${b.id}" class="${node && b.id === node.id ? 'cur' : ''}">${esc(b.name)}</a>`).join('')}</nav>
       ${!node && d.summary ? `<div style="margin-bottom:16px">${A.ui.summaryTiles(d.summary).replace('mt-16', '')}</div>` : `<div class="grid g-2" style="margin-bottom:16px">
         <div class="card stat"><div class="stat-label"><span class="stat-icon">${icon('building')}</span>${node && node.kind === 'branches' ? 'Филиалы ЦК' : 'Первичные организации профсоюза'}</div><div class="stat-value">${node && node.kind === 'branches' ? d.children.length : totals.organizations}</div><div class="stat-foot">${node && ['branches', 'central_ppo'].includes(node.kind) ? 'всего у ЦК' : node ? 'всего · ' + esc(node.name) : 'всего по зоне'}</div></div>
