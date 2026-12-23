@@ -318,24 +318,29 @@
   /* Электронный профсоюзный билет: вверху — логотип и название платформы Kasipodak, справа — официальный
      логотип РК Профсоюза (файл assets/img/rk-union-logo.png). Номер — «01 01 000001». */
   const UNION_LOGO = (window.KS_CONFIG && window.KS_CONFIG.unionLogo) || '';
-  // орнамент «қошқар мүйіз» для левой полосы билета
-  const ORN = (() => { const curl = (y) => `<g transform="translate(31 ${y})"><path d="M0 0c0-9 10-12 13-6 2 4-2 8-6 6"/><path d="M0 0c0-9-10-12-13-6-2 4 2 8 6 6"/><path d="M0 0v16"/><path d="M0 16c0 9 10 12 13 6 2-4-2-8-6-6"/><path d="M0 16c0 9-10 12-13 6-2-4 2-8 6-6"/></g>`;
-    let g = ''; for (let y = 12; y < 300; y += 46) g += curl(y);
-    return `<svg viewBox="0 0 62 290" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><line x1="6" y1="0" x2="6" y2="290" class="ol"/><line x1="56" y1="0" x2="56" y2="290" class="ol"/><g class="oc">${g}</g></svg>`; })();
-  // чип билета: золотые контакты и шаңырақ в центре
-  const CHIP = `<svg viewBox="0 0 46 36" aria-hidden="true"><defs><linearGradient id="ks-chip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".45" stop-color="#e9b930"/><stop offset="1" stop-color="#b8861a"/></linearGradient></defs><rect x="1" y="1" width="44" height="34" rx="7" fill="url(#ks-chip)"/><g fill="none" stroke="#8a6410" stroke-width="1.1" opacity=".75"><path d="M1 12h11M1 24h11M34 12h11M34 24h11M23 1v6M23 29v6"/><circle cx="23" cy="18" r="9"/><path d="M19 10.5c2.5 4 2.5 11 0 15M27 10.5c-2.5 4-2.5 11 0 15M15 15c5 2 11 2 16 0M15 21c5-2 11-2 16 0"/></g></svg>`;
+  // узор «қошқар мүйіз» (выбор заказчика 24.12): золотая полоса слева и крупный знак водяным рисунком справа
+  const HORN = `<path d="M-4.2 -0.0L-4.2 -2.6 -4.1 -5.2 -4.0 -7.8 -3.9 -10.4 -3.7 -13.1 -3.4 -15.8 -3.1 -18.5 -2.6 -21.2 -2.0 -23.9 -1.2 -26.6 -0.3 -29.2 0.9 -31.8 2.3 -34.3 3.9 -36.7 5.8 -38.9 8.0 -40.9 10.4 -42.7 13.0 -44.1 15.8 -45.1 18.7 -45.7 21.8 -45.8 24.8 -45.4 27.7 -44.4 30.3 -42.9 32.6 -40.8 34.4 -38.3 35.6 -35.4 36.1 -32.4 35.7 -29.3 34.6 -26.4 32.8 -23.9 30.3 -22.0 27.3 -20.9 24.2 -20.8 21.2 -21.7 18.7 -23.6 16.9 -26.1 16.2 -29.1 16.6 -32.2 18.1 -34.9 20.5 -36.8 23.5 -37.6 26.5 -37.1 29.0 -35.3 30.6 -32.7 30.8 -29.7 28.9 -30.4 28.5 -32.5 27.2 -34.1 25.3 -35.1 23.2 -35.1 21.3 -34.3 19.9 -32.9 19.1 -31.0 19.1 -28.9 19.9 -27.0 21.2 -25.5 23.0 -24.5 25.0 -24.2 27.0 -24.5 28.8 -25.5 30.3 -26.9 31.3 -28.6 31.8 -30.6 31.8 -32.6 31.2 -34.6 30.2 -36.4 28.9 -37.9 27.2 -39.1 25.3 -39.9 23.3 -40.4 21.2 -40.5 19.1 -40.3 17.1 -39.7 15.2 -38.8 13.3 -37.6 11.7 -36.2 10.2 -34.5 8.9 -32.8 7.8 -30.8 6.8 -28.8 6.0 -26.6 5.4 -24.4 4.9 -22.1 4.5 -19.8 4.3 -17.4 4.1 -15.0 4.0 -12.6 4.0 -10.1 4.0 -7.6 4.1 -5.1 4.2 -2.6 4.2 0.0Z"/><circle cx="29.8" cy="-30.0" r="2.9"/>`;
+  let ornSeq = 0;
+  const ORN = () => { const k = 'orn' + (++ornSeq); const pair = `<use href="#${k}h"/><use href="#${k}h" transform="scale(-1 1)"/>`;
+    const unit = (y) => `<g transform="translate(37 ${y}) scale(.6)"><g transform="translate(0 -6)">${pair}</g><g transform="translate(0 6) scale(1 -1)">${pair}</g><path d="M0-10L9 0L0 10L-9 0Z"/></g><path d="M37 ${y + 40.3}l4 5l-4 5l-4-5Z"/>`;
+    return `<svg viewBox="0 0 74 720" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><defs><linearGradient id="${k}g" gradientUnits="userSpaceOnUse" x1="-30" y1="-40" x2="30" y2="40"><stop offset="0" stop-color="#ffeaa0"/><stop offset=".5" stop-color="#eab93a"/><stop offset="1" stop-color="#c48d1c"/></linearGradient><g id="${k}h">${HORN}</g></defs><g fill="url(#${k}g)">${Array.from({ length: 8 }, (_, i) => unit(+(i * 90.6).toFixed(1))).join('')}</g></svg>`; };
+  const WATER = () => { const k = 'orn' + (++ornSeq); return `<svg class="ticket-water" viewBox="-100 -100 200 200" aria-hidden="true"><defs><g id="${k}h">${HORN}</g></defs><g fill="#fff">${[0, 90, 180, 270].map((r) => `<g transform="rotate(${r}) translate(0 -8)"><use href="#${k}h"/><use href="#${k}h" transform="scale(-1 1)"/></g>`).join('')}<path d="M0-7L7 0L0 7L-7 0Z"/></g></svg>`; };
+  /** Блики карточки: радужный слой, бегущая полоса света, искра у логотипа Профсоюза и свет за курсором. */
+  const TICKET_FX = '<div class="ticket-fx ticket-holo" aria-hidden="true"></div><div class="ticket-fx ticket-shine" aria-hidden="true"></div><div class="ticket-fx ticket-light" aria-hidden="true"></div>';
+  const SPARK = '<svg class="ticket-spark" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-9C.8-2.4 2.4-.8 9 0C2.4 .8 .8 2.4 0 9C-.8 2.4-2.4 .8-9 0C-2.4-.8-.8-2.4 0-9Z" fill="#fff"/></svg>';
+  const noBreakHyphen = (s) => String(s || '').replace(/([^\s\d])-(?=[^\s\d])/g, '$1\u2011');
   function ticketHTML(u) {
     const orgName = u.organization ? (u.organization.short_name || u.organization.name) : '—';
     return `<div class="ticket" data-ticket>
-      <div class="ticket-orn">${ORN}</div>
+      <div class="ticket-orn">${ORN()}</div>${WATER()}
       <div class="ticket-in">
         <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b><span class="ticket-label">Кәсіподақ билеті</span></span></span>
-          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан" onerror="this.closest('.ticket-union').classList.add('missing')"></div>` : ''}</div>
-        <div class="ticket-person"><span class="ticket-chip">${CHIP}</span><div class="ticket-who"><div class="ticket-name">${esc(fullName(u))}</div><div class="ticket-org">${esc(orgName)}</div></div></div>
+          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза Республики Казахстан" onerror="this.closest('.ticket-union').classList.add('missing')">${SPARK}</div>` : ''}</div>
+        <div class="ticket-person"><div class="ticket-who"><div class="ticket-name">${esc(fullName(u))}</div><div class="ticket-org">${esc(orgName)}</div></div></div>
         <div class="ticket-no num" aria-label="Кәсіподақ билетінің нөмірі">${esc(A.ticketNo(u.ticket_number) || '—')}</div>
         <div class="ticket-since">Астана қаласының білім беру қызметкерлерінің Кәсіподағында ${dateRu(u.union_joined_at || u.joined_current_at)} жылдан бастап</div>
       </div>
-      <div class="ticket-fx ticket-holo" aria-hidden="true"></div><div class="ticket-fx ticket-shine" aria-hidden="true"></div><div class="ticket-fx ticket-light" aria-hidden="true"></div></div>`;
+      ${TICKET_FX}</div>`;
   }
   function ticketCard(u) {
     if (u.member_status !== 'active') return `<div class="card card-pad"><div class="row" style="gap:12px"><span class="ico-box amber">${icon('clock')}</span><div><b>${esc(MEMBER_STATUS[u.member_status])}</b><div class="subtle" style="font-size:12.5px">${u.ticket_number ? 'Профбилет № ' + esc(A.ticketNo(u.ticket_number)) + (u.member_status === 'pending' ? ' — начнёт действовать после приёма Профкомом' : ' (неактивен)') : 'Профбилет будет выдан после приёма'}</div></div></div></div>`;
@@ -407,18 +412,18 @@
   }
   /* «Профбилет» профорганизации: вместо номера — БИН, под ним — с какого года в отраслевом Профсоюзе (Горком) или членство в ФПРК (ЦК). */
   const fmtBin = (b) => String(b || '').replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
+  const LEVEL_KZ = { 'ЦК': 'Орталық комитет', 'Горком': 'Қалалық комитет', 'Обком': 'Облыстық комитет', 'Райком': 'Аудандық комитет' };
   function orgTicketHTML(o) {
     // поправки 21.12: на карточке только наименование (у ЦК — на казахском) и БИН, без вида организации и текста под номером
-    const lg = A.uoLogo(o, false);   // на карточке справа уже есть логотип Профсоюза
-    return `<div class="ticket ticket-org" data-ticket>
-      <div class="ticket-orn">${ORN}</div>
+    return `<div class="ticket ticket-uo" data-ticket>
+      <div class="ticket-orn">${ORN()}</div>${WATER()}
       <div class="ticket-in">
-        <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b><span class="ticket-label">${esc(o.level_label || '')}</span></span></span>
-          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза" onerror="this.closest('.ticket-union').classList.add('missing')"></div>` : ''}</div>
-        <div class="ticket-person">${lg ? `<span class="ticket-chip ticket-logo"><img src="${esc(lg)}" alt=""></span>` : `<span class="ticket-chip">${CHIP}</span>`}<div class="ticket-who"><div class="ticket-name">${esc(o.name_kz || o.short_name || o.name)}</div></div></div>
+        <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b></span></span>
+          ${UNION_LOGO ? `<div class="ticket-union"><img src="${esc(UNION_LOGO)}" alt="Логотип Профсоюза" onerror="this.closest('.ticket-union').classList.add('missing')">${SPARK}</div>` : ''}</div>
+        <div class="ticket-person"><div class="ticket-who"><div class="ticket-level">${esc(LEVEL_KZ[o.level_label] || '')}</div><div class="ticket-name">${esc(noBreakHyphen(o.name_kz || o.short_name || o.name))}</div></div></div>
         <div class="ticket-no num" aria-label="БИН">${esc(fmtBin(o.bin) || '—')}</div>
       </div>
-      <div class="ticket-fx ticket-holo" aria-hidden="true"></div><div class="ticket-fx ticket-shine" aria-hidden="true"></div><div class="ticket-fx ticket-light" aria-hidden="true"></div></div>`;
+      ${TICKET_FX}</div>`;
   }
   const orgTicketCard = (u) => `<div class="ticket-wrap">${orgTicketHTML(u.union_org)}</div>`;
   A.ui.orgTicketHTML = orgTicketHTML; A.ui.fmtBin = fmtBin;
@@ -437,6 +442,8 @@
   /* ================================================================
      Мой профиль
      ================================================================ */
+  /** Вышестоящая организация (24.12): член профсоюза относится к своей ППО, председатель ППО (сама ППО) — к Горкому. */
+  const upperOf = (u) => { const o = u.organization; if (!o) return ''; return (u.roles || []).some((r) => r.code === 'ppo_admin') ? o.upper_name : 'ППО: ' + (o.short_name || o.name); };
   pages.profile = {
     title: 'Мой профиль',
     load: async () => { const u = me(); if (u.union_org) return { org: true, item: (await API.get(`/union-orgs/${u.union_org.id}`)).item }; return API.get('/profile'); },
@@ -456,7 +463,7 @@
             </dl></div></div>
           <div class="card"><div class="card-head"><h3>Место работы</h3></div>
             <div class="card-body"><dl class="kv">
-              ${(() => { const o = u.organization || {}; const v = (x) => esc(x || '—'); return row('Наименование организации', v(p.organization_full)) + row('БИН', o.bin ? `<span class="num">${esc(fmtBin(o.bin))}</span>` : '—') + row('Вид организации', v(o.type_name))
+              ${(() => { const o = u.organization || {}; const v = (x) => esc(x || '—'); return row('Наименование организации', v(p.organization_full)) + row('Вышестоящая организация', v(upperOf(u))) + row('БИН', o.bin ? `<span class="num">${esc(fmtBin(o.bin))}</span>` : '—') + row('Вид организации', v(o.type_name))
                 + row('Область', v(o.region_name)) + row('Район', v(o.district_name)) + row('Город', v(o.city_name)) + row('Улица (проспект, переулок)', v(o.street)) + row('Дом', v(o.house)) + row('Офис', v(o.office))
                 + row('Телефон', o.phone ? `<span class="num">${esc(o.phone)}</span>` : '—') + row('Электронная почта', v(o.email)); })()}
             </dl><p class="hint mt-16">ФИО, дату рождения и организацию изменяет Профком по документам. Контакты и должность вы можете изменить сами.</p></div></div>
@@ -583,6 +590,7 @@
         <div class="field"><label>Телефон</label><input class="input" name="phone" value="${esc(p.phone)}"></div>
         <div class="field"><label>Отчество</label><input class="input" name="middle_name" value="${esc(p.middle_name || '')}"></div>
         ${registryFields()}
+        <div class="field full"><label>Вышестоящая организация</label><input class="input" value="${esc(upperOf(me()))}" readonly tabindex="-1"><span class="hint">Определяется автоматически по структуре Профсоюза.</span></div>
         <div class="callout full">${icon('lock')}<div><div class="t">ФИО, дата рождения, организация</div><p>Эти данные изменяет Профком на основании документов.</p></div></div></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Сохранить</button>`,
       onMount: (m, close) => {

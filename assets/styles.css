@@ -696,24 +696,24 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--surface-hover)
   background: linear-gradient(120deg, #0b4a4e, #0f6a6e 40%, #127a7a 55%, #0c5357 80%, #0a4448); background-size: 300% 300%; animation: ticket-bg 12s ease-in-out infinite;
   transition: transform .18s ease-out; will-change: transform; --tx: 30%; --ty: 20%; }
 @keyframes ticket-bg { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
-.ticket-orn { width: 50px; flex: none; background: rgba(0,0,0,.22); position: relative; }
+.ticket-orn { width: 62px; flex: none; background: rgba(4,42,46,.72); position: relative; z-index: 1; overflow: hidden; border-right: 1px solid #eab93a; box-shadow: 4px 0 0 #0b5358, 5px 0 0 #eab93a; }
+.ticket-orn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(255,250,220,.55) 50%, transparent 65%); transform: translateY(100%); animation: ticket-orn-shine 6s ease-in-out infinite; }
+@keyframes ticket-orn-shine { 0% { transform: translateY(-100%); } 45%, 100% { transform: translateY(100%); } }
+.ticket-water { position: absolute; right: -44px; bottom: -58px; width: 236px; height: 236px; opacity: .085; pointer-events: none; }
+.ticket-level { font-size: 13px; font-weight: 600; color: #f6d272; margin-bottom: 3px; }
 .ticket-orn svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ticket-orn .ol { stroke: #e9b930; stroke-width: 1; opacity: .6; }
-.ticket-orn .oc { fill: none; stroke: #e9b930; stroke-width: 2.2; stroke-linecap: round; }
-.ticket-in { flex: 1; min-width: 0; position: relative; z-index: 1; padding: 16px 18px; display: flex; flex-direction: column; }
+.ticket-in { flex: 1; min-width: 0; position: relative; z-index: 1; padding: 16px 18px 16px 22px; display: flex; flex-direction: column; }
 .ticket-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .ticket-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; min-width: 0; }
 .ticket-brand b { display: block; letter-spacing: .01em; }
 .ticket-mark { width: 42px; height: 42px; flex: none; display: grid; place-items: center; }
-.ticket-mark svg { width: 42px; height: 42px; display: block; filter: drop-shadow(0 0 0 1px rgba(255,255,255,.35)); }
+.ticket-mark svg { width: 42px; height: 42px; display: block; }
 .ticket-label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #f2cf6a; margin-top: 2px; }
 .ticket-label.gold { margin-top: 12px; }
-.ticket-union { width: 70px; height: 70px; flex: none; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 0 3px #e9b930, 0 6px 14px rgba(0,0,0,.25); }
+.ticket-union { position: relative; width: 70px; height: 70px; flex: none; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 0 3px #e9b930, 0 6px 14px rgba(0,0,0,.25); }
 .ticket-union img { width: 58px; height: auto; object-fit: contain; }
 .ticket-union.missing { display: none; }
 .ticket-person { display: flex; gap: 12px; align-items: center; margin-top: auto; padding-top: 14px; }
-.ticket-chip { width: 46px; height: 36px; flex: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
-.ticket-chip svg { width: 100%; height: 100%; display: block; }
 .ticket-who { min-width: 0; }
 .ticket-name { font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .ticket-org { font-size: 12px; opacity: .75; margin-top: 2px; }
@@ -726,14 +726,22 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--surface-hover)
 /* голограмма: радужный слой + проходящий блик + свет за курсором */
 .ticket-fx { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 2; }
 @property --ks-holo { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.ticket-holo { mix-blend-mode: color-dodge; opacity: .26; background: conic-gradient(from var(--ks-holo) at var(--tx) var(--ty), #ff7ad9, #7ae0ff, #b9ff7a, #ffe27a, #ff7ad9); animation: ticket-holo 8s linear infinite; }
+.ticket-holo { mix-blend-mode: color-dodge; opacity: .11; background: conic-gradient(from var(--ks-holo) at var(--tx) var(--ty), #ff7ad9, #7ae0ff, #b9ff7a, #ffe27a, #ff7ad9); animation: ticket-holo 8s linear infinite; }
 @keyframes ticket-holo { to { --ks-holo: 360deg; } }
-.ticket-shine { background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.2) 45%, rgba(255,255,255,.05) 52%, transparent 62%); background-size: 250% 100%; animation: ticket-sweep 4.5s ease-in-out infinite; }
-@keyframes ticket-sweep { 0% { background-position: 150% 0; } 60%, 100% { background-position: -60% 0; } }
+.ticket-shine { background: linear-gradient(105deg, transparent 36%, rgba(255,255,255,.10) 43%, rgba(255,255,255,.42) 50%, rgba(255,255,255,.10) 55%, transparent 60%, rgba(255,255,255,.16) 64%, transparent 67%); transform: translateX(100%); animation: ticket-sweep 6s ease-in-out infinite; }
+@keyframes ticket-sweep { 0%, 8% { transform: translateX(-100%); } 55%, 100% { transform: translateX(100%); } }
+.ticket-spark { position: absolute; right: -4px; top: -4px; width: 24px; height: 24px; transform: scale(0); animation: ticket-spark 6s ease-in-out infinite; }
+@keyframes ticket-spark { 0%, 40% { transform: scale(0) rotate(0); } 50% { transform: scale(1.1) rotate(45deg); } 62%, 100% { transform: scale(0) rotate(90deg); } }
+/* логотип Kasipodak: блик по щиту и искра */
+.bm-glint { transform: translateX(200px); animation: bm-glint 5s ease-in-out infinite; }
+@keyframes bm-glint { 0%, 15% { transform: translateX(0); } 55%, 100% { transform: translateX(200px); } }
+.bm-spark { transform: scale(0); animation: bm-spark 5s ease-in-out infinite; }
+@keyframes bm-spark { 0%, 40% { transform: scale(0) rotate(0); } 52% { transform: scale(1.1) rotate(45deg); } 66%, 100% { transform: scale(0) rotate(90deg); } }
+@media print { .bm-glint, .bm-spark, .ticket-spark, .ticket-orn::after { display: none !important; } }
 .ticket-light { background: radial-gradient(circle at var(--tx) var(--ty), rgba(255,255,255,.25), transparent 45%); opacity: 0; transition: opacity .25s; }
 .ticket:hover .ticket-light { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .ticket, .ticket-no, .ticket-holo, .ticket-shine { animation: none !important; } .ticket { transform: none !important; } }
-@media (max-width: 420px) { .ticket-orn { width: 38px; } .ticket-in { padding: 13px 14px; } .ticket-union { width: 56px; height: 56px; } .ticket-union img { width: 46px; } .ticket-mark, .ticket-mark svg { width: 34px; height: 34px; } .ticket-no { font-size: 19px; } }
+@media (prefers-reduced-motion: reduce) { .ticket, .ticket-no, .ticket-holo, .ticket-shine, .ticket-spark, .ticket-orn::after, .bm-glint, .bm-spark { animation: none !important; } .ticket { transform: none !important; } }
+@media (max-width: 420px) { .ticket-orn { width: 46px; } .ticket-in { padding: 13px 14px 13px 18px; } .ticket-union { width: 56px; height: 56px; } .ticket-union img { width: 46px; } .ticket-mark, .ticket-mark svg { width: 34px; height: 34px; } .ticket-no { font-size: 19px; } }
 @media (min-width: 1100px) { .ticket-no { font-size: 23px; } }
 .ticket-wrap { display: flex; flex-direction: column; gap: 8px; }
 .ticket-print { align-self: flex-end; }
@@ -967,9 +975,7 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 @media (max-width: 640px) { .grid.g-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .stat-link { color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
 .stat-link:hover { border-color: var(--accent); transform: translateY(-1px); }
-.ticket-chip.ticket-logo { background: #fff; border-radius: 10px; padding: 3px; display: grid; place-items: center; }
-.ticket-chip.ticket-logo img { width: 100%; height: 100%; object-fit: contain; }
-.ticket-org .ticket-no { letter-spacing: .08em; }
+.ticket-uo .ticket-no { letter-spacing: .08em; }
 .logo-edit { position: relative; display: inline-block; cursor: pointer; border: 0; background: none; padding: 0; border-radius: 50%; }
 .logo-edit .logo-cam { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 3px var(--surface); }
 .logo-edit .logo-cam .i { width: 15px; height: 15px; }

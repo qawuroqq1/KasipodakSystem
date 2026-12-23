@@ -632,6 +632,9 @@ def t_corrections_22_12():
     st = call('GET', f'/structure?territory_id={S["esil"]}', token=city, expect=200)[1]
     assert st['can_manage_orgs'] and st['upper_name'] == 'Профсоюз работников образования города Астаны' and st['breadcrumbs'], st
     assert call('GET', f'/structure?territory_id={br["id"]}', token=rep, expect=200)[1]['can_manage'] is True
+    # 24.12: в профиле ЧП и председателя — вышестоящая организация его ППО; у Горкома наименование на казахском
+    assert call('GET', '/auth/me', token=ppo, expect=200)[1]['user']['organization']['upper_name'] == 'Профсоюз работников образования города Астаны'
+    assert call('GET', f'/union-orgs/{S["ast_union"]}', token=city, expect=200)[1]['item']['name_kz'].startswith('Астана қаласының')
     # Обком ведёт свою структуру сам
     akm = next(t for t in roots if t['name'] == 'Акмолинская область')
     uo = call('POST', '/union-orgs', {'territory_id': akm['id'], 'name': 'Акмолинский Обком'}, rep, expect=200)[1]['id']

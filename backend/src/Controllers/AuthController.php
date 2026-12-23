@@ -161,6 +161,7 @@ final class AuthController
             $org['city_name'] = isset($byLevel['city']) ? preg_replace('/^г\.\s*/u', '', $byLevel['city']['name']) : (isset($byLevel['region']) && $byLevel['region']['kind'] === 'city_republican' ? $byLevel['region']['name'] : null);
             if (preg_match('/^(.*?),\s*(?:№\s*)?([^,]+)$/u', (string) $org['address'], $m)) { $org['street'] = $m[1]; $org['house'] = $m[2]; } else { $org['street'] = $org['address']; $org['house'] = null; }
             unset($org['territory_path']);
+            $org['upper_name'] = UnionOrgsController::upperForTerritory((int) $org['territory_id']);   // вышестоящая для самой ППО (24.12)
             // Председатель / администраторы ППО — для кнопки «Связаться с Профкомом»
             $org['committee'] = array_map(static fn($c) => ['id' => (int) $c['user_id'], 'name' => trim("{$c['last_name']} {$c['first_name']} {$c['middle_name']}"), 'role' => $c['role'], 'phone' => $c['phone']],
                 Db::all("SELECT ur.user_id, p.last_name, p.first_name, p.middle_name, u.phone, r.name AS role FROM user_roles ur JOIN roles r ON r.id = ur.role_id

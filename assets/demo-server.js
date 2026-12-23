@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v14'; // v14: поправки 22.12; // v13: поправки 21.12; // v12: страницы Горкома и ЦК (Админ-1/Админ-2), справочник районов по списку заказчика; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
+  const KEY = 'ks.demo.v15'; // v15: поправки 24.12; // v13: поправки 21.12; // v12: страницы Горкома и ЦК (Админ-1/Админ-2), справочник районов по списку заказчика; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -93,7 +93,7 @@
     d.unionOrgs.push({ id: 1, level: 'central', territory_id: null, name: 'Казахстанский отраслевой Профсоюз работников просвещения, науки и высшего образования', short_name: 'Казахстанский отраслевой Профсоюз работников просвещения, науки и высшего образования',
       name_kz: 'Қазақстандық салалық оқу-ағарту, ғылым және жоғары білім қызметкерлерінің салалық Кәсіподағы', bin: '600500022478', kind_label: 'Отраслевой профсоюз', city: 'Астана', street: 'проспект Абая', house: '38', office: '315', phone: '8-7172-21-04-54', email: null, member_since: null, member_text: 'Қазақстан Республикасы Кәсіподақтар Федерациясының мүшелік ұйымы', logo_url: null, is_active: 1 });
     d.unionOrgs.push({ id: 2, level: 'oblast', territory_id: T('Астана'), name: 'ОО «Профсоюз работников образования города Астаны»', short_name: 'Профсоюз работников образования города Астаны',
-      bin: '000240005304', kind_label: 'Областная профсоюзная организация (столица, город республиканского значения)', city: 'Астана', street: 'проспект Абая', house: '38', office: '401', phone: '8-7172-21-10-84', email: null, member_since: '2000-02-20', member_text: null, logo_url: null, is_active: 1 });
+      name_kz: 'Астана қаласының білім беру қызметкерлерінің Кәсіподағы', bin: '000240005304', kind_label: 'Областная профсоюзная организация (столица, город республиканского значения)', city: 'Астана', street: 'проспект Абая', house: '38', office: '401', phone: '8-7172-21-10-84', email: null, member_since: '2000-02-20', member_text: null, logo_url: null, is_active: 1 });
     d.finCats = FIN_CATS.map(([type, name], i) => ({ id: i + 1, type, name, is_system: 1 }));
     const FF = ['Айгуль', 'Динара', 'Гульнар', 'Асель', 'Жанар', 'Сауле', 'Мадина', 'Алия', 'Айжан', 'Назира', 'Елена', 'Ольга', 'Камила', 'Ботагоз', 'Индира', 'Татьяна', 'Ляззат', 'Анара', 'Дана', 'Аружан'];
     const FM = ['Ерлан', 'Арман', 'Нурлан', 'Данияр', 'Бауыржан', 'Тимур', 'Сергей', 'Асхат', 'Ержан', 'Руслан'];
@@ -244,7 +244,7 @@
       id: u.id, email: u.email, phone: u.phone, last_name: u.last_name, first_name: u.first_name, middle_name: u.middle_name, birth_date: u.birth_date,
       member_status: u.member_status, ticket_number: u.ticket_number, union_joined_at: u.union_joined_at, joined_current_at: u.joined_current_at, left_at: u.left_at,
       previous_member: u.previous_member, dues_deduction: u.dues_deduction,
-      organization: o ? { id: o.id, name: o.name, short_name: o.short_name, director_name: o.director_name || null, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, ...orgAddr(o), committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
+      organization: o ? { id: o.id, name: o.name, short_name: o.short_name, director_name: o.director_name || null, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, upper_name: upperForTerr(o.territory_id), ...orgAddr(o), committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
       position: p ? { id: p.id, name: p.name, category_id: p.category_id, category: catOf(p.category_id).name_ru } : null,
       union_org: shapeUO(db.unionOrgs.find((x) => x.id === u.union_org_id)), admin_slot: u.union_org_id ? (u.roles.some((r) => /_viewer$/.test(r.code)) ? 2 : 1) : null,
       roles: u.roles.map((r) => ({ id: r.id, code: r.code, name: r.name, level: r.level, scope_type: r.scope_type, scope_id: r.scope_id, scope_name: scopeName(r.scope_type, r.scope_id) })),
