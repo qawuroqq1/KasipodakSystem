@@ -1006,5 +1006,19 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .qr svg { width: 100%; height: auto; display: block; }
 .qr-key { display: block; margin-top: 6px; font-size: 14px; letter-spacing: .04em; overflow-wrap: anywhere; color: var(--text); user-select: all; }
 .steps-2fa { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
-.tfa { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+.tfa { display: flex; align-items: center; flex-wrap: wrap; gap: 18px 20px; margin-bottom: 24px; padding: 24px; border-radius: 16px; color: #fff; background: linear-gradient(120deg, #0E4A40, #1D6F5F 60%, #23806D); }
+.tfa-ico { flex: none; width: 60px; height: 60px; border-radius: 16px; display: grid; place-items: center; background: rgba(255, 255, 255, .15); }
+.tfa-ico svg { width: 30px; height: 30px; }
+.tfa-text { flex: 1; min-width: 230px; }
+.tfa-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 21px; font-weight: 700; line-height: 1.25; }
+.tfa-state { font-size: 13px; font-weight: 600; line-height: 1; padding: 6px 11px; border-radius: 999px; background: #FFE1A3; color: #5A3B00; }
+.tfa p { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, .92); }
+.tfa-act { display: flex; flex-wrap: wrap; gap: 10px; }
+.tfa .btn { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .5); color: #fff; box-shadow: none; }
+.tfa .btn:hover { background: rgba(255, 255, 255, .22); }
+.tfa .tfa-go { background: #fff; border-color: #fff; color: #0E4A40; font-weight: 700; }
+.tfa .tfa-go:hover { background: #E7F2EE; }
+.tfa .btn:focus-visible { outline-color: #fff; }
+.tfa.on .tfa-state { background: #C9F2DF; color: #0B4A34; }
+@media (max-width: 560px) { .tfa { padding: 20px; } .tfa-act, .tfa-act .btn { width: 100%; } }
 details.hint summary { cursor: pointer; }

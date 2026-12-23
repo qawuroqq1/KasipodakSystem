@@ -191,9 +191,11 @@
   /** Блок «Вход с кодом» в «Безопасности» профиля. */
   function twoFactorBlock(u) {
     const t = u.two_factor || {};
-    return `<div class="tfa"><div class="row-between wrap" style="gap:12px"><div style="flex:1;min-width:220px"><b>Вход с кодом</b> ${t.enabled ? '<span class="badge approved">Включён</span>' : t.required && t.mail ? '<span class="badge approved">Код на почту</span>' : '<span class="badge plain">Выключен</span>'}
-      <div class="subtle" style="font-size:12.5px;margin-top:4px">${t.enabled ? 'При входе нужен код из Google Authenticator.' : t.required ? 'Код приходит на почту. Приложение на телефоне надёжнее и работает без интернета.' : 'Кроме пароля понадобится код с телефона: чужой не войдёт, даже если узнает пароль.'}</div></div>
-      <div class="row" style="gap:8px">${t.enabled && !t.required ? '<button class="btn" type="button" data-tfa-off>Выключить</button>' : ''}<button class="btn ${t.enabled ? '' : 'btn-primary'}" type="button" data-tfa-on>${icon('lock')}${t.enabled ? 'Сменить телефон' : 'Подключить'}</button></div></div></div>`;
+    const mail = !t.enabled && t.required && t.mail;
+    return `<div class="tfa ${t.enabled ? 'on' : ''}"><span class="tfa-ico">${icon(t.enabled ? 'shield' : 'lock')}</span>
+      <div class="tfa-text"><div class="tfa-title">Вход с кодом <span class="tfa-state">${t.enabled ? 'Включён' : mail ? 'Код на почту' : 'Выключен'}</span></div>
+        <p>${t.enabled ? 'При входе нужен код из Google Authenticator.' : t.required ? 'Код приходит на почту. Приложение на телефоне надёжнее и работает без интернета.' : 'Кроме пароля понадобится код с телефона: чужой не войдёт, даже если узнает пароль.'}</p></div>
+      <div class="tfa-act">${t.enabled && !t.required ? '<button class="btn btn-lg" type="button" data-tfa-off>Выключить</button>' : ''}<button class="btn btn-lg tfa-go" type="button" data-tfa-on>${t.enabled ? 'Сменить телефон' : 'Подключить'}</button></div></div>`;
   }
   function twoFactorMount(root) {
     const on = !!(me().two_factor || {}).enabled;
@@ -533,11 +535,11 @@
                 + row('Область', v(o.region_name)) + row('Район', v(o.district_name)) + row('Город', v(o.city_name)) + row('Улица (проспект, переулок)', v(o.street)) + row('Дом', v(o.house)) + row('Офис', v(o.office))
                 + row('Телефон', o.phone ? `<span class="num">${esc(o.phone)}</span>` : '—') + row('Электронная почта', v(o.email)); })()}
             </dl><p class="hint mt-16">ФИО, дату рождения и организацию изменяет Профком по документам. Контакты и должность вы можете изменить сами.</p></div></div>
-          <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body"><form class="form-grid" data-pw novalidate>
+          <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body">${twoFactorBlock(u)}<form class="form-grid" data-pw novalidate>
             <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
             <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>
             <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
-          </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p>${twoFactorBlock(u)}</div></div>
+          </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p></div></div>
         </div>
         <div class="stack">
           ${ticketCard(u)}
@@ -582,11 +584,11 @@
               ${row('Город', v(o.city))}${row('Улица', v(o.street))}${row('Дом', v(o.house))}${row('Офис', v(o.office))}
               ${row('Телефон', o.phone ? `<span class="num">${esc(o.phone)}</span>` : '—')}${row('Электронная почта', v(o.email))}${row('Вышестоящая организация', v(o.upper_name))}
             </dl></div></div>
-          ${u.admin_slot !== 2 ? `<div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body"><form class="form-grid" data-pw novalidate>
+          ${u.admin_slot !== 2 ? `<div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body">${twoFactorBlock(u)}<form class="form-grid" data-pw novalidate>
             <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
             <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>
             <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
-          </form><p class="hint">Вход Админ-1: <b>${esc(u.email)}</b>. После смены пароля все остальные сеансы будут завершены.</p>${twoFactorBlock(u)}</div></div>` : ''}
+          </form><p class="hint">Вход Админ-1: <b>${esc(u.email)}</b>. После смены пароля все остальные сеансы будут завершены.</p></div></div>` : ''}
         </div>
         <div class="stack">
           ${orgTicketCard({ union_org: o })}
