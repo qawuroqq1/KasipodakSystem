@@ -95,17 +95,30 @@ final class ContentController
 
     /* ------------------------------------------------------------ объявления */
 
+    /** Прошедшие объявления и мероприятия хранятся в архиве год, затем удаляются (поправки 22.12). */
+    private static function purgeArchive(): void
+    {
+        $limit = date('Y-m-d', strtotime('-1 year'));
+        Db::run('DELETE FROM announcements WHERE event_date IS NOT NULL AND event_date < ?', [$limit]);
+        Db::run('DELETE FROM event_registrations WHERE event_id IN (SELECT id FROM events WHERE starts_at < ?)', [$limit . ' 00:00:00']);
+        Db::run('DELETE FROM events WHERE starts_at < ?', [$limit . ' 00:00:00']);
+    }
+
     public static function announcements(Request $req): array
     {
         $u = Auth::require($req);
         $org = self::orgContext($u, $req);
-        // поправки 18.12: после даты проведения объявление удаляется автоматически
-        Db::run('DELETE FROM announcements WHERE event_date IS NOT NULL AND event_date < ?', [date('Y-m-d')]);
+        // поправки 22.12: после даты проведения объявление уходит в архив, через год удаляется
+        self::purgeArchive();
         [$cond, $p] = self::visibleForUser($u, $org, 'a');
-        $rows = Db::all("SELECT a.*, pr.last_name, pr.first_name FROM announcements a LEFT JOIN user_profiles pr ON pr.user_id = a.author_id WHERE $cond ORDER BY a.pinned DESC, a.created_at DESC LIMIT 200", $p);
+        $archive = (bool) $req->q('archive'); $today = date('Y-m-d');
+        $total = (int) Db::value("SELECT COUNT(*) FROM announcements a WHERE $cond AND a.event_date IS NOT NULL AND a.event_date < ?", array_merge($p, [$today]));
+        $cond .= $archive ? ' AND a.event_date IS NOT NULL AND a.event_date < ?' : ' AND (a.event_date IS NULL OR a.event_date >= ?)'; $p[] = $today;
+        $order = $archive ? 'a.event_date DESC, a.id DESC' : 'a.pinned DESC, a.created_at DESC';
+        $rows = Db::all("SELECT a.*, pr.last_name, pr.first_name FROM announcements a LEFT JOIN user_profiles pr ON pr.user_id = a.author_id WHERE $cond ORDER BY $order LIMIT 200", $p);
         return ['items' => array_map(static fn($a) => ['id' => (int) $a['id'], 'title' => $a['title'], 'body' => $a['body'], 'tag' => $a['tag'], 'pinned' => (bool) $a['pinned'], 'event_date' => $a['event_date'] ?? null,
             'scope_type' => $a['scope_type'], 'scope_name' => RolesController::scopeName($a['scope_type'], $a['scope_id'] !== null ? (int) $a['scope_id'] : null),
-            'author' => trim(($a['first_name'] ?? '') . ' ' . ($a['last_name'] ?? '')), 'created_at' => $a['created_at'], 'can_edit' => self::canEdit($u, $a)], $rows),
+            'author' => trim(($a['first_name'] ?? '') . ' ' . ($a['last_name'] ?? '')), 'created_at' => $a['created_at'], 'can_edit' => self::canEdit($u, $a)], $rows), 'archive' => $archive, 'archive_count' => $total,
             'can_create' => Access::can($u, 'content.manage')];
     }
 
@@ -144,6 +157,7 @@ final class ContentController
     {
         $u = Auth::require($req);
         $org = self::orgContext($u, $req);
+        self::purgeArchive();
         [$cond, $p] = self::visibleForUser($u, $org, 'e');
         $rows = Db::all("SELECT e.*, (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id) AS registered,
             (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.user_id = ?) AS going

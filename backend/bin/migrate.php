@@ -69,7 +69,7 @@ $roles = [
     'labor_inspector' => ['Технический инспектор по охране труда', 1, 'organization', ['content.view', 'birthdays.view']],
     // Поправки 18.12: Горком и ЦК — страницы профорганизаций с двумя входами. Админ-1 управляет, Админ-2 (аппарат) только смотрит.
     // Дни рождения у Горкома и ЦК убраны; ЦК не загружает членов и не рассматривает заявки — только наблюдает.
-    'city_admin' => ['Горком — Админ-1', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'organizations.manage', 'audit.view', 'finance.audit']],
+    'city_admin' => ['Горком — Админ-1', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
     'city_viewer' => ['Горком — Админ-2 (просмотр)', 3, 'territory', ['members.view', 'requests.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
     'republic_admin' => ['ЦК — Админ-1', 4, 'global', ['members.view', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
     'republic_viewer' => ['ЦК — Админ-2 (просмотр)', 4, 'global', ['members.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
@@ -149,6 +149,12 @@ if (!Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND kind = 'b
     $tid = Db::insert('territories', ['parent_id' => null, 'level' => 'region', 'kind' => 'branches', 'name' => 'Филиалы', 'path' => '/tmp/', 'created_at' => Db::now()]);
     Db::update('territories', ['path' => '/' . $tid . '/'], 'id = ?', [$tid]);
     echo "✓ добавлен раздел «Филиалы»\n";
+}
+// «Профкомы ЦК» (поправки 22.12): первичные профсоюзные организации, которые подчиняются напрямую ЦК, — после «Филиалов»
+if (!Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND kind = 'central_ppo'")) {
+    $tid = Db::insert('territories', ['parent_id' => null, 'level' => 'region', 'kind' => 'central_ppo', 'name' => 'Первичные профсоюзные организации', 'path' => '/tmp/', 'created_at' => Db::now()]);
+    Db::update('territories', ['path' => '/' . $tid . '/'], 'id = ?', [$tid]);
+    echo "✓ добавлен раздел «Первичные профсоюзные организации» ЦК\n";
 }
 
 /* ------------------------------------------------------------ Справочник областей и районов (поправки 18.12) */

@@ -37,6 +37,7 @@ final class Db
     public static function run(string $sql, array $params = []): \PDOStatement
     {
         $st = self::pdo()->prepare($sql);
+        if (!array_filter(array_keys($params), 'is_string')) $params = array_values($params);   // после array_filter ключи идут с пропусками
         foreach (array_values($params) === $params ? $params : [] as $i => $v) $st->bindValue($i + 1, $v, self::type($v));
         if (array_values($params) !== $params) foreach ($params as $k => $v) $st->bindValue(':' . ltrim((string) $k, ':'), $v, self::type($v));
         $st->execute();

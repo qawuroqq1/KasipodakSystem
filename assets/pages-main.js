@@ -376,8 +376,8 @@
   const yearsWord = (n) => `${n} ${plural(n, 'год', 'года', 'лет')}`;
   function summaryTiles(sm) {
     if (!sm) return '';
-    const t = [['Областные организации', sm.oblast_orgs, 'tree', '#/structure'], ['Районные организации', sm.district_orgs, 'map', '#/structure'], ['Первичные организации', sm.primary_orgs, 'building', '#/ppo'], ['Филиалы ЦК', sm.branches, 'git-branch', '#/structure'], ['Члены профсоюза', sm.members, 'users', '#/members']];
-    return `<div class="grid g-5 mt-16">${t.map(([l, n, ic, h]) => `<a class="card stat stat-link" href="${h}"><div class="stat-label"><span class="stat-icon">${icon(ic)}</span>${esc(l)}</div><div class="stat-value">${Number(n || 0).toLocaleString('ru-RU')}</div></a>`).join('')}</div>`;
+    const t = [['Областные организации', sm.oblast_orgs, 'tree', '#/structure'], ['Районные организации', sm.district_orgs, 'map', '#/structure'], ['Первичные организации', sm.primary_orgs, 'building', '#/ppo'], ['Филиалы ЦК', sm.branches, 'git-branch', '#/structure'], ['Профкомы ЦК', sm.central_ppo, 'building', '#/structure'], ['Члены профсоюза', sm.members, 'users', '#/members']];
+    return `<div class="grid g-3 mt-16">${t.map(([l, n, ic, h]) => `<a class="card stat stat-link" href="${h}"><div class="stat-label"><span class="stat-icon">${icon(ic)}</span>${esc(l)}</div><div class="stat-value">${Number(n || 0).toLocaleString('ru-RU')}</div></a>`).join('')}</div>`;
   }
   A.ui.summaryTiles = summaryTiles;
   function orgDashRender(u, d) {
@@ -552,6 +552,7 @@
         ${f('bin', 'БИН', o.bin ? fmtBin(o.bin) : '', 'inputmode="numeric" placeholder="000 000 000 000"')}${f('kind_label', 'Вид организации', o.kind_label)}
         ${f('city', 'Город', o.city)}${f('street', 'Улица (проспект, переулок)', o.street)}${f('house', 'Дом', o.house)}${f('office', 'Офис', o.office)}
         ${f('phone', 'Телефон', o.phone)}${f('email', 'Электронная почта', o.email, 'type="email"')}
+        <div class="field full"><label>Вышестоящая организация</label><input class="input" value="${esc(o.upper_name || '')}" readonly tabindex="-1"><span class="hint">Определяется автоматически по структуре Профсоюза.</span></div>
         ${o.level === 'central' ? '' : `<div class="field"><label>В отраслевом Профсоюзе с</label><input class="input" type="date" name="member_since" value="${esc(o.member_since || '')}"></div>`}
       </form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>Сохранить</button>`,
@@ -636,17 +637,20 @@
   const CONTENT_TAGS = ['Документы', 'Заседание коллегиального органа', 'Обучение', 'Общее', 'Поздравления', 'Собрания', 'Социальная поддержка', 'Спорт'];
   pages.announcements = {
     title: 'Объявления',
-    load: () => API.get('/announcements'),
+    load: () => API.get('/announcements', annState.archive ? { archive: 1 } : {}),
     render(ctx, d) {
       const tags = ['Все', ...new Set(d.items.map((a) => a.tag))]; const q = annState.q.toLowerCase();
       const list = d.items.filter((a) => (annState.tag === 'Все' || a.tag === annState.tag) && (!q || (a.title + ' ' + a.body).toLowerCase().includes(q)));
       return `${head('Объявления', me().union_org ? (me().union_org.level === 'central' ? 'Объявления ЦК для членских организаций' : 'Ваши объявления и объявления ЦК') : can('members.manage') ? 'Объявления Профкома и Горкома' : 'Объявления вашего Профкома', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Новое объявление</button>` : '')}
+      <div class="segmented" style="margin-bottom:16px"><button class="${annState.archive ? '' : 'active'}" data-arch="">Текущие</button><button class="${annState.archive ? 'active' : ''}" data-arch="1">Архив <span class="cnt">${d.archive_count || 0}</span></button></div>
+      ${annState.archive ? '<p class="hint" style="margin-bottom:14px">Прошедшие объявления хранятся здесь один год, затем удаляются.</p>' : ''}
       <div class="row-between wrap" style="margin-bottom:16px"><div class="chips">${tags.map((t) => `<button class="chip ${annState.tag === t ? 'active' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="input-icon" style="width:260px;max-width:100%">${icon('search')}<input class="input" data-q placeholder="Поиск по объявлениям" value="${esc(annState.q)}"></div></div>
       <div class="stack">${list.map((a) => `<article class="card ann ${a.pinned ? 'pinned' : ''}">
-        <div class="row-between"><div class="row wrap" style="gap:8px">${a.pinned ? `<span class="pin">${icon('pin', 'i-sm')}Закреплено</span>` : ''}<span class="tag">${esc(a.tag)}</span><span class="tag tag-scope">${esc(a.scope_name)}</span>${a.event_date ? `<span class="tag tag-date" title="Дата проведения; после неё объявление удалится">${icon('calendar', 'i-sm')}Дата проведения: ${dateRu(a.event_date)}</span>` : ''}<span class="subtle" style="font-size:12.5px">опубликовано ${fmtDate(dt(a.created_at))}</span></div>${a.can_edit ? `<button class="icon-btn" data-menu="${a.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div>
-        <h3>${esc(a.title)}</h3><p class="body">${esc(a.body)}</p><div class="subtle" style="font-size:12.5px">${esc(a.author)}</div></article>`).join('') || `<div class="card">${empty('megaphone', 'Ничего не найдено', 'Измените фильтр или поисковый запрос')}</div>`}</div>`;
+        <div class="row-between"><div class="row wrap" style="gap:8px">${a.pinned ? `<span class="pin">${icon('pin', 'i-sm')}Закреплено</span>` : ''}<span class="tag">${esc(a.tag)}</span><span class="tag tag-scope">${esc(a.scope_name)}</span>${a.event_date ? `<span class="tag tag-date" title="Дата проведения; после неё объявление уходит в архив">${icon('calendar', 'i-sm')}Дата проведения: ${dateRu(a.event_date)}</span>` : ''}<span class="subtle" style="font-size:12.5px">опубликовано ${fmtDate(dt(a.created_at))}</span></div>${a.can_edit ? `<button class="icon-btn" data-menu="${a.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div>
+        <h3>${esc(a.title)}</h3><p class="body">${esc(a.body)}</p><div class="subtle" style="font-size:12.5px">${esc(a.author)}</div></article>`).join('') || `<div class="card">${d.items.length ? empty('megaphone', 'Ничего не найдено', 'Измените фильтр или поисковый запрос') : annState.archive ? empty('megaphone', 'Архив пуст', 'Объявления попадают сюда на следующий день после даты проведения') : empty('megaphone', 'Объявлений нет', 'Новые объявления появятся здесь')}</div>`}</div>`;
     },
     mount(root, ctx, d) {
+      $$('[data-arch]', root).forEach((b) => b.addEventListener('click', () => { annState.archive = !!b.dataset.arch; annState.tag = 'Все'; refresh(); }));
       $$('[data-tag]', root).forEach((b) => b.addEventListener('click', () => { annState.tag = b.dataset.tag; refresh(); }));
       const qi = $('[data-q]', root); qi.addEventListener('input', A.debounce(() => { annState.q = qi.value; refresh().then(() => { const n = $('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250));
       $('[data-new]', root)?.addEventListener('click', () => editAnnouncement());
@@ -675,7 +679,7 @@
       body: `<form class="stack" data-f novalidate><div class="field"><label>Заголовок</label><input class="input" name="title" value="${esc(a?.title || '')}"></div>
         <div class="field"><label>Текст</label><textarea class="textarea" name="body" style="min-height:140px">${esc(a?.body || '')}</textarea></div>
         <div class="form-grid"><div class="field"><label>Рубрика</label><select class="select" name="tag">${tags.map((t) => `<option ${a?.tag === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="field"><label>Дата проведения <span class="subtle">(необязательно)</span></label><input class="input" type="date" name="event_date" value="${esc(a?.event_date || '')}"><span class="hint">После этой даты объявление удалится автоматически.</span></div>${a ? '' : scopeSelect()}
+        <div class="field"><label>Дата проведения <span class="subtle">(необязательно)</span></label><input class="input" type="date" name="event_date" value="${esc(a?.event_date || '')}"><span class="hint">После этой даты объявление само уйдёт в архив и будет храниться там год.</span></div>${a ? '' : scopeSelect()}
         <label class="check"><input type="checkbox" name="pinned" ${a?.pinned ? 'checked' : ''}> Закрепить вверху</label></div></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${a ? 'Сохранить' : 'Опубликовать'}</button>`,
       onMount: (m, close) => $('[data-save]', m).addEventListener('click', async () => {
@@ -699,7 +703,8 @@
       const past = d.items.filter((e) => dt(e.starts_at) <= now);
       const list = evState.tab === 'upcoming' ? up : past;
       return `${head('Мероприятия', 'План Профкома: собрания, обучение, праздники и спартакиада', d.can_create ? `<button class="btn btn-primary" data-new>${icon('plus')}Создать</button>` : '')}
-      <div class="segmented" style="margin-bottom:18px"><button class="${evState.tab === 'upcoming' ? 'active' : ''}" data-tab="upcoming">Предстоящие <span class="cnt">${up.length}</span></button><button class="${evState.tab === 'past' ? 'active' : ''}" data-tab="past">Прошедшие <span class="cnt">${past.length}</span></button></div>
+      <div class="segmented" style="margin-bottom:18px"><button class="${evState.tab === 'upcoming' ? 'active' : ''}" data-tab="upcoming">Предстоящие <span class="cnt">${up.length}</span></button><button class="${evState.tab === 'past' ? 'active' : ''}" data-tab="past">Архив <span class="cnt">${past.length}</span></button></div>
+      ${evState.tab === 'past' ? '<p class="hint" style="margin-bottom:14px">Прошедшие мероприятия хранятся здесь один год, затем удаляются.</p>' : ''}
       ${list.length ? `<div class="grid g-3">${list.map((e) => { const x = dt(e.starts_at); const pct = Math.min(100, Math.round((e.registered / e.capacity) * 100)); const isPast = x <= now; return `<article class="card event-card">
         <div class="row-between" style="align-items:flex-start"><div class="date-box"><span class="d">${x.getDate()}</span><span class="m">${MONTHS[x.getMonth()]}</span></div><div class="row" style="gap:6px"><span class="tag">${esc(e.category)}</span>${e.can_edit ? `<button class="icon-btn" data-menu="${e.id}" aria-label="Действия">${icon('more')}</button>` : ''}</div></div>
         <div><h3>${esc(e.title)}</h3>${e.description ? `<p class="muted mt-8" style="font-size:13px">${esc(e.description)}</p>` : ''}</div>

@@ -23,7 +23,7 @@ final class StructureController
             else $children = $z['territories'] ? Db::all('SELECT * FROM territories WHERE id IN (' . Db::in($z['territories']) . ') ORDER BY name', $z['territories']) : [];
             $orgs = (!$z['global'] && !$z['territories'] && $z['orgs'])
                 ? self::orgs('o.id IN (' . Db::in($z['orgs']) . ')', $z['orgs']) : [];
-            return ['node' => null, 'breadcrumbs' => [], 'children' => self::withCounts($children), 'organizations' => $orgs, 'can_manage' => Access::can($u, 'structure.manage') && $z['global']];
+            return ['node' => null, 'breadcrumbs' => [], 'children' => self::withCounts($children), 'organizations' => $orgs, 'can_manage' => Access::zones($u, 'structure.manage')['central']];
         }
         if (!Access::canTerritory($u, 'structure.view', $id)) throw new HttpError(404, 'Территория не найдена');
         $node = Db::one('SELECT * FROM territories WHERE id = ?', [$id]);
@@ -38,7 +38,9 @@ final class StructureController
             'children' => self::withCounts(Db::all('SELECT * FROM territories WHERE parent_id = ? ORDER BY name', [$id])),
             'organizations' => self::orgs('o.territory_id = ?', [$id]),
             'can_manage' => Access::canTerritory($u, 'structure.manage', $id),
-            'can_manage_orgs' => Access::canTerritory($u, 'organizations.manage', $id),
+            // в самом разделе «Филиалы» ППО не заводят — сначала добавляется филиал
+            'can_manage_orgs' => Access::canTerritory($u, 'organizations.manage', $id) && $node['kind'] !== 'branches',
+            'upper_name' => UnionOrgsController::upperForTerritory($id),
         ];
     }
 
@@ -72,7 +74,8 @@ final class StructureController
             if (!Access::canTerritory($u, 'structure.manage', $d['parent_id'])) throw new HttpError(403, 'Нет прав на изменение этой части структуры');
             $parent = Db::one('SELECT * FROM territories WHERE id = ?', [$d['parent_id']]);
         } else {
-            if (!Access::zones($u, 'structure.manage')['global']) throw new HttpError(403, 'Создавать регионы может только республиканский уровень');
+            if (!Access::zones($u, 'structure.manage')['central']) throw new HttpError(403, 'Создавать регионы может только ЦК');
+            if ($d['level'] !== 'region' || !in_array($d['kind'], ['oblast', 'city_republican'], true)) throw new HttpError(422, 'Регион — это область или город республиканского значения');
             $parent = null;
         }
         $id = Db::tx(function () use ($d, $parent) {
@@ -99,7 +102,11 @@ final class StructureController
     {
         $u = Auth::require($req);
         $id = $req->params['id'];
-        if (!Access::canTerritory($u, 'structure.manage', $id)) throw new HttpError(403, 'Нет прав на изменение этой части структуры');
+        $t = Db::one('SELECT parent_id, kind FROM territories WHERE id = ?', [$id]) ?? throw new HttpError(404, 'Уровень не найден');
+        $region = $t['parent_id'] === null && in_array($t['kind'], ['oblast', 'city_republican'], true);   // пустой регион удаляет ЦК
+        if ($t['parent_id'] === null && !$region) throw new HttpError(409, 'Этот раздел структуры не удаляется');
+        if (!($region ? Access::zones($u, 'structure.manage')['central'] : Access::canTerritory($u, 'structure.manage', $id))) throw new HttpError(403, 'Нет прав на изменение этой части структуры');
+        if (Db::value('SELECT COUNT(*) FROM union_orgs WHERE territory_id = ? AND is_active = 1', [$id])) throw new HttpError(409, 'У этого уровня есть страница профорганизации — удалить его нельзя');
         if (Db::value('SELECT COUNT(*) FROM territories WHERE parent_id = ?', [$id]) || Db::value('SELECT COUNT(*) FROM organizations WHERE territory_id = ?', [$id])) throw new HttpError(409, 'Удалить можно только пустой уровень без вложенных территорий и организаций');
         if (Db::value("SELECT COUNT(*) FROM user_roles WHERE scope_type = 'territory' AND scope_id = ?", [$id])) throw new HttpError(409, 'К этому уровню привязаны администраторы — сначала снимите их роли');
         Db::run('DELETE FROM territories WHERE id = ?', [$id]);
@@ -122,7 +129,7 @@ final class StructureController
         $rows = Db::all('SELECT o.id, o.name, o.short_name, o.bin, o.address, o.has_ppo, o.type_id, o.territory_id, ot.name AS type_name, t.name AS territory_name,
             (SELECT COUNT(*) FROM user_profiles p WHERE p.organization_id = o.id AND p.member_status = \'active\') AS members
             FROM organizations o JOIN territories t ON t.id = o.territory_id JOIN organization_types ot ON ot.id = o.type_id
-            WHERE ' . implode(' AND ', $where) . ' ORDER BY o.name LIMIT 500', $p);
+            WHERE ' . implode(' AND ', $where) . ' ORDER BY o.name LIMIT 2000', $p);
         return ['items' => array_map(static fn($r) => array_merge($r, ['id' => (int) $r['id'], 'members' => (int) $r['members']]), $rows)];
     }
 
@@ -137,8 +144,9 @@ final class StructureController
         $stats = Db::all('SELECT member_status, COUNT(*) AS n FROM user_profiles WHERE organization_id = ? GROUP BY member_status', [$id]);
         $byCat = Db::all("SELECT pc.name_ru AS category, COUNT(*) AS n FROM user_profiles p JOIN positions pos ON pos.id = p.position_id JOIN position_categories pc ON pc.id = pos.category_id
             WHERE p.organization_id = ? AND p.member_status = 'active' GROUP BY pc.name_ru ORDER BY n DESC", [$id]);
+        $o['upper_name'] = UnionOrgsController::upperForTerritory((int) $o['territory_id']);
         return ['organization' => $o, 'admins' => $admins, 'stats' => $stats, 'by_category' => $byCat,
-            'can_manage' => Access::canOrg($u, 'organizations.manage', $id), 'can_assign' => Access::canOrg($u, 'roles.assign', $id),
+            'can_manage' => Access::canOrg($u, 'organizations.manage', $id), 'can_assign' => Access::canOrg($u, 'roles.assign', $id) && Access::levelIn($u, 'organization', (int) $id) >= 0,
             'can_set_director' => Access::canOrg($u, 'organizations.manage', $id) || Access::canOrg($u, 'members.manage', $id)];
     }
 
@@ -318,7 +326,9 @@ final class StructureController
         if ($d['email'] !== null && !filter_var($d['email'], FILTER_VALIDATE_EMAIL)) throw new HttpError(422, 'Некорректный email', ['email' => 'Неверный формат']);
         if ($d['bin'] !== null && !preg_match('/^\d{12}$/', $d['bin'])) throw new HttpError(422, 'БИН должен состоять из 12 цифр', ['bin' => 'Неверный формат']);
         if (!Db::value('SELECT id FROM organization_types WHERE id = ?', [$d['type_id']])) throw new HttpError(422, 'Выберите вид организации из справочника');
-        if (!Db::value('SELECT id FROM territories WHERE id = ?', [$d['territory_id']])) throw new HttpError(422, 'Территория не найдена');
+        $kind = Db::value('SELECT kind FROM territories WHERE id = ?', [$d['territory_id']]);
+        if (!$kind) throw new HttpError(422, 'Территория не найдена');
+        if ($kind === 'branches') throw new HttpError(422, 'Сначала добавьте филиал, затем ППО в нём');
         return $d;
     }
 }

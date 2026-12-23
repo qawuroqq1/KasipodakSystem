@@ -25,12 +25,16 @@ final class UnionOrgsController
     public static function upperName(array $o): string
     {
         if ($o['level'] === 'central') return 'Федерация профсоюзов Республики Казахстан';
-        if ($o['level'] !== 'oblast' && $o['territory_id']) {
-            $path = (string) Db::value('SELECT path FROM territories WHERE id = ?', [$o['territory_id']]);
-            foreach (array_reverse(array_filter(explode('/', $path))) as $tid) {
-                if ((int) $tid === (int) $o['territory_id']) continue;
-                if ($n = Db::value('SELECT COALESCE(short_name, name) FROM union_orgs WHERE territory_id = ? AND is_active = 1', [(int) $tid])) return (string) $n;
-            }
+        return self::upperForTerritory((int) $o['territory_id'], false);
+    }
+
+    /** Вышестоящая организация для ППО или новой профорганизации на этой территории: Райком → Горком/Обком → ЦК (поправки 22.12). */
+    public static function upperForTerritory(int $territoryId, bool $self = true): string
+    {
+        $path = (string) Db::value('SELECT path FROM territories WHERE id = ?', [$territoryId]);
+        foreach (array_reverse(array_map('intval', array_filter(explode('/', $path)))) as $tid) {
+            if (!$self && $tid === $territoryId) continue;
+            if ($n = Db::value('SELECT COALESCE(short_name, name) FROM union_orgs WHERE territory_id = ? AND is_active = 1', [$tid])) return (string) $n;
         }
         return (string) (Db::value("SELECT COALESCE(short_name, name) FROM union_orgs WHERE level = 'central' AND is_active = 1") ?: 'ЦК Профсоюза');
     }
@@ -47,15 +51,33 @@ final class UnionOrgsController
             'logo_v' => $o['logo_path'] ? substr(md5((string) $o['logo_path']), 0, 8) : null];
     }
 
-    /** Кто управляет страницей: её Админ-1, ЦК (вся республика) или Админ-1 вышестоящей организации в пределах своей зоны. */
+    /** Кто меняет страницу: её Админ-1 или Админ-1 вышестоящей организации в пределах своей зоны. ЦК страницы членских организаций не меняет (поправки 22.12). */
     private static function canManage(array $u, array $o): bool
     {
         if ($u['union_org_id'] === (int) $o['id']) return Access::can($u, 'organizations.manage');
-        if (Access::can($u, 'structure.manage') && array_filter($u['roles'], static fn($r) => $r['scope_type'] === 'global')) return true;
-        if (!$o['territory_id']) return false;
+        if (!$o['territory_id']) return self::isCentral($u);
         $own = $u['union_org_id'] ? Db::value('SELECT territory_id FROM union_orgs WHERE id = ?', [$u['union_org_id']]) : null;
         if ($own && (int) $own === (int) $o['territory_id']) return false;   // равный уровень — не управляет
         return Access::canTerritory($u, 'organizations.manage', (int) $o['territory_id']);
+    }
+
+    private static function isCentral(array $u): bool { return Access::zones($u, 'structure.manage')['central']; }
+
+    /** ЦК создаёт страницы своих членских организаций (Обкомов и Горкомов республиканского значения). */
+    private static function canCreate(array $u, array $t): bool
+    {
+        if (self::isCentral($u)) return $t['level'] === 'region' && in_array($t['kind'], ['oblast', 'city_republican'], true);
+        return self::canManage($u, ['id' => 0, 'territory_id' => (int) $t['id']]);
+    }
+
+    /** Завести вход может и ЦК (первый вход Админ-1 / Админ-2 членской организации), изменить готовый — нет. */
+    private static function canIssue(array $u, array $o): bool { return self::canManage($u, $o) || (self::isCentral($u) && $o['level'] === 'oblast'); }
+
+    /** Права текущего пользователя на страницу — для интерфейса. */
+    private static function rights(array $u, array $o): array
+    {
+        $issue = self::canIssue($u, $o);
+        return ['can_manage' => self::canManage($u, $o), 'can_issue' => $issue, 'accounts' => $issue ? self::accounts((int) $o['id']) : []];
     }
 
     private static function find(int $id): array
@@ -77,7 +99,7 @@ final class UnionOrgsController
         if ($req->q('central')) $rows = Db::all("SELECT * FROM union_orgs WHERE level = 'central' AND is_active = 1");
         elseif ($tid = $req->q('territory_id')) $rows = Db::all('SELECT * FROM union_orgs WHERE territory_id = ? AND is_active = 1', [(int) $tid]);
         else $rows = Db::all('SELECT * FROM union_orgs WHERE is_active = 1 ORDER BY level, name');
-        return ['items' => array_map(static fn($o) => self::shape($o) + ['can_manage' => self::canManage($u, $o), 'accounts' => self::canManage($u, $o) ? self::accounts((int) $o['id']) : []], $rows)];
+        return ['items' => array_map(static fn($o) => self::shape($o) + self::rights($u, $o), $rows)];
     }
 
     public static function show(Request $req): array
@@ -85,8 +107,7 @@ final class UnionOrgsController
         $u = Auth::require($req);
         $o = self::find((int) $req->params['id']);
         if ($u['union_org_id'] !== (int) $o['id'] && !Access::can($u, 'structure.view')) throw new HttpError(403, 'Недостаточно прав');
-        $can = self::canManage($u, $o);
-        return ['item' => self::shape($o) + ['can_manage' => $can, 'accounts' => $can ? self::accounts((int) $o['id']) : []]];
+        return ['item' => self::shape($o) + self::rights($u, $o)];
     }
 
     private static function validate(array $in, bool $create): array
@@ -110,8 +131,7 @@ final class UnionOrgsController
         $t = Db::one('SELECT id, level, kind, parent_id FROM territories WHERE id = ?', [$tid]) ?? throw new HttpError(422, 'Территория не найдена');
         if (Db::value('SELECT id FROM union_orgs WHERE territory_id = ? AND is_active = 1', [$tid])) throw new HttpError(409, 'У этой территории уже есть страница профорганизации');
         $level = $t['level'] === 'region' ? 'oblast' : ($t['level'] === 'district' ? 'district' : 'city');
-        $probe = ['id' => 0, 'territory_id' => $tid];
-        if (!self::canManage($u, $probe)) throw new HttpError(403, 'Нельзя создавать профорганизации вне своей зоны');
+        if (!self::canCreate($u, $t)) throw new HttpError(403, 'Нельзя создавать профорганизации вне своей зоны');
         $d = self::validate($req->body, true);
         $id = Db::insert('union_orgs', $d + ['level' => $level, 'territory_id' => $tid, 'created_at' => Db::now(), 'updated_at' => Db::now()]);
         Audit::log($u['id'], 'union_org.create', 'union_org', $id, ['name' => $d['name']], $req->ip);
@@ -172,7 +192,7 @@ final class UnionOrgsController
     {
         $u = Auth::require($req);
         $o = self::find((int) $req->params['id']);
-        if (!self::canManage($u, $o)) throw new HttpError(403, 'Недостаточно прав');
+        if (!self::canIssue($u, $o)) throw new HttpError(403, 'Недостаточно прав');
         $slot = (int) $req->input('slot');
         if (!in_array($slot, [1, 2], true)) throw new HttpError(422, 'Укажите, какой вход: Админ-1 или Админ-2');
         if ($u['union_org_id'] === (int) $o['id'] && $slot === 1) throw new HttpError(403, 'Свой вход Админ-1 меняется в разделе «Безопасность»');
@@ -186,6 +206,7 @@ final class UnionOrgsController
         // для Горкома города республиканского значения зона — сам город (как у прежних админов Горкома)
         if ($scopeId && ($city = Db::value("SELECT id FROM territories WHERE parent_id = ? AND level = 'city' AND kind = 'city_republican'", [$scopeId]))) $scopeId = (int) $city;
         $existing = array_values(array_filter(self::accounts((int) $o['id']), static fn($a) => $a['slot'] === $slot))[0] ?? null;
+        if ($existing && !self::canManage($u, $o)) throw new HttpError(403, 'Вход уже создан: логин и пароль меняет сама организация');
         if (Db::value('SELECT id FROM users WHERE email = ? AND id <> ?', [$d['email'], $existing['id'] ?? 0])) throw new HttpError(409, 'Этот email уже используется', ['email' => 'Занят']);
         if (Db::value('SELECT id FROM users WHERE phone = ? AND id <> ?', [$d['phone'], $existing['id'] ?? 0])) throw new HttpError(409, 'Этот телефон уже используется', ['phone' => 'Занят']);
         if (!$existing || $pw !== '') { if ($p = Auth::passwordProblem($pw)) throw new HttpError(422, $p, ['password' => $p]); }
@@ -214,12 +235,14 @@ final class UnionOrgsController
     {
         $u = Auth::require($req);
         if (!Access::can($u, 'structure.view') && !Access::can($u, 'analytics.view')) throw new HttpError(403, 'Недостаточно прав');
+        $ppoRoot = (string) Db::value("SELECT path FROM territories WHERE parent_id IS NULL AND kind = 'central_ppo'");
         $branchRoot = (int) Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND kind = 'branches'");
         return [
             'oblast_orgs' => (int) Db::value("SELECT COUNT(*) FROM union_orgs WHERE level = 'oblast' AND is_active = 1"),
             'district_orgs' => (int) Db::value("SELECT COUNT(*) FROM union_orgs WHERE level IN ('city', 'district') AND is_active = 1"),
             'primary_orgs' => (int) Db::value('SELECT COUNT(*) FROM organizations WHERE is_active = 1'),
             'branches' => $branchRoot ? (int) Db::value('SELECT COUNT(*) FROM territories WHERE parent_id = ?', [$branchRoot]) : 0,
+            'central_ppo' => $ppoRoot ? (int) Db::value('SELECT COUNT(*) FROM organizations o JOIN territories t ON t.id = o.territory_id WHERE o.is_active = 1 AND t.path LIKE ?', [$ppoRoot . '%']) : 0,
             'members' => (int) Db::value("SELECT COUNT(*) FROM user_profiles WHERE member_status = 'active'"),
         ];
     }

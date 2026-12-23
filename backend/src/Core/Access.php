@@ -21,16 +21,29 @@ final class Access
         if (!self::can($user, $perm)) throw new HttpError(403, 'Недостаточно прав');
     }
 
+    /**
+     * Права ЦК на изменение чужих организаций ограничены (поправки 22.12): ЦК ведёт только свои филиалы и свои ППО,
+     * всё остальное — за членскими организациями (Обкомами и Горкомами). Смотреть ЦК может по-прежнему всё.
+     */
+    private const CENTRAL_OWN_ONLY = ['structure.manage', 'organizations.manage'];
+
+    /** Пути разделов ЦК: «Филиалы» и «Первичные профсоюзные организации». */
+    public static function centralPaths(): array
+    {
+        return array_column(Db::all("SELECT path FROM territories WHERE parent_id IS NULL AND kind IN ('branches', 'central_ppo')"), 'path');
+    }
+
     /** Зоны, в которых у пользователя есть право $perm. */
     public static function zones(array $user, string $perm): array
     {
-        $z = ['global' => false, 'paths' => [], 'orgs' => [], 'territories' => []];
+        $z = ['global' => false, 'central' => false, 'paths' => [], 'orgs' => [], 'territories' => []];
         foreach ($user['roles'] as $r) {
             if (!in_array($perm, $r['permissions'], true)) continue;
             if ($r['scope_type'] === 'global') $z['global'] = true;
             elseif ($r['scope_type'] === 'territory' && $r['territory_path']) { $z['paths'][] = $r['territory_path']; $z['territories'][] = $r['scope_id']; }
             elseif ($r['scope_type'] === 'organization' && $r['scope_id']) $z['orgs'][] = $r['scope_id'];
         }
+        if ($z['global'] && in_array($perm, self::CENTRAL_OWN_ONLY, true)) { $z['global'] = false; $z['central'] = true; $z['paths'] = array_merge($z['paths'], self::centralPaths()); }
         return $z;
     }
 
@@ -95,7 +108,8 @@ final class Access
         foreach ($user['roles'] as $r) {
             if (!in_array('roles.assign', $r['permissions'], true)) continue;
             $covers = match ($r['scope_type']) {
-                'global' => true,
+                // председателей ППО назначает её Горком (Обком); ЦК — только в своих филиалах и ППО (поправки 22.12)
+                'global' => $type !== 'organization' || self::canOrg($user, 'organizations.manage', $id),
                 'territory' => $type === 'global' ? false : ($type === 'territory' ? self::pathCovers($r['territory_path'], 'territory', $id) : self::pathCovers($r['territory_path'], 'organization', $id)),
                 'organization' => $type === 'organization' && $r['scope_id'] === $id,
                 default => false,
