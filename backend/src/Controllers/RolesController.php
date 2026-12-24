@@ -69,8 +69,12 @@ final class RolesController
         if (Db::value('SELECT id FROM user_roles WHERE user_id = ? AND role_id = ? AND scope_type = ? AND ' . ($d['scope_id'] === null ? 'scope_id IS NULL' : 'scope_id = ?'),
             array_merge([$d['user_id'], $role['id'], $d['scope_type']], $d['scope_id'] === null ? [] : [$d['scope_id']]))) throw new HttpError(409, 'Эта роль уже назначена');
 
+        $target2fa = ['id' => $d['user_id'], 'union_org_id' => Db::value('SELECT union_org_id FROM users WHERE id = ?', [$d['user_id']])];
+        $before = TwoFactorController::required($target2fa);
         $id = Db::insert('user_roles', ['user_id' => $d['user_id'], 'role_id' => (int) $role['id'], 'scope_type' => $d['scope_type'], 'scope_id' => $d['scope_id'], 'granted_by' => $u['id'], 'created_at' => Db::now()]);
         Notify::user($d['user_id'], 'Вам назначена роль «' . $role['name'] . '» (' . self::scopeName($d['scope_type'], $d['scope_id']) . ')', '#/dashboard', 'shield');
+        // новая должность требует код при входе — прежние сеансы, открытые только по паролю, закрываются
+        if (!$before && TwoFactorController::required($target2fa)) Auth::revokeAll($d['user_id']);
         Audit::log($u['id'], 'role.assign', 'user', $d['user_id'], ['role' => $role['code'], 'scope_type' => $d['scope_type'], 'scope_id' => $d['scope_id']], $req->ip);
         return ['id' => $id];
     }

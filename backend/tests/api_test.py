@@ -818,8 +818,12 @@ def t_flow():
     call('POST', '/members', {'last_name': 'Потокова', 'first_name': 'Мария', 'birth_date': '1980-02-02', 'email': chair_mail, 'phone': '+77017770001', 'organization_id': S['B'],
         'position_id': next(p['id'] for p in S['ref']['positions'] if p['name'] == 'Учитель математики'), 'union_joined_at': '2010-01-01'}, city, expect=200)
     cu = call('GET', '/admin/users?q=' + chair_mail, token=root, expect=200)[1]['items'][0]
+    pw = call('POST', f'/admin/users/{cu["id"]}/password', {}, root, expect=200)[1]['temp_password']
+    old = call('POST', '/auth/login', {'login': chair_mail, 'password': pw, 'stay': True}, expect=200)[1]['token']      # пока обычный член — без кода
     call('POST', '/role-assignments', {'user_id': cu['id'], 'role': 'ppo_admin', 'scope_type': 'organization', 'scope_id': S['B']}, city, expect=200)
-    chair = login(chair_mail, call('POST', f'/admin/users/{cu["id"]}/password', {}, root, expect=200)[1]['temp_password'])
+    assert call('GET', '/auth/me', token=old)[0] == 401, 'назначен председателем — вход без кода закрылся'
+    assert call('POST', '/auth/login', {'login': chair_mail, 'password': pw}, expect=200)[1]['step'] == 'mail'
+    chair = login(chair_mail, pw)
     tok = reg('flow@test.kz', '+77017770002', S['B'], 'Сквозной', 'Тест')['token']
     uid = call('GET', '/auth/me', token=tok, expect=200)[1]['user']['id']
     assert any('Сквозной' in n['text'] for n in call('GET', '/notifications', token=chair, expect=200)[1]['items']), 'Профком получил уведомление о заявлении'
