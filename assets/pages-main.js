@@ -193,7 +193,7 @@
         <div class="field"><label>${r.step === 'enroll' ? 'Введите код, который показало приложение' : 'Код'}</label>${codeInput}</div>
         <label class="check"><input type="checkbox" name="remember" ${stay ? 'checked' : ''}> Не спрашивать код на этом компьютере 30 дней</label>
         <button class="btn btn-primary btn-lg btn-block" type="submit">Войти</button>
-        ${r.step === 'mail' ? '<button class="btn btn-block" type="button" data-mail>Отправить письмо ещё раз</button>' : r.can_mail ? '<button class="btn btn-block" type="button" data-mail>Телефона нет под рукой — прислать код на почту</button>' : ''}
+        ${r.step === 'mail' ? '<button class="btn btn-block" type="button" data-mail>Отправить письмо ещё раз</button>' : r.can_mail ? '<button class="btn btn-block btn-wrap" type="button" data-mail>Телефона нет под рукой — прислать код на почту</button>' : ''}
         ${API.demo ? '<button class="btn btn-ghost btn-block" type="button" data-demo-reset>Демо: нет кода — сбросить демо</button>' : r.step === 'totp' && !r.can_mail ? '<p class="hint">Потеряли телефон? Обратитесь к администратору системы.</p>' : ''}
       </form>`);
     const form = $('[data-code]', root);

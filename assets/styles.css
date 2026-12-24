@@ -1061,3 +1061,5 @@ details.hint summary { cursor: pointer; }
 .ticket-ceo .ticket-holo { mix-blend-mode: soft-light; opacity: .16; }
 .ticket-ceo .ticket-shine { opacity: .55; }
 .ticket-ceo .ticket-label { letter-spacing: .02em; white-space: nowrap; }
+
+@media (max-width: 640px) { .kv[style*="auto 1fr"] { column-gap: 16px; } .kv[style*="auto 1fr"] dt { margin-top: 0; } .kv[style*="auto 1fr"] { row-gap: 8px; } }
