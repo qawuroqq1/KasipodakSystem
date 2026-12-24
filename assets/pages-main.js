@@ -214,7 +214,7 @@
     const mail = !t.enabled && t.required && t.mail;
     return `<div class="tfa ${t.enabled ? 'on' : ''}"><span class="tfa-ico">${icon(t.enabled ? 'shield' : 'lock')}</span>
       <div class="tfa-text"><div class="tfa-title">Вход с кодом <span class="tfa-state">${t.enabled ? 'Включён' : mail ? 'Код на почту' : 'Выключен'}</span></div>
-        <p>${t.enabled ? 'При входе нужен код из Google Authenticator.' : t.required ? 'Код приходит на почту. Приложение на телефоне надёжнее и работает без интернета.' : 'Кроме пароля понадобится код с телефона: чужой не войдёт, даже если узнает пароль.'}</p></div>
+        <p>${t.enabled ? 'При входе нужен код из Google Authenticator.' : t.required ? 'Код приходит на почту. Приложение на телефоне надёжнее и работает без интернета.' : 'Кроме пароля понадобится код с телефона: чужой не войдёт, даже если узнает пароль.'}</p>${t.required ? '' : `<button class="tfa-video" type="button" data-act="video" data-video="vhod-s-kodom">${icon('play', 'i-sm')}Смотреть, как подключить</button>`}</div>
       <div class="tfa-act">${t.enabled && !t.required ? '<button class="btn btn-lg" type="button" data-tfa-off>Выключить</button>' : ''}<button class="btn btn-lg tfa-go" type="button" data-tfa-on>${t.enabled ? 'Сменить телефон' : 'Подключить'}</button></div></div>`;
   }
   function twoFactorMount(root) {
@@ -245,7 +245,8 @@
         </form>
         ${API.demo ? `<div class="divider">демо-аккаунты · пароль ${esc(window.KSDemo.password)}</div><div class="stack" style="gap:8px">${window.KSDemo.accounts.map(([email, role, desc]) => `<button class="demo-acc" data-demo="${esc(email)}"><span class="ico-box accent">${icon(role.includes('Финанс') ? 'coins' : role.includes('ЦК') ? 'map' : role.includes('Горком') ? 'building' : role.includes('ППО') ? 'shield' : 'user')}</span><div class="grow"><b>${esc(role)}</b><div class="subtle" style="font-size:12.5px">${esc(desc)}</div></div>${icon('arrow-right', 'subtle')}</button>`).join('')}</div>` : ''}
         <div class="divider">нет аккаунта?</div>
-        <a class="btn btn-lg btn-block" href="#/register">${icon('user-plus')}Регистрация члена Профсоюза</a>`);
+        <a class="btn btn-lg btn-block" href="#/register">${icon('user-plus')}Регистрация члена Профсоюза</a>
+        <button class="btn btn-ghost btn-block" type="button" data-act="video">${icon('play')}Как пользоваться: видео</button>`);
       const form = $('[data-form]', root);
       const submit = async (login, password) => {
         const btn = $('button[type=submit]', form); busy(btn, true);

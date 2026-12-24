@@ -55,6 +55,7 @@
     clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     'check-circle': '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
     alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+    play: '<circle cx="12" cy="12" r="10"/><path d="M10 8.5l6 3.5-6 3.5z"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     logo: '<path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z"/><path d="M8.5 12.5 11 15l4.5-5"/>',
     building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
@@ -607,7 +608,7 @@
         ${navModel().map((g) => `<div class="nav-label">${esc(g.label)}</div>${g.items.map((it) => `<a class="nav-item ${route === it.id ? 'active' : ''}" href="#/${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`).join('')}${g.logout ? `<a class="nav-item nav-logout" href="#" data-act="logout">${icon('logout')}<span>Выйти</span></a>` : ''}`).join('')}
       </nav>
       <div class="sidebar-foot">
-        ${can('members.manage') || can('roles.assign') || u.union_org ? '' : `<a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
+        ${can('members.manage') || can('roles.assign') || u.union_org ? '' : `<a class="nav-item" href="#" data-act="video">${icon('play')}<span>Как пользоваться</span></a><a class="nav-item" href="#" data-act="contact">${icon('phone')}<span>Связаться с Профкомом</span></a>`}
         <a class="user-chip" href="#/profile">${avatar(u)}<div class="meta"><div class="name">${esc(chipName)}</div><div class="role">${esc(roleLabel(u))}</div></div></a>
       </div>`;
   }
@@ -740,6 +741,19 @@
     API.token.set(null); state.user = null; state.notifs = []; state.unread = 0; currentRoute = null;
     location.hash = '#/login'; render();
   }
+  /** Видеоинструкции для члена профсоюза. Файл загружается, только когда человек открыл окно. */
+  const VIDEOS = [['kak-polzovatsya', 'Как пользоваться', '1:45'], ['vhod-s-kodom', 'Вход с кодом', '1:25']];
+  function openVideos(first) {
+    const src = (k, ext) => `assets/video/${k}.${ext}?v=1`;
+    openModal({ title: 'Видеоинструкции', wide: true,
+      body: `<div class="segmented video-tabs">${VIDEOS.map(([k, t, d]) => `<button type="button" data-v="${k}">${esc(t)} <span class="subtle num">${d}</span></button>`).join('')}</div><video class="guide-video" controls playsinline preload="none"></video>`,
+      onMount: (m) => {
+        const v = m.querySelector('video');
+        const open = (k) => { m.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('active', b.dataset.v === k)); v.poster = src(k, 'jpg'); v.src = src(k, 'mp4'); const p = v.play(); if (p) p.catch(() => {}); };
+        m.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => open(b.dataset.v)));
+        open(VIDEOS.some(([k]) => k === first) ? first : VIDEOS[0][0]);
+      } });
+  }
   function openContact() {
     const u = state.user; const committee = (u.organization && u.organization.committee) || [];
     const c = (window.KS_CONFIG && window.KS_CONFIG.contact) || {};
@@ -803,6 +817,7 @@
     else if (act === 'open-sidebar') openSidebar();
     else if (act === 'logout') { e.preventDefault(); logout(); }
     else if (act === 'contact') { e.preventDefault(); openContact(); }
+    else if (act === 'video') { e.preventDefault(); openVideos(a.dataset.video); }
     else if (act === 'retry') refresh();
     else if (act === 'demo-reset') { confirmDialog({ title: 'Сбросить демо-данные?', text: 'Все изменения в демо-режиме будут удалены, вы выйдете из системы.', okText: 'Сбросить', danger: true }).then((ok) => { if (ok) { window.KSDemo.reset(); API.token.set(null); state.user = null; location.hash = '#/login'; render(); } }); }
   });
