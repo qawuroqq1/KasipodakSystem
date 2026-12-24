@@ -222,8 +222,10 @@ DB_DRIVER=sqlite DB_DATABASE=dev.sqlite php -S 127.0.0.1:8080 backend/dev-server
 **Почта.** Без неё не приходят письма «Забыли пароль?» и коды. Нужен ящик и команда на сервере:
 `bash /var/www/kasipodak/deploy/pochta.sh`
 
-Проще всего ящик на `bilimkasipodaq.kz`: почта этого домена уже есть на Hoster.kz. Кабинет Hoster.kz → хостинг → Почта → создать ящик.
-Сервер `mail.bilimkasipodaq.kz`, порт 465. Если скрипт сообщит о сертификате, укажите имя сервера хостинга из кабинета (вида `pkz22.hoster.kz`).
+Ящик `no-reply@eskasipodaq.kz` создан в Plesk хостинга (сервер `pkz21.hoster.kz`, порт 465). SPF и DKIM прописаны в DNS домена.
+
+**Аппарат Горкома.** `php bin/staff.php --reserve` придерживает профбилеты 000001–000007, `php bin/staff.php < sotrudniki.csv` вносит людей.
+Сменить email для входа: `php bin/set-login.php --from=старый --to=новый`.
 
 **Скачивание приложения.** При подключении телефона первый QR-код ведёт на `/app.html`: страница открывает Google Play или App Store.
 
