@@ -185,13 +185,13 @@
     $('[data-pair-next]', box).addEventListener('click', () => go('key')); $('[data-pair-back]', box).addEventListener('click', () => go('app')); go('app');
   }
   const codeInput = `<input class="input num code-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" required>`;
-  function codeStep(root, login, r) {
+  function codeStep(root, login, r, stay) {
     const by = { totp: ['Код из приложения', 'Откройте Google Authenticator на телефоне и введите 6 цифр для Kasipodak.'], mail: ['Код из письма', `Мы отправили 6 цифр на ${esc(r.to || '')}. Письмо приходит за минуту, проверьте и «Спам».`], enroll: ['Подключите телефон', 'Для вашей роли вход защищён кодом. Это делается один раз.'] }[r.step];
     root.innerHTML = authShell(`<div><a href="#/login" class="link-sm" data-again>${icon('chevron-left', 'i-sm')} Войти заново</a><h2 class="mt-8">${by[0]}</h2><p class="muted mt-8" data-lead>${by[1]}</p></div>
       ${r.step === 'enroll' ? pairBlock(r) : ''}
       <form class="stack" data-code novalidate>
         <div class="field"><label>${r.step === 'enroll' ? 'Введите код, который показало приложение' : 'Код'}</label>${codeInput}</div>
-        <label class="check"><input type="checkbox" name="remember"> Не спрашивать на этом компьютере 30 дней</label>
+        <label class="check"><input type="checkbox" name="remember" ${stay ? 'checked' : ''}> Не спрашивать код на этом компьютере 30 дней</label>
         <button class="btn btn-primary btn-lg btn-block" type="submit">Войти</button>
         ${r.step === 'mail' ? '<button class="btn btn-block" type="button" data-mail>Отправить письмо ещё раз</button>' : r.can_mail ? '<button class="btn btn-block" type="button" data-mail>Телефона нет под рукой — прислать код на почту</button>' : ''}
         ${API.demo ? '<button class="btn btn-ghost btn-block" type="button" data-demo-reset>Демо: нет кода — сбросить демо</button>' : r.step === 'totp' && !r.can_mail ? '<p class="hint">Потеряли телефон? Обратитесь к администратору системы.</p>' : ''}
@@ -203,7 +203,7 @@
     $('[data-mail]', root)?.addEventListener('click', async (e) => { busy(e.currentTarget, true); try { const x = await API.post('/auth/login/mail', { ticket: r.ticket }); $('[data-lead]', root).textContent = 'Код отправлен на ' + x.to + '. Действует 10 минут.'; form.code.value = ''; form.code.focus(); toast('Письмо отправлено'); } catch (err) { toast(errMsg(err), 'alert'); } finally { busy(e.target.closest('button'), false); } });
     const send = async () => {
       const btn = $('button[type=submit]', form); if (btn.disabled) return; busy(btn, true);
-      try { const x = await API.post('/auth/login/code', { ticket: r.ticket, code: form.code.value, remember: form.remember.checked }); if (x.device) devices.set(login, x.device); await enter(x); }
+      try { const x = await API.post('/auth/login/code', { ticket: r.ticket, code: form.code.value, remember: form.remember.checked, stay }); if (x.device) devices.set(login, x.device); await enter(x); }
       catch (err) { if (err.status === 410 || err.status === 429) { toast(errMsg(err), 'alert'); pages['public:login'].mount(root); return; } form.code.value = ''; showErrors(form, err); form.code.focus(); } finally { busy(btn, false); }
     };
     form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
@@ -240,6 +240,7 @@
         <form class="stack" data-form novalidate>
           <div class="field"><label for="l-login">Email или телефон</label><input id="l-login" class="input" name="login" autocomplete="username" required></div>
           <div class="field"><div class="row-between"><label for="l-pw">Пароль</label><a href="#/forgot" class="link-sm">Забыли пароль?</a></div><input id="l-pw" class="input" type="password" name="password" autocomplete="current-password" required></div>
+          <div><label class="check"><input type="checkbox" name="stay"> Не выходить из системы 30 дней</label><p class="hint" style="margin-top:4px;padding-left:24px">Не отмечайте на чужом или общем компьютере</p></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit">Войти</button>
         </form>
         ${API.demo ? `<div class="divider">демо-аккаунты · пароль ${esc(window.KSDemo.password)}</div><div class="stack" style="gap:8px">${window.KSDemo.accounts.map(([email, role, desc]) => `<button class="demo-acc" data-demo="${esc(email)}"><span class="ico-box accent">${icon(role.includes('Финанс') ? 'coins' : role.includes('ЦК') ? 'map' : role.includes('Горком') ? 'building' : role.includes('ППО') ? 'shield' : 'user')}</span><div class="grow"><b>${esc(role)}</b><div class="subtle" style="font-size:12.5px">${esc(desc)}</div></div>${icon('arrow-right', 'subtle')}</button>`).join('')}</div>` : ''}
@@ -248,7 +249,7 @@
       const form = $('[data-form]', root);
       const submit = async (login, password) => {
         const btn = $('button[type=submit]', form); busy(btn, true);
-        try { const r = await API.post('/auth/login', { login, password, device: devices.get(login) }); if (r.step) codeStep(root, login, r); else await enter(r); }
+        try { const r = await API.post('/auth/login', { login, password, stay: form.stay.checked, device: devices.get(login) }); if (r.step) codeStep(root, login, r, form.stay.checked); else await enter(r); }
         catch (e) { showErrors(form, e); } finally { busy(btn, false); }
       };
       form.addEventListener('submit', (e) => { e.preventDefault(); submit(form.login.value.trim(), form.password.value); });

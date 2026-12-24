@@ -93,7 +93,7 @@ final class AuthController
     {
         Db::update('users', ['failed_logins' => 0, 'locked_until' => null, 'last_login_at' => Db::now()], 'id = ?', [$u['id']]);
         Audit::log((int) $u['id'], 'auth.login', 'user', (int) $u['id'], $code ? ['code' => $code] : [], $req->ip);
-        return ['token' => Auth::issue((int) $u['id'], $req), 'user' => self::publicUser(Auth::load((int) $u['id']))];
+        return ['token' => Auth::issue((int) $u['id'], $req, (bool) $req->input('stay')), 'user' => self::publicUser(Auth::load((int) $u['id']))];
     }
 
     public static function logout(Request $req): array

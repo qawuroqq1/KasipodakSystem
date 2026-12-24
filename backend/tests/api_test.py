@@ -3,7 +3,7 @@
 Интеграционные тесты API KasipodakSystem.
 Запуск: backend/tests/run.sh — поднимает PHP-сервер на SQLite, применяет миграции и прогоняет сценарии.
 """
-import base64, hashlib, hmac, struct, time
+import base64, hashlib, hmac, struct, subprocess, time
 import re, json, os, re, sys, uuid, urllib.parse, urllib.request, urllib.error
 
 BASE = os.environ.get('KS_API', 'http://127.0.0.1:8099/api')
@@ -718,6 +718,35 @@ def t_two_factor():
     assert call('POST', '/auth/login', {'login': 'apparat@test.kz', 'password': 'Apparat456'}, expect=200)[1]['step'] == 'mail'
 check('24.12: вход с кодом — почта, Authenticator, запоминание компьютера, блокировка, повтор кода, смена пароля', t_two_factor)
 
+
+def session_hours(token, shift=0):
+    """Сколько часов осталось сеансу; shift — состарить его на столько часов (как будто человек вошёл раньше)."""
+    php = """require 'src/bootstrap.php'; use KS\\Core\\Db; $h = hash('sha256', $argv[1]); $s = Db::one('SELECT * FROM sessions WHERE token_hash = ?', [$h]); $k = (int) $argv[2] * 3600;
+        if ($k) { $o = static fn($d) => date('Y-m-d H:i:s', strtotime($d) - $k); Db::update('sessions', ['created_at' => $o($s['created_at']), 'last_seen_at' => $o($s['last_seen_at']), 'expires_at' => $o($s['expires_at'])], 'token_hash = ?', [$h]); $s = Db::one('SELECT * FROM sessions WHERE token_hash = ?', [$h]); }
+        echo round((strtotime($s['expires_at']) - time()) / 3600);"""
+    return int(subprocess.run(['php', '-r', php, token, str(shift)], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), capture_output=True, text=True, check=True).stdout)
+
+def t_stay():
+    enter = lambda **k: call('POST', '/auth/login', {'login': 'm4@test.kz', 'password': 'Secret123', **k}, expect=200)[1]['token']
+    alive = lambda t: call('GET', '/auth/me', token=t)[0] == 200
+    # без отметки: 12 часов бездействия
+    t = enter()
+    assert session_hours(t) == 12
+    session_hours(t, 11); assert alive(t) and session_hours(t) == 12, 'пока человек работает, сеанс продлевается'
+    session_hours(t, 13); assert not alive(t)
+    # «Не выходить из системы»: 30 дней с последнего захода, но не больше 90 дней подряд
+    t = enter(stay=True)
+    assert session_hours(t) == 720
+    for left in (720, 720, 6 * 24): session_hours(t, 28 * 24); assert alive(t) and session_hours(t) == left, (left, session_hours(t))
+    session_hours(t, 7 * 24); assert not alive(t)
+    # отметка доходит и через вход с кодом
+    r = call('POST', '/auth/login', {'login': 'rep@test.kz', 'password': 'Secret123', 'stay': True}, expect=200)[1]
+    code = totp(S['totp']['rep@test.kz']) if r['step'] == 'totp' else mail_code('rep@test.kz')
+    assert session_hours(call('POST', '/auth/login/code', {'ticket': r['ticket'], 'code': code, 'stay': True}, expect=200)[1]['token']) == 720
+    # выход закрывает и такой сеанс
+    t = enter(stay=True); call('POST', '/auth/logout', {}, t, expect=200); assert not alive(t)
+
+check('25.12: «Не выходить из системы» — 30 дней, без отметки 12 часов бездействия', t_stay)
 
 def t_super():
     r = call('POST', '/auth/login', {'login': 'root@test.kz', 'password': 'Secret123'}, expect=200)[1]

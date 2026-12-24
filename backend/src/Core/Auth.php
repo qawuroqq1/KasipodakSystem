@@ -11,15 +11,24 @@ final class Auth
 {
     private static ?array $current = null;
 
-    public static function issue(int $userId, Request $req): string
+    /**
+     * Сколько ещё живёт сеанс. «Не выходить из системы» — 30 дней с последнего захода, но не дольше 90 дней без ввода пароля;
+     * без отметки — 12 часов бездействия (общий компьютер в учительской не должен оставаться открытым).
+     */
+    private static function sessionEnd(bool $stay, int $createdAt): string
+    {
+        $end = $stay ? min(time() + 30 * 86400, $createdAt + 90 * 86400) : time() + 12 * 3600;
+        return date('Y-m-d H:i:s', $end);
+    }
+
+    public static function issue(int $userId, Request $req, bool $stay = false): string
     {
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $ttl = (int) Env::get('SESSION_TTL_HOURS', '72');
         Db::insert('sessions', [
             'user_id' => $userId, 'token_hash' => hash('sha256', $token),
             'ip' => $req->ip, 'user_agent' => mb_substr($req->headers['user-agent'] ?? '', 0, 255),
             'created_at' => Db::now(), 'last_seen_at' => Db::now(),
-            'expires_at' => date('Y-m-d H:i:s', time() + $ttl * 3600),
+            'expires_at' => self::sessionEnd($stay, time()), 'remember' => $stay ? 1 : 0,
         ]);
         return $token;
     }
@@ -35,8 +44,7 @@ final class Auth
         if (!$u || $u['is_blocked']) return null;
         // скользящее продление сессии не чаще раза в 10 минут
         if (time() - strtotime($s['last_seen_at']) > 600) {
-            $ttl = (int) Env::get('SESSION_TTL_HOURS', '72');
-            Db::update('sessions', ['last_seen_at' => Db::now(), 'expires_at' => date('Y-m-d H:i:s', time() + $ttl * 3600)], 'id = ?', [$s['id']]);
+            Db::update('sessions', ['last_seen_at' => Db::now(), 'expires_at' => self::sessionEnd((bool) $s['remember'], (int) strtotime($s['created_at']))], 'id = ?', [$s['id']]);
         }
         $u['session_id'] = (int) $s['id'];
         return self::$current = $u;

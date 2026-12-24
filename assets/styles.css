@@ -676,7 +676,7 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--surface-hover)
 
 /* Регистрация */
 .auth-main { align-items: flex-start; overflow-y: auto; max-height: 100vh; }
-.auth-box { padding: 24px 0 40px; max-width: 520px; }
+.auth-box { padding: 24px 0; max-width: 520px; margin-block: auto; }   /* короткая форма стоит по центру, длинная прокручивается с начала */
 .reg-form fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px 16px; margin: 0; }
 .reg-form legend { padding: 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
 .terr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
