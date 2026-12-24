@@ -118,6 +118,19 @@ final class AdminController
         return ['ok' => true];
     }
 
+    /** Свой телефон: по нему тоже входят, поэтому нужен текущий пароль. */
+    public static function myPhone(Request $req): array
+    {
+        $u = self::admin($req);
+        RateLimit::hit('chpw:' . $u['id'], 10, 3600);
+        $d = (new V($req->body))->phone('phone')->done();
+        if (!password_verify((string) $req->input('current', ''), (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [$u['id']]))) throw new HttpError(422, 'Текущий пароль указан неверно', ['current' => 'Неверно']);
+        if (Db::value('SELECT id FROM users WHERE phone = ? AND id <> ?', [$d['phone'], $u['id']])) throw new HttpError(409, 'Этот телефон уже используется', ['phone' => 'Занят']);
+        Db::update('users', $d + ['updated_at' => Db::now()], 'id = ?', [$u['id']]);
+        Audit::log($u['id'], 'admin.contacts', 'user', $u['id'], ['phone' => $u['phone'] . ' → ' . $d['phone']], $req->ip);
+        return ['ok' => true];
+    }
+
     /** Временный пароль: показывается один раз, прежние сеансы закрываются, телефон с кодами отключается. */
     public static function password(Request $req): array
     {

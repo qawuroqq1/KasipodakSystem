@@ -757,6 +757,12 @@ def t_super():
     assert call('POST', '/auth/login', {'login': 'almaty2@test.kz', 'password': pw})[0] == 403
     assert any(x['id'] == u['id'] for x in call('GET', '/admin/users?kind=blocked', token=root, expect=200)[1]['items'])
     call('POST', f'/admin/users/{u["id"]}/unblock', {}, root, expect=200)
+    # свой телефон: только с текущим паролем, чужой номер занять нельзя, остальным закрыто
+    assert call('POST', '/admin/me/phone', {'phone': '+77015550101', 'current': 'nope'}, root)[0] == 422
+    assert call('POST', '/admin/me/phone', {'phone': '+77010009002', 'current': 'Secret123'}, root)[0] == 409
+    assert call('POST', '/admin/me/phone', {'phone': '+77015550101', 'current': 'Secret123'}, S['city'])[0] == 403
+    call('POST', '/admin/me/phone', {'phone': '8 701 555 01 01', 'current': 'Secret123'}, root, expect=200)
+    assert call('GET', '/auth/me', token=root, expect=200)[1]['user']['phone'] == '+77015550101'
     # себя и другого главного администратора из панели не трогают
     assert call('POST', f'/admin/users/{me["id"]}/block', {'reason': 'x'}, root)[0] == 403
     for kind in ('all', 'admins', 'orgs', 'members', 'pending', 'blocked', 'never'): call('GET', f'/admin/users?kind={kind}', token=root, expect=200)

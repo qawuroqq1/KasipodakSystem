@@ -591,18 +591,25 @@
     mount(root, ctx, d) {
       if (d.org) { orgProfileMount(root, d.item); return; }
       $('[data-edit]', root)?.addEventListener('click', () => editProfile(d.profile));
+      $('[data-myphone]', root)?.addEventListener('click', editMyPhone);
       twoFactorMount(root);
       $('[data-pw]', root).addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await API.post('/auth/password/change', { current: f.current.value, password: f.password.value }); f.reset(); toast('Пароль изменён'); } catch (err) { showErrors(f, err); } });
       $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => A.docs.open(b.dataset.doc, { lang: b.dataset.lang || 'ru' })));
       $('[data-rejoin]', root)?.addEventListener('click', () => rejoin(d.profile));
     },
   };
+  function editMyPhone() {
+    openModal({ title: 'Изменить телефон', desc: 'По этому номеру тоже можно входить в систему.', body: `<form class="stack" data-f novalidate><div class="field"><label>Новый телефон</label><input class="input" type="tel" name="phone" placeholder="+7 7XX XXX XX XX" autocomplete="tel"></div>
+      <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div></form>`, foot: '<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>Сохранить</button>',
+      onMount: (m, close) => { const f = $('[data-f]', m); const send = async (e) => { e.preventDefault(); const b = $('[data-ok]', m); busy(b, true); try { await API.post('/admin/me/phone', { phone: f.phone.value, current: f.current.value }); await A.reloadMe(); close(); toast('Телефон изменён'); refresh(); } catch (err) { showErrors(f, err); } busy(b, false); };
+        f.addEventListener('submit', send); $('[data-ok]', m).addEventListener('click', send); } });
+  }
   /** «Мой профиль» главного администратора: только вход и защита, без профбилета. */
   function superProfileRender(u) {
     const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
     return `<div class="grid g-main"><div class="stack">
       <div class="card profile-head">${avatar(u, 'xl')}<div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(u.first_name + ' ' + u.last_name)}</h2><div class="muted">Главный администратор системы</div></div></div>
-      <div class="card"><div class="card-head"><h3>Вход</h3></div><div class="card-body"><dl class="kv">${row('Логин', esc(u.email))}${row('Телефон', `<span class="num">${esc(u.phone)}</span>`)}</dl></div></div>
+      <div class="card"><div class="card-head"><h3>Вход</h3><button class="btn btn-sm" data-myphone>${icon('edit', 'i-sm')}Изменить телефон</button></div><div class="card-body"><dl class="kv">${row('Логин', esc(u.email))}${row('Телефон', `<span class="num">${esc(u.phone)}</span>`)}</dl></div></div>
       <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body">${twoFactorBlock(u)}<form class="form-grid" data-pw novalidate>
         <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
         <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>

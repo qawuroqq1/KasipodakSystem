@@ -80,6 +80,7 @@ $router->delete('/role-assignments/{id}', [RL::class, 'revoke']);
 
 // Панель главного администратора
 $router->get('/admin/overview', [AD::class, 'overview']);
+$router->post('/admin/me/phone', [AD::class, 'myPhone']);
 $router->get('/admin/users', [AD::class, 'users']);
 $router->patch('/admin/users/{id}', [AD::class, 'update']);
 $router->post('/admin/users/{id}/password', [AD::class, 'password']);
