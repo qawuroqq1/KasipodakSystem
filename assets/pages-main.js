@@ -513,6 +513,16 @@
       </div>
       ${TICKET_FX}</div>`;
   }
+  /** Карта главного администратора: не профбилет, поэтому номер из нулей и без логотипа Профсоюза. */
+  const ceoTicketCard = (u) => `<div class="ticket-wrap"><div class="ticket ticket-uo ticket-ceo" data-ticket>
+      <div class="ticket-orn">${ORN()}</div>${WATER()}
+      <div class="ticket-in">
+        <div class="ticket-top"><span class="ticket-brand"><span class="ticket-mark">${brandMark()}</span><span><b>Kasipodak</b><span class="ticket-label">Цифровая система<br>Профсоюза</span></span></span>
+          <div class="ticket-ceo-mark">CEO${SPARK}</div></div>
+        <div class="ticket-person"><div class="ticket-who"><div class="ticket-name">${esc(u.first_name + ' ' + u.last_name)}</div></div></div>
+        <div class="ticket-no num" aria-label="Номер карты">00 00 000000</div>
+      </div>
+      ${TICKET_FX}</div></div>`;
   const orgTicketCard = (u) => `<div class="ticket-wrap">${orgTicketHTML(u.union_org)}</div>`;
   A.ui.orgTicketHTML = orgTicketHTML; A.ui.fmtBin = fmtBin;
   function adminBlock(d) {
@@ -590,14 +600,15 @@
   /** «Мой профиль» главного администратора: только вход и защита, без профбилета. */
   function superProfileRender(u) {
     const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
-    return `<div class="stack" style="max-width:820px">
+    return `<div class="grid g-main"><div class="stack">
       <div class="card profile-head">${avatar(u, 'xl')}<div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(u.first_name + ' ' + u.last_name)}</h2><div class="muted">Главный администратор системы</div></div></div>
       <div class="card"><div class="card-head"><h3>Вход</h3></div><div class="card-body"><dl class="kv">${row('Логин', esc(u.email))}${row('Телефон', `<span class="num">${esc(u.phone)}</span>`)}</dl></div></div>
       <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body">${twoFactorBlock(u)}<form class="form-grid" data-pw novalidate>
         <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
         <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>
         <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
-      </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p></div></div></div>`;
+      </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p></div></div></div>
+      <div class="stack">${ceoTicketCard(u)}</div></div>`;
   }
   /* ---------- «Мой профиль» Горкома и ЦК (поправки 18.12): страница профорганизации ---------- */
   function orgProfileRender(o) {
