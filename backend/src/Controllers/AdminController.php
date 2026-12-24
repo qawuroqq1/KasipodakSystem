@@ -60,7 +60,7 @@ final class AdminController
     }
 
     /** Можно ли сохранять присланные файлы: пробуем записать и удалить. */
-    private static function storageOk(): bool
+    public static function storageOk(): bool
     {
         $dir = dirname(RequestsController::path('check/x'));
         if (!is_dir($dir) && !@mkdir($dir, 0750, true)) return false;

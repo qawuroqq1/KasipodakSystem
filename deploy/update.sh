@@ -8,5 +8,6 @@ APP=/var/www/kasipodak
 git -C "$APP" fetch -q origin main && git -C "$APP" reset -q --hard origin/main
 (cd "$APP/backend" && php bin/migrate.php)
 chown -R www-data:www-data "$APP/backend/storage"
+(cd "$APP/backend" && runuser -u www-data -- php bin/check-files.php) || true
 systemctl reload "php$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')-fpm" nginx
 echo "✓ обновлено до $(git -C "$APP" log -1 --format='%h %s' | cut -c1-80)"

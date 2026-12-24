@@ -346,6 +346,6 @@ final class RequestsController
 
     public static function path(string $rel): string
     {
-        return rtrim(Env::get('STORAGE_PATH', KS_ROOT . '/storage/uploads'), '/') . '/' . $rel;
+        return rtrim(Env::get('STORAGE_PATH') ?: KS_ROOT . '/storage/uploads', '/') . '/' . $rel;
     }
 }

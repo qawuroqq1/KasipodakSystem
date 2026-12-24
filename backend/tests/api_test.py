@@ -726,6 +726,16 @@ def session_hours(token, shift=0):
         echo round((strtotime($s['expires_at']) - time()) / 3600);"""
     return int(subprocess.run(['php', '-r', php, token, str(shift)], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), capture_output=True, text=True, check=True).stdout)
 
+def t_storage():
+    """На сервере в .env стоит пустой STORAGE_PATH= — файлы должны идти в backend/storage/uploads, а не в корень диска."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    run = lambda path: subprocess.run(['php', 'bin/check-files.php'], cwd=root, capture_output=True, text=True, env={**os.environ, 'STORAGE_PATH': path})
+    r = run('')
+    assert r.returncode == 0 and os.path.realpath(root) + '/storage/uploads' in r.stdout, r.stdout + r.stderr
+    assert run('/proc/nowhere').returncode == 1, 'недоступная папка должна быть замечена'
+
+check('25.12: файлы сохраняются и при пустом STORAGE_PATH, как на сервере', t_storage)
+
 def t_stay():
     enter = lambda **k: call('POST', '/auth/login', {'login': 'm4@test.kz', 'password': 'Secret123', **k}, expect=200)[1]['token']
     alive = lambda t: call('GET', '/auth/me', token=t)[0] == 200
