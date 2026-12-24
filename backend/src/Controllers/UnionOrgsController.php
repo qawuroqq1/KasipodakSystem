@@ -54,6 +54,7 @@ final class UnionOrgsController
     /** Кто меняет страницу: её Админ-1 или Админ-1 вышестоящей организации в пределах своей зоны. ЦК страницы членских организаций не меняет (поправки 22.12). */
     private static function canManage(array $u, array $o): bool
     {
+        if (Access::isSuper($u)) return true;
         if ($u['union_org_id'] === (int) $o['id']) return Access::can($u, 'organizations.manage');
         if (!$o['territory_id']) return self::isCentral($u);
         $own = $u['union_org_id'] ? Db::value('SELECT territory_id FROM union_orgs WHERE id = ?', [$u['union_org_id']]) : null;

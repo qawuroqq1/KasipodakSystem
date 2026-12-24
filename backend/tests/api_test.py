@@ -718,5 +718,101 @@ def t_two_factor():
     assert call('POST', '/auth/login', {'login': 'apparat@test.kz', 'password': 'Apparat456'}, expect=200)[1]['step'] == 'mail'
 check('24.12: вход с кодом — почта, Authenticator, запоминание компьютера, блокировка, повтор кода, смена пароля', t_two_factor)
 
+
+def t_super():
+    r = call('POST', '/auth/login', {'login': 'root@test.kz', 'password': 'Secret123'}, expect=200)[1]
+    assert r['step'] in ('mail', 'totp'), 'главный администратор обязан входить с кодом'
+    root = S['root'] = login('root@test.kz')
+    me = call('GET', '/auth/me', token=root, expect=200)[1]['user']
+    assert me['is_super'] and me['union_org'] is None and 'system.admin' in me['permissions'], me
+    # панель закрыта для всех остальных
+    for t in (S['mem'], S['city'], S['rep'], login('apparat@test.kz', 'Apparat456')):
+        for m, path in (('GET', '/admin/overview'), ('GET', '/admin/users'), ('POST', '/admin/users/1/password'), ('PATCH', '/admin/users/1'), ('POST', '/admin/users/1/block'), ('POST', '/admin/users/1/2fa-reset'), ('POST', '/admin/users/1/reset-link')):
+            assert call(m, path, {} if m != 'GET' else None, t)[0] == 403, path
+    o = call('GET', '/admin/overview', token=root, expect=200)[1]
+    assert o['counts']['members'] >= 3 and o['server']['two_factor'] == 'admins', o
+    # роль нельзя назначить или увидеть снизу
+    assert not any(x['code'] == 'super_admin' for x in call('GET', '/roles', token=S['rep'], expect=200)[1]['roles'])
+    mid = call('GET', '/auth/me', token=S['mem'], expect=200)[1]['user']['id']
+    assert call('POST', '/role-assignments', {'user_id': mid, 'role': 'super_admin', 'scope_type': 'global'}, S['rep'])[0] == 403
+    assert call('POST', '/role-assignments', {'user_id': mid, 'role': 'super_admin', 'scope_type': 'global'}, root)[0] == 403
+    # управляет тем, что ЦК запрещено: чужая ППО, страница и вход Горкома
+    n = call('POST', '/organizations', {'name': 'Школа от главного администратора', 'type_id': 2, 'territory_id': S['esil']}, root, expect=200)[1]['id']
+    call('PATCH', f'/organizations/{n}', {'name': 'Школа переименована', 'type_id': 2, 'territory_id': S['esil']}, root, expect=200)
+    call('DELETE', f'/organizations/{n}', {}, root, expect=200)
+    call('PATCH', f'/union-orgs/{S["alm_union"]}', {'name': 'Горком Алматы', 'phone': '8-727-000-00-00'}, root, expect=200)
+    call('POST', f'/union-orgs/{S["alm_union"]}/accounts', {'slot': 1, 'email': 'almaty@test.kz', 'phone': '+77010009002', 'password': 'NewGorkom1'}, root, expect=200)
+    assert call('GET', '/auth/me', token=S['alm'])[0] == 401, 'после смены пароля старый сеанс закрыт'
+    S['alm'] = login('almaty@test.kz', 'NewGorkom1')
+    # видит всех: поиск, смена почты, временный пароль, блокировка
+    u = call('GET', '/admin/users?q=almaty@test', token=root, expect=200)[1]['items'][0]
+    assert u['is_org'] and u['can_edit']
+    assert call('PATCH', f'/admin/users/{u["id"]}', {'email': 'gorkom@test.kz', 'phone': '+77010009002'}, root)[0] == 409
+    call('PATCH', f'/admin/users/{u["id"]}', {'email': 'almaty2@test.kz', 'phone': '+77010009002'}, root, expect=200)
+    pw = call('POST', f'/admin/users/{u["id"]}/password', {}, root, expect=200)[1]['temp_password']
+    S['alm'] = login('almaty2@test.kz', pw)
+    call('POST', f'/admin/users/{u["id"]}/reset-link', {}, root, expect=200)
+    assert 'TO:almaty2@test.kz SUBJ:Восстановление' in open(MAIL_LOG, encoding='utf8').read()
+    call('POST', f'/admin/users/{u["id"]}/block', {'reason': 'Проверка'}, root, expect=200)
+    assert call('POST', '/auth/login', {'login': 'almaty2@test.kz', 'password': pw})[0] == 403
+    assert any(x['id'] == u['id'] for x in call('GET', '/admin/users?kind=blocked', token=root, expect=200)[1]['items'])
+    call('POST', f'/admin/users/{u["id"]}/unblock', {}, root, expect=200)
+    # себя и другого главного администратора из панели не трогают
+    assert call('POST', f'/admin/users/{me["id"]}/block', {'reason': 'x'}, root)[0] == 403
+    for kind in ('all', 'admins', 'orgs', 'members', 'pending', 'blocked', 'never'): call('GET', f'/admin/users?kind={kind}', token=root, expect=200)
+    assert call('GET', '/members', token=root, expect=200)[1]['total'] >= 3
+    assert len(call('GET', '/announcements', token=root, expect=200)[1]['items']) >= 2
+    for path in ('/events', '/proposals', '/documents', '/archive', '/analytics', '/audit', '/structure', '/requests?scope=org', '/role-assignments', '/notifications', '/profile'): call('GET', path, token=root, expect=200)
+    assert any(a['action'] == 'admin.password' for a in call('GET', '/audit', token=root, expect=200)[1]['items'])
+check('24.12: главный администратор управляет всем, панель закрыта для остальных', t_super)
+
+def t_flow():
+    """Один путь целиком: регистрация → приём → заявка с файлами → Профком → Горком → выплата. Файлы сверяются по содержимому."""
+    root = S['root']; city = S['city']
+    chair_mail = 'chair.flow@test.kz'
+    call('POST', '/members', {'last_name': 'Потокова', 'first_name': 'Мария', 'birth_date': '1980-02-02', 'email': chair_mail, 'phone': '+77017770001', 'organization_id': S['B'],
+        'position_id': next(p['id'] for p in S['ref']['positions'] if p['name'] == 'Учитель математики'), 'union_joined_at': '2010-01-01'}, city, expect=200)
+    cu = call('GET', '/admin/users?q=' + chair_mail, token=root, expect=200)[1]['items'][0]
+    call('POST', '/role-assignments', {'user_id': cu['id'], 'role': 'ppo_admin', 'scope_type': 'organization', 'scope_id': S['B']}, city, expect=200)
+    chair = login(chair_mail, call('POST', f'/admin/users/{cu["id"]}/password', {}, root, expect=200)[1]['temp_password'])
+    tok = reg('flow@test.kz', '+77017770002', S['B'], 'Сквозной', 'Тест')['token']
+    uid = call('GET', '/auth/me', token=tok, expect=200)[1]['user']['id']
+    assert any('Сквозной' in n['text'] for n in call('GET', '/notifications', token=chair, expect=200)[1]['items']), 'Профком получил уведомление о заявлении'
+    call('POST', f'/members/{uid}/approve', {'union_joined_at': '2015-01-01'}, chair, expect=200)
+    pdf = PDF + os.urandom(3000); png = b'\x89PNG\r\n\x1a\n' + base64.b64decode('AAAADUlIRFIAAAABAAAAAQgGAAAAHxXEiQAAAA1JREFUeNpj+M/wHwAEAQH/7yMK/gAAAABJRU5ErkJggg==')
+    rid = call('POST', '/requests', {'type': 'aid', 'aid_type': 'death_relative', 'reason': 'Сквозная проверка пути заявки', 'confirm': '1'}, tok,
+        files={'files[0]': ('Удостоверение.pdf', pdf, 'application/pdf'), 'files[1]': ('Свидетельство.pdf', pdf[::1], 'application/pdf'), 'files[2]': ('Родство.png', png, 'image/png'), 'files[3]': ('Справка банка.pdf', pdf, 'application/pdf')}, expect=200)[1]['id']
+    def same(t, who):
+        fs = call('GET', f'/requests/{rid}', token=t, expect=200)[1]['request']['files']
+        assert len(fs) == 4, (who, len(fs))
+        for f in fs:
+            st, raw = call('GET', f'/requests/{rid}/files/{f["id"]}', token=t)
+            raw = raw if isinstance(raw, bytes) else b''
+            assert st == 200 and raw == (png if f['original_name'].endswith('.png') else pdf), (who, f['original_name'], st, len(raw))
+    same(tok, 'член профсоюза'); same(chair, 'председатель ППО')
+    call('POST', f'/requests/{rid}/status', {'status': 'review'}, chair, expect=200)
+    call('POST', f'/requests/{rid}/status', {'status': 'sent', 'petition': 'Профком ходатайствует об оказании помощи'}, chair, expect=200)
+    same(city, 'Горком'); same(root, 'главный администратор')
+    fid = call('GET', f'/requests/{rid}', token=city, expect=200)[1]['request']['files'][0]['id']
+    for t, who in ((S['alm'], 'Горком другого города'), (S['mem'], 'член другой ППО'), (None, 'без входа')): assert call('GET', f'/requests/{rid}/files/{fid}', token=t)[0] in (401, 403, 404), who
+    assert any(f'№{rid}' in n['text'] or 'матпомощь' in n['text'] for n in call('GET', '/notifications', token=city, expect=200)[1]['items']), 'Горком получил уведомление'
+    call('POST', f'/requests/{rid}/status', {'status': 'approved'}, city, expect=200)
+    call('POST', f'/requests/{rid}/status', {'status': 'paid'}, city, expect=200)
+    assert call('GET', f'/requests/{rid}', token=tok, expect=200)[1]['request']['status'] == 'paid'
+    assert any(f'№{rid}' in n['text'] and 'выплачено' in n['text'].lower() for n in call('GET', '/notifications', token=tok, expect=200)[1]['items'])
+    # объявление и мероприятие ППО → свой член видит, чужой нет
+    call('POST', '/announcements', {'title': 'Сквозное объявление', 'body': 'Проверка', 'tag': 'Обучение'}, chair, expect=200)
+    see = lambda t: any(a['title'] == 'Сквозное объявление' for a in call('GET', '/announcements', token=t, expect=200)[1]['items'])
+    assert see(tok) and see(chair) and see(root) and not see(S['mem'])
+    # документ Профкома: загрузил председатель → скачал член своей ППО тот же файл, чужой не может
+    did = call('POST', '/documents', {'title': 'Протокол проверки', 'category': 'committee', 'lang': 'ru', 'scope_type': 'organization', 'scope_id': S['B']}, chair, files={'file': ('p.pdf', pdf, 'application/pdf')}, expect=200)[1]['id']
+    for t in (tok, chair, root): assert call('GET', f'/documents/{did}/file', token=t) == (200, pdf)
+    assert call('GET', f'/documents/{did}/file', token=S['mem'])[0] in (403, 404)
+    # предложение: член → Профком, ответ возвращается
+    pid = call('POST', '/proposals', {'text': 'Сквозное предложение от члена профсоюза'}, tok, expect=200)[1]['id']
+    call('POST', f'/proposals/{pid}/reply', {'status': 'review', 'reply': 'Принято к рассмотрению'}, chair, expect=200)
+    assert next(p for p in call('GET', '/proposals', token=tok, expect=200)[1]['items'] if p['id'] == pid)['reply'] == 'Принято к рассмотрению'
+check('сквозной путь: регистрация → приём → заявка с файлами → Профком → Горком → выплата; объявления, документы, предложения', t_flow)
+
 print(f'\nИтого: {passed} пройдено, {failed} с ошибками')
 sys.exit(1 if failed else 0)

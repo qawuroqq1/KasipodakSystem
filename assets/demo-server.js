@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const REF = window.KS_REF;
-  const KEY = 'ks.demo.v15'; // v15: поправки 24.12; // v13: поправки 21.12; // v12: страницы Горкома и ЦК (Админ-1/Админ-2), справочник районов по списку заказчика; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
+  const KEY = 'ks.demo.v16'; // v16: главный администратор; // v15: поправки 24.12; // v13: поправки 21.12; // v12: страницы Горкома и ЦК (Админ-1/Админ-2), справочник районов по списку заказчика; // v5: заявления о вступлении/удержании через профком, руководитель организации, заявления ППО → Горком
   const files = new Map(); // id → {url, name, mime} — вложения заявок живут до перезагрузки, файлы архива — в IndexedDB
   let idb = null;
   const idbOpen = () => idb || (idb = new Promise((res) => { try { const r = indexedDB.open('ks.demo.files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
@@ -26,7 +26,9 @@
     city_viewer: ['members.view', 'requests.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit'],
     republic_admin: ['members.view', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit'],
     republic_viewer: ['members.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit'],
+    super_admin: ['system.admin', 'members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit'],
   };
+  const isSuper = (u) => u.roles.some((r) => r.code === 'super_admin');
   const ROLES = [
     { code: 'member', name: 'Член профсоюза', level: 0, scope_type: 'organization' },
     { code: 'ppo_admin', name: 'Председатель Профкома', level: 2, scope_type: 'organization' },
@@ -38,8 +40,10 @@
     { code: 'city_viewer', name: 'Горком — Админ-2 (просмотр)', level: 3, scope_type: 'territory' },
     { code: 'republic_admin', name: 'ЦК — Админ-1', level: 4, scope_type: 'global' },
     { code: 'republic_viewer', name: 'ЦК — Админ-2 (просмотр)', level: 4, scope_type: 'global' },
+    { code: 'super_admin', name: 'Главный администратор', level: 9, scope_type: 'global' },
   ];
   const PERM_NAMES = {
+    'system.admin': 'Управление системой: все учётные записи, входы профорганизаций, состояние сервера',
     'members.view': 'Просмотр членов профсоюза', 'members.manage': 'Управление членами', 'members.import': 'Массовый импорт членов',
     'structure.view': 'Просмотр структуры', 'structure.manage': 'Управление территориальной структурой', 'organizations.manage': 'Добавление и правка организаций',
     'roles.assign': 'Назначение ролей', 'birthdays.view': 'Дни рождения', 'finance.view': 'Просмотр финансов', 'finance.manage': 'Внесение финансовых операций', 'finance.audit': 'Просмотр финансов ППО своей зоны',
@@ -180,6 +184,8 @@
     }
     orgAccount('city2@demo.kz', 2, 'city_viewer', 'territory', T('г. Астана'));
     orgAccount('republic2@demo.kz', 1, 'republic_viewer', 'global', null);
+    const root = orgAccount('admin@demo.kz', 1, 'super_admin', 'global', null);
+    Object.assign(d.users.find((x) => x.id === root), { union_org_id: null, last_name: 'Администратор', first_name: 'Главный' });
     d.announcements.push({ id: 5, scope_type: 'global', scope_id: null, title: 'Пленум ЦК Профсоюза', body: 'Повестка: итоги года и план работы. Председателей Горкомов и Обкомов просим подтвердить участие.', tag: 'Заседание коллегиального органа', pinned: false, event_date: ymd(new Date(Date.now() + 20 * 864e5)), author_id: 5, created_at: daysAgo(2) });
     // прошедшие — чтобы был виден архив
     d.announcements.push({ id: 6, scope_type: 'territory', scope_id: T('г. Астана'), title: 'Обучающий семинар для председателей Профкомов', body: 'Темы: ведение протоколов, оформление материальной помощи, работа в ЦСП.', tag: 'Обучение', pinned: false, event_date: ymd(new Date(Date.now() - 12 * 864e5)), author_id: 4, created_at: daysAgo(25) });
@@ -203,7 +209,7 @@
   const need = (u, p) => { if (!can(u, p)) throw new E(403, 'Недостаточно прав'); };
   const zones = (u, p) => { const z = { global: false, central: false, paths: [], orgs: [], territories: [] }; u.roles.forEach((r) => { if (!r.permissions.includes(p)) return; if (r.scope_type === 'global') z.global = true; else if (r.scope_type === 'territory') { z.paths.push(r.territory_path); z.territories.push(r.scope_id); } else z.orgs.push(r.scope_id); });
     // поправки 22.12: ЦК ведёт только свои филиалы и ППО, остальное — за членскими организациями
-    if (z.global && ['structure.manage', 'organizations.manage'].includes(p)) { z.global = false; z.central = true; z.paths.push(...db.territories.filter((t) => !t.parent_id && ['branches', 'central_ppo'].includes(t.kind)).map((t) => t.path)); }
+    if (z.global && !isSuper(u) && ['structure.manage', 'organizations.manage'].includes(p)) { z.global = false; z.central = true; z.paths.push(...db.territories.filter((t) => !t.parent_id && ['branches', 'central_ppo'].includes(t.kind)).map((t) => t.path)); }
     return z; };
   const canOrg = (u, p, oid) => { if (!oid) return false; const z = zones(u, p); if (z.global || z.orgs.includes(+oid)) return true; const path = orgPath(oid); return z.paths.some((x) => path.startsWith(x)); };
   const canTerr = (u, p, tid) => { const z = zones(u, p); if (z.global) return true; const t = terr(tid); return !!t && z.paths.some((x) => t.path.startsWith(x)); };
@@ -246,7 +252,7 @@
       previous_member: u.previous_member, dues_deduction: u.dues_deduction,
       organization: o ? { id: o.id, name: o.name, short_name: o.short_name, director_name: o.director_name || null, type_id: o.type_id, territory_id: o.territory_id, type_name: REF.organization_types.find((t) => t.id === o.type_id).name, territory_name: terr(o.territory_id).name, upper_name: upperForTerr(o.territory_id), ...orgAddr(o), committee: db.roles.filter((r) => r.scope_type === 'organization' && r.scope_id === o.id && r.code === 'ppo_admin').map((r) => { const x = db.users.find((y) => y.id === r.user_id); return { id: x.id, name: fullName(x), role: 'Председатель / администратор ППО', phone: x.phone }; }) } : null,
       position: p ? { id: p.id, name: p.name, category_id: p.category_id, category: catOf(p.category_id).name_ru } : null,
-      union_org: shapeUO(db.unionOrgs.find((x) => x.id === u.union_org_id)), admin_slot: u.union_org_id ? (u.roles.some((r) => /_viewer$/.test(r.code)) ? 2 : 1) : null,
+      union_org: shapeUO(db.unionOrgs.find((x) => x.id === u.union_org_id)), is_super: isSuper(u), admin_slot: u.union_org_id ? (u.roles.some((r) => /_viewer$/.test(r.code)) ? 2 : 1) : null,
       roles: u.roles.map((r) => ({ id: r.id, code: r.code, name: r.name, level: r.level, scope_type: r.scope_type, scope_id: r.scope_id, scope_name: scopeName(r.scope_type, r.scope_id) })),
       permissions: [...new Set(u.roles.flatMap((r) => r.permissions))], two_factor: { enabled: !!(db.users.find((x) => x.id === u.id) || {}).totp, required: false, mail: false }, created_at: u.created_at,
     };
@@ -503,7 +509,7 @@
   on('GET', '/organizations/{id}/history', (c) => { const u = me(c); const o = org(c.p.id); if (!o) throw new E(404, 'Организация не найдена'); if (!canTerr(u, 'organizations.manage', o.territory_id)) throw new E(403, 'Нет доступа к этой организации'); return { items: (db.orgHistory || []).filter((h) => h.organization_id === o.id).slice().reverse().map((h) => { const a = db.users.find((x) => x.id === h.actor_id) || {}; return { id: h.id, action: h.action, created_at: h.created_at, actor: ((a.last_name || '') + ' ' + (a.first_name || '')).trim(), before: h.before }; }) }; });
   on('POST', '/organizations/{id}/history/{hid}/revert', (c) => { const u = me(c); const o = org(c.p.id); const h = (db.orgHistory || []).find((x) => x.id === +c.p.hid && x.organization_id === +c.p.id); if (!o || !h) throw new E(404, 'Версия не найдена'); if (!canTerr(u, 'organizations.manage', o.territory_id) || !canTerr(u, 'organizations.manage', h.before.territory_id)) throw new E(403, 'Нет доступа к этой организации'); snapshot(o, 'revert', u); Object.assign(o, h.before); audit(u, 'organization.revert', 'organization', o.id, { history_id: h.id }); return { ok: true }; });
   // страницы профорганизаций (Горком, Обком, ЦК) — поправки 18.12
-  const uoCanManage = (u, o) => { if (u.union_org_id === o.id) return can(u, 'organizations.manage'); if (!o.territory_id) return zones(u, 'structure.manage').central; const own = (db.unionOrgs.find((x) => x.id === u.union_org_id) || {}).territory_id; if (own && own === o.territory_id) return false; return canTerr(u, 'organizations.manage', o.territory_id); };
+  const uoCanManage = (u, o) => { if (isSuper(u)) return true; if (u.union_org_id === o.id) return can(u, 'organizations.manage'); if (!o.territory_id) return zones(u, 'structure.manage').central; const own = (db.unionOrgs.find((x) => x.id === u.union_org_id) || {}).territory_id; if (own && own === o.territory_id) return false; return canTerr(u, 'organizations.manage', o.territory_id); };
   const uoCanIssue = (u, o) => uoCanManage(u, o) || (zones(u, 'structure.manage').central && o.level === 'oblast');
   const uoAccounts = (id) => db.users.filter((x) => x.union_org_id === id).map((x) => ({ id: x.id, email: x.email, phone: x.phone, slot: db.roles.some((r) => r.user_id === x.id && /_viewer$/.test(r.code)) ? 2 : 1, last_login_at: x.last_login_at }));
   const uoFind = (id) => { const o = db.unionOrgs.find((x) => x.id === +id && x.is_active); if (!o) throw new E(404, 'Профорганизация не найдена'); return o; };
@@ -544,6 +550,33 @@
     notify(uid, `Вам назначена роль «${role.name}» (${scopeName(st, sid)})`, '#/dashboard', 'shield'); audit(u, 'role.assign', 'user', uid, { role: role.code, scope_type: st, scope_id: sid }); return { id };
   });
   on('DELETE', '/role-assignments/{id}', (c) => { const u = me(c); const r = db.roles.find((x) => x.id === +c.p.id); if (!r || r.code === 'member') throw new E(404, 'Назначение не найдено'); if (r.user_id === u.id) throw new E(403, 'Нельзя изменять собственные роли'); const lvl = levelIn(u, r.scope_type, r.scope_id); if (lvl < 0 || ROLES.find((x) => x.code === r.code).level >= lvl) throw new E(403, 'Недостаточно прав, чтобы снять эту роль'); db.roles = db.roles.filter((x) => x !== r); audit(u, 'role.revoke', 'user', r.user_id, { role: r.code }); return { ok: true }; });
+
+  /* ---------- панель главного администратора ---------- */
+  const adm = (c) => { const u = me(c); need(u, 'system.admin'); return u; };
+  const admT = (u, c) => { const t = db.users.find((x) => x.id === +c.p.id); if (!t) throw new E(404, 'Учётная запись не найдена'); if (t.id === u.id) throw new E(403, 'Свои данные меняйте в «Моём профиле»'); return t; };
+  const dropSessions = (id) => { Object.keys(db.sessions).forEach((k) => { if (db.sessions[k] === id) delete db.sessions[k]; }); };
+  const topRole = (id) => db.roles.filter((r) => r.user_id === id).map((r) => ROLES.find((x) => x.code === r.code)).sort((a, b) => b.level - a.level)[0];
+  on('GET', '/admin/overview', (c) => { adm(c); const day = Date.now() - 864e5; const active = db.orgs.filter((o) => o.is_active !== false && o.is_active !== 0);
+    const orgs = db.unionOrgs.filter((o) => o.is_active);
+    return { counts: { members: db.users.filter((x) => x.member_status === 'active').length, pending: db.users.filter((x) => x.member_status === 'pending').length, organizations: active.length, union_orgs: orgs.length,
+      requests: db.requests.filter((r) => ['pending', 'review', 'sent'].includes(r.status)).length, users: db.users.length, active_day: db.users.filter((x) => x.last_login_at && new Date(x.last_login_at.replace(' ', 'T')) >= day).length },
+    attention: { no_login: orgs.filter((o) => !uoAccounts(o.id).some((a) => a.slot === 1)).map((o) => ({ id: o.id, name: o.short_name, territory_id: o.territory_id })), no_chair: active.filter((o) => !db.roles.some((r) => r.code === 'ppo_admin' && r.scope_id === o.id)).length,
+      blocked: db.users.filter((x) => x.is_blocked).length, locked_day: 0, no_app: db.users.filter((x) => !x.totp && topRole(x.id).level >= 2).length },
+    server: { mail: true, mail_from: 'no-reply@demo.kz', two_factor: 'admins', version: null, updated_at: null, disk_free: null, time: nowStr() } }; });
+  on('GET', '/admin/users', (c) => { const u = adm(c); const q = String(c.q.q || '').trim().toLowerCase(); const dg = q.replace(/\D/g, ''); const k = c.q.kind || 'all';
+    const list = db.users.filter((x) => (k === 'admins' ? topRole(x.id).level >= 2 : k === 'orgs' ? !!x.union_org_id : k === 'members' ? x.member_status === 'active' : k === 'pending' ? x.member_status === 'pending' : k === 'blocked' ? x.is_blocked : k === 'never' ? !x.last_login_at : true)
+      && (!q || [fullName(x), x.first_name + ' ' + x.last_name, x.email, x.ticket_number].some((s) => String(s || '').toLowerCase().includes(q)) || (dg.length >= 4 && x.phone.includes(dg.length === 11 ? dg.slice(1) : dg)))).sort((a, b) => b.id - a.id);
+    const page = Math.max(1, +c.q.page || 1);
+    return { total: list.length, page, pages: Math.max(1, Math.ceil(list.length / 25)), items: list.slice((page - 1) * 25, page * 25).map((x) => { const r = topRole(x.id); const o = org(x.organization_id); return { id: x.id, full_name: fullName(x), email: x.email, phone: x.phone, role: r.name, role_code: r.code,
+      organization: o ? o.short_name || o.name : null, is_org: !!x.union_org_id, member_status: x.member_status, ticket_number: x.ticket_number, is_blocked: !!x.is_blocked, blocked_reason: x.blocked_reason || null, two_factor: !!x.totp, last_login_at: x.last_login_at, created_at: x.created_at, can_edit: x.id !== u.id }; }) }; });
+  on('PATCH', '/admin/users/{id}', (c) => { const u = adm(c); const t = admT(u, c); const email = req(c.b, 'email', 'Электронная почта').toLowerCase(); if (d0e(email)) throw new E(422, 'Некорректный email', { email: 'Некорректный email' }); const phone = normPhone(req(c.b, 'phone', 'Телефон')); if (!phone) throw new E(422, 'Некорректный телефон', { phone: 'Проверьте номер' });
+    if (db.users.some((x) => x.email === email && x.id !== t.id)) throw new E(409, 'Этот email уже используется', { email: 'Занят' }); if (db.users.some((x) => x.phone === phone && x.id !== t.id)) throw new E(409, 'Этот телефон уже используется', { phone: 'Занят' });
+    t.email = email; t.phone = phone; audit(u, 'admin.contacts', 'user', t.id, { email }); return { ok: true }; });
+  on('POST', '/admin/users/{id}/password', (c) => { const u = adm(c); const t = admT(u, c); const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ'; const pw = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join('') + (10 + (crypto.getRandomValues(new Uint8Array(1))[0] % 90)); t.password = pw; t.totp = null; t.devices = []; t.failed = 0; t.locked_until = null; dropSessions(t.id); audit(u, 'admin.password', 'user', t.id); return { temp_password: pw }; });
+  on('POST', '/admin/users/{id}/reset-link', (c) => { const u = adm(c); const t = admT(u, c); audit(u, 'admin.reset_link', 'user', t.id); return { ok: true, message: 'Демо: в рабочей версии ссылка ушла бы на ' + t.email }; });
+  on('POST', '/admin/users/{id}/2fa-reset', (c) => { const u = adm(c); const t = admT(u, c); t.totp = null; t.devices = []; dropSessions(t.id); audit(u, 'admin.2fa_reset', 'user', t.id); return { ok: true }; });
+  on('POST', '/admin/users/{id}/block', (c) => { const u = adm(c); const t = admT(u, c); const reason = req(c.b, 'reason', 'Причина блокировки'); t.is_blocked = true; t.blocked_reason = reason; dropSessions(t.id); audit(u, 'member.block', 'user', t.id, { reason }); return { ok: true }; });
+  on('POST', '/admin/users/{id}/unblock', (c) => { const u = adm(c); const t = admT(u, c); t.is_blocked = false; t.blocked_reason = null; t.failed = 0; t.locked_until = null; audit(u, 'member.unblock', 'user', t.id); return { ok: true }; });
 
   // дни рождения
   on('GET', '/birthdays', (c) => {
@@ -701,7 +734,7 @@
   const viewerLevel = (u) => { let l = 'member'; for (const r of u.roles) { if (r.code === 'member') continue; if (r.scope_type === 'global') return 'global'; if (r.scope_type === 'territory') l = 'territory'; else if (r.scope_type === 'organization' && r.permissions.includes('content.manage') && l === 'member') l = 'ppo'; } return l; };
   const visibleFor = (u, o) => {
     const lvl = o && o !== u.organization_id ? 'ppo' : viewerLevel(u);
-    if (lvl === 'global') return (row) => row.scope_type === 'global';
+    if (lvl === 'global') return isSuper(u) ? () => true : (row) => row.scope_type === 'global';
     if (lvl === 'territory') { const z = zones(u, 'content.view'); return (row) => row.scope_type === 'global' || (row.scope_type === 'territory' && z.paths.some((pth) => { const t = terr(row.scope_id); return t && (t.path.startsWith(pth) || pth.split('/').includes(String(row.scope_id))); })); }
     if (lvl === 'ppo') return (row) => (row.scope_type === 'organization' && row.scope_id === o) || (row.scope_type === 'territory' && orgPath(o).split('/').includes(String(row.scope_id)));
     return (row) => row.scope_type === 'organization' && row.scope_id === o;
@@ -730,13 +763,14 @@
       mine: p.user_id === u.id, votes: db.votes.filter((v) => v.proposal_id === p.id).length, voted: db.votes.some((v) => v.proposal_id === p.id && v.user_id === u.id), to_type: p.to_type, can_reply: canReplyP(u, p) }; };
   on('GET', '/proposals', (c) => { const u = me(c); const l = viewerLevel(u); const o = ctxOrg(u, c); const by = (a, b) => b.created_at.localeCompare(a.created_at);
     let items;
-    if (l === 'global') items = db.proposals.filter((p) => p.to_type === 'global');
+    if (isSuper(u) && !o) items = [...db.proposals];
+    else if (l === 'global') items = db.proposals.filter((p) => p.to_type === 'global');
     else if (l === 'territory') items = db.proposals.filter((p) => p.to_type === 'territory' && canTerr(u, 'content.view', p.to_id) || (p.to_type === 'territory' && zones(u, 'content.view').paths.some((x) => x.split('/').includes(String(p.to_id)))));
     else items = db.proposals.filter((p) => (p.to_type || 'organization') === 'organization' && (p.to_id || p.organization_id) === o);
     const [wt, , label] = writeTarget(u);
     const unionOf = (p) => (db.users.find((x) => x.id === p.user_id) || {}).union_org_id;
     const sent = wt === 'organization' ? [] : db.proposals.filter((p) => p.to_type === wt && (p.user_id === u.id || (u.union_org_id && unionOf(p) === u.union_org_id)));
-    return { items: items.sort(by).map((p) => shapeP(u, p)), sent: sent.sort(by).map((p) => shapeP(u, p)), can_reply: l !== 'member', can_write: !(u.union_org_id && !can(u, 'content.manage')), write_to: label, write_type: wt }; });
+    return { items: items.sort(by).map((p) => shapeP(u, p)), sent: sent.sort(by).map((p) => shapeP(u, p)), can_reply: l !== 'member', can_write: !(u.union_org_id && !can(u, 'content.manage')) && !isSuper(u), write_to: label, write_type: wt }; });
   on('POST', '/proposals', (c) => { const u = me(c); const [t, tid, label] = writeTarget(u); if (u.union_org_id && !can(u, 'content.manage')) throw new E(403, 'Админ-2 только просматривает предложения'); if (t === 'organization' && (u.member_status !== 'active' || !u.organization_id)) throw new E(403, 'Предложения могут оставлять действующие члены профсоюза'); const text = req(c.b, 'text', 'Текст предложения'); if (text.length < 10) throw new E(422, 'Опишите предложение подробнее'); if ((text.trim().match(/\S+/g) || []).length > 200) throw new E(422, 'Предложение — не более 200 слов');
     const id = nextId('proposals'); db.proposals.push({ id, organization_id: u.organization_id || 0, user_id: u.id, anon: t === 'organization' && !!c.b.anon, to_type: t, to_id: tid, text, status: 'new', reply: null, created_at: nowStr() });
     if (t === 'organization') { db.votes.push({ proposal_id: id, user_id: u.id }); notifyAdmins(u.organization_id, 'content.manage', 'Новое предложение от участника', '#/proposals', 'lightbulb'); }
@@ -859,6 +893,6 @@
   window.KSDemo = { handle, file, reset() { db = seed(); save(); }, accounts: [
     ['member@demo.kz', 'Член профсоюза', 'Личный кабинет учителя'], ['ppo@demo.kz', 'Председатель ППО', 'Администратор ППО, касса: поступления и расходы'],
     ['city@demo.kz', 'Горком — Админ-1', 'Страница Горкома Астаны, все Профкомы города'], ['city2@demo.kz', 'Горком — Админ-2', 'Аппарат Горкома: только просмотр'],
-    ['republic@demo.kz', 'ЦК — Админ-1', 'Страница ЦК, вся структура Казахстана'], ['republic2@demo.kz', 'ЦК — Админ-2', 'Аппарат ЦК: только просмотр'],
+    ['republic@demo.kz', 'ЦК — Админ-1', 'Страница ЦК, вся структура Казахстана'], ['republic2@demo.kz', 'ЦК — Админ-2', 'Аппарат ЦК: только просмотр'], ['admin@demo.kz', 'Главный администратор', 'Панель управления всей системой'],
   ], password: 'Demo1234' };
 })();

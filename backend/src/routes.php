@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Карта API. Все пути — относительно API_BASE_PATH (по умолчанию /api). */
 
-use KS\Controllers\{ArchiveController as AR, AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
+use KS\Controllers\{AdminController as AD, ArchiveController as AR, AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
     RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY, TwoFactorController as TF, UnionOrgsController as UO};
 
 /** @var KS\Core\Router $router */
@@ -77,6 +77,16 @@ $router->get('/roles', [RL::class, 'catalog']);
 $router->get('/role-assignments', [RL::class, 'assignments']);
 $router->post('/role-assignments', [RL::class, 'assign']);
 $router->delete('/role-assignments/{id}', [RL::class, 'revoke']);
+
+// Панель главного администратора
+$router->get('/admin/overview', [AD::class, 'overview']);
+$router->get('/admin/users', [AD::class, 'users']);
+$router->patch('/admin/users/{id}', [AD::class, 'update']);
+$router->post('/admin/users/{id}/password', [AD::class, 'password']);
+$router->post('/admin/users/{id}/reset-link', [AD::class, 'resetLink']);
+$router->post('/admin/users/{id}/2fa-reset', [AD::class, 'resetTwoFactor']);
+$router->post('/admin/users/{id}/block', [AD::class, 'block']);
+$router->post('/admin/users/{id}/unblock', [AD::class, 'unblock']);
 
 // Дни рождения
 $router->get('/birthdays', [B::class, 'index']);

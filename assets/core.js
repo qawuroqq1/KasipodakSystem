@@ -523,7 +523,7 @@
   /* ------------------------------ Роутер ------------------------------ */
   /** Стартовая страница: член Профсоюза начинает с «Мой профиль», администраторы — с «Обзора». */
   // поправки 18.12: все пользователи начинают с «Мой профиль»
-  const homeRoute = () => 'profile';
+  const homeRoute = () => (state.user && state.user.is_super ? 'control' : 'profile');
   function parseHash() {
     const h = location.hash.replace(/^#\/?/, '') || homeRoute();
     const [path, qs] = h.split('?');
@@ -544,6 +544,13 @@
       { id: 'requests', label: can('requests.review') || can('requests.view') ? 'Заявки' : 'Мои заявки', icon: 'inbox' },
       { id: 'documents', label: 'Документы', icon: 'file' },
       { id: 'proposals', label: 'Предложения', icon: 'lightbulb' },
+    ];
+    // Главный администратор: своя панель вместо личного кабинета, остальное — все разделы управления
+    if (u.is_super) return [
+      { label: 'Главный администратор', logout: true, items: [{ id: 'control', label: 'Панель управления', icon: 'dashboard' }, { id: 'accounts', label: 'Учётные записи', icon: 'key' }, { id: 'profile', label: 'Мой профиль', icon: 'user' }] },
+      { label: 'Организации и люди', items: [{ id: 'structure', label: 'Структура', icon: 'tree' }, { id: 'ppo', label: 'Профком', icon: 'building' }, { id: 'members', label: 'Члены профсоюза', icon: 'users' }, { id: 'requests', label: 'Заявки', icon: 'inbox' }, { id: 'analytics', label: 'Аналитика', icon: 'chart' }] },
+      { label: 'Материалы', items: [...cabinet.filter((x) => ['announcements', 'events', 'documents', 'proposals'].includes(x.id)), { id: 'archive', label: 'Архив документов', icon: 'archive' }] },
+      { label: 'Контроль', items: [{ id: 'admins', label: 'Роли и права', icon: 'shield' }, { id: 'audit', label: 'Журнал действий', icon: 'history' }] },
     ];
     // ЦК: «Заявки» и «Документы» убраны (поправки 18.12)
     if (u.union_org && u.union_org.level === 'central') { const drop = ['requests', 'documents']; for (let i = cabinet.length - 1; i >= 0; i--) if (drop.includes(cabinet[i].id)) cabinet.splice(i, 1); }
@@ -608,7 +615,8 @@
   function renderMobileNav() {
     const route = parseHash().name;
     const u = state.user;
-    const items = u.union_org && u.union_org.level === 'central'
+    const items = u.is_super ? [['control', 'Панель', 'dashboard'], ['accounts', 'Входы', 'key'], ['members', 'Члены', 'users']]
+      : u.union_org && u.union_org.level === 'central'
       ? [['profile', 'Профиль', 'user'], ['structure', 'Структура', 'tree'], ['members', 'Члены', 'users']]
       : can('members.view')
       ? [['profile', 'Профиль', 'user'], ['requests', 'Заявки', 'inbox'], ['members', 'Члены', 'users']]
@@ -649,7 +657,7 @@
     }
     if (!$('.app', root)) root.innerHTML = shellHTML();
     let page = pages[ctx.name + (ctx.parts[1] === 'new' ? '/new' : ctx.parts[1] && pages[ctx.name + '/:id'] ? '/:id' : '')] || pages[ctx.name];
-    if (!page || (page.perm && ![].concat(page.perm).some((p) => can(p)))) page = pages.dashboard;
+    if (!page || (page.perm && ![].concat(page.perm).some((p) => can(p)))) page = pages[homeRoute() === 'control' ? 'control' : 'dashboard'];
     const routeKey = ctx.name + (page === pages[ctx.name + '/:id'] ? '/' + ctx.parts[1] : '');
     const sameRoute = routeKey === currentRoute;
     currentRoute = routeKey;

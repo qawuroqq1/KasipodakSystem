@@ -56,6 +56,7 @@ $permissions = [
     'requests.final' => 'Окончательное решение по матпомощи (Горком): одобрить или отказать',
     'requests.view' => 'Просмотр заявок своей зоны (без права решения)',
     'content.view' => 'Просмотр материалов ППО', 'analytics.view' => 'Аналитика численности', 'audit.view' => 'Журнал действий',
+    'system.admin' => 'Управление системой: все учётные записи, входы профорганизаций, состояние сервера',
 ];
 $roles = [
     'member' => ['Член профсоюза', 0, 'organization', ['content.view', 'birthdays.view']],
@@ -73,6 +74,9 @@ $roles = [
     'city_viewer' => ['Горком — Админ-2 (просмотр)', 3, 'territory', ['members.view', 'requests.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
     'republic_admin' => ['ЦК — Админ-1', 4, 'global', ['members.view', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
     'republic_viewer' => ['ЦК — Админ-2 (просмотр)', 4, 'global', ['members.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
+    // «Главный Админ» (поправки 22.12): ведёт всю систему. Назначается только на сервере: php bin/make-super.php
+    'super_admin' => ['Главный администратор', 9, 'global', ['system.admin', 'members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view',
+        'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
 ];
 foreach ($permissions as $code => $name) {
     if (Db::value('SELECT id FROM permissions WHERE code = ?', [$code])) Db::update('permissions', ['name' => $name], 'code = ?', [$code]);

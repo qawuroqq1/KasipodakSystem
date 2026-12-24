@@ -328,7 +328,7 @@ final class MembersController
         return $id;
     }
 
-    private static function tempPassword(): string
+    public static function tempPassword(): string
     {
         $alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
         $s = '';

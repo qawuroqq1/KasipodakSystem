@@ -537,6 +537,7 @@
     load: async () => { const u = me(); if (u.union_org) return { org: true, item: (await API.get(`/union-orgs/${u.union_org.id}`)).item }; return API.get('/profile'); },
     render(ctx, d) {
       if (d.org) return orgProfileRender(d.item);
+      if (me().is_super) return superProfileRender(me());
       const p = d.profile; const u = d.user;
       const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
       return `${head('Мой профиль', 'Личные данные, членство в Профсоюзе и безопасность')}
@@ -579,13 +580,25 @@
     },
     mount(root, ctx, d) {
       if (d.org) { orgProfileMount(root, d.item); return; }
-      $('[data-edit]', root).addEventListener('click', () => editProfile(d.profile));
+      $('[data-edit]', root)?.addEventListener('click', () => editProfile(d.profile));
       twoFactorMount(root);
       $('[data-pw]', root).addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await API.post('/auth/password/change', { current: f.current.value, password: f.password.value }); f.reset(); toast('Пароль изменён'); } catch (err) { showErrors(f, err); } });
       $$('[data-doc]', root).forEach((b) => b.addEventListener('click', () => A.docs.open(b.dataset.doc, { lang: b.dataset.lang || 'ru' })));
       $('[data-rejoin]', root)?.addEventListener('click', () => rejoin(d.profile));
     },
   };
+  /** «Мой профиль» главного администратора: только вход и защита, без профбилета. */
+  function superProfileRender(u) {
+    const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+    return `<div class="stack" style="max-width:820px">
+      <div class="card profile-head">${avatar(u, 'xl')}<div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(u.first_name + ' ' + u.last_name)}</h2><div class="muted">Главный администратор системы</div></div></div>
+      <div class="card"><div class="card-head"><h3>Вход</h3></div><div class="card-body"><dl class="kv">${row('Логин', esc(u.email))}${row('Телефон', `<span class="num">${esc(u.phone)}</span>`)}</dl></div></div>
+      <div class="card"><div class="card-head"><h3>Безопасность</h3></div><div class="card-body">${twoFactorBlock(u)}<form class="form-grid" data-pw novalidate>
+        <div class="field"><label>Текущий пароль</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
+        <div class="field"><label>Новый пароль</label><input class="input" type="password" name="password" autocomplete="new-password"><span class="hint">${esc(A.PW_RULE)}</span></div>
+        <div class="full row" style="justify-content:flex-end"><button class="btn" type="submit">${icon('lock')}Сменить пароль</button></div>
+      </form><p class="hint">После смены пароля все остальные сеансы будут завершены.</p></div></div></div>`;
+  }
   /* ---------- «Мой профиль» Горкома и ЦК (поправки 18.12): страница профорганизации ---------- */
   function orgProfileRender(o) {
     const u = me(); const admin1 = u.admin_slot !== 2 && o.can_manage;
@@ -919,7 +932,7 @@
       if (ctx.query.scope) rqState.scope = ctx.query.scope;
       if (ctx.query.scope) { rqState.org = ctx.query.organization_id || ''; rqState.type = ctx.query.type || ''; }
       if (!staff) rqState.scope = 'mine';
-      if (me().union_org) rqState.scope = 'org';   // у Горкома нет «своих» заявок
+      if (me().union_org || me().is_super) rqState.scope = 'org';   // у Горкома нет «своих» заявок
       const org = rqState.scope === 'org';
       // заявки ППО распределяются по годам автоматически: по умолчанию — текущий год
       return API.get('/requests', { scope: org ? 'org' : undefined, status: rqState.status === 'all' ? undefined : rqState.status,
@@ -933,7 +946,7 @@
       const row = (r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div>${r.reviewed_note && r.user_id === me().id ? `<div class="s ${r.status === 'rejected' ? 'text-danger' : 'text-success'}" style="margin-top:4px;white-space:normal">${icon(r.status === 'rejected' ? 'alert' : 'check-circle', 'i-sm')} ${esc(r.reviewed_note)}</div>` : ''}</div>${reqBadge(r)}</a>`;
       const byYear = !org || rqState.year ? null : list.reduce((a, r) => { const y = r.created_at.slice(0, 4); (a[y] = a[y] || []).push(r); return a; }, {});
       return `${head(org ? 'Заявки членов профсоюза' : 'Мои заявки', org ? 'Рассмотрение заявок на материальную помощь и заявлений' : 'Материальная помощь, заявления и их статусы', u.member_status === 'active' ? `<a class="btn btn-primary" href="#/requests/new">${icon('plus')}Новая заявка</a>` : '')}
-      ${(can('requests.review') || can('requests.final')) && !u.union_org ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}
+      ${(can('requests.review') || can('requests.final')) && !u.union_org && !u.is_super ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}
       <div class="card"><div class="toolbar"><div class="segmented">${[['all', 'Все'], ['open', 'В работе'], ...(org && (can('requests.final') || can('requests.view')) ? [['city', 'В Горкоме']] : []), ['done', 'Одобрены'], ['rejected', 'Отказано']].map(([k, l]) => `<button class="${rqState.status === k ? 'active' : ''}" data-status="${k}">${l}</button>`).join('')}</div><span style="flex:1"></span>${org ? `<div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО или номер" value="${esc(rqState.q)}"></div>` : ''}${org ? `<button class="btn btn-sm" data-export>${icon('download', 'i-sm')}PDF</button>` : ''}</div>
         ${org ? `<div class="toolbar" style="border-top:0;padding-top:0"><div class="segmented year-tabs">${years.map((y) => `<button class="${+rqState.year === y ? 'active' : ''}" data-year="${y}">${y}</button>`).join('')}<button class="${!rqState.year ? 'active' : ''}" data-year="">Все годы</button></div>${rqState.org || rqState.type ? `<span class="tag">${rqState.type === 'aid' ? 'Матпомощь · ' : ''}${rqState.org ? 'одна ППО' : ''}<button class="icon-btn" data-clear-org aria-label="Сбросить" style="width:22px;height:22px;margin-left:4px">${icon('x', 'i-sm')}</button></span>` : ''}</div>` : ''}
         ${byYear ? Object.keys(byYear).sort().reverse().map((y) => `<div class="list-year">${y} <span class="subtle">· ${byYear[y].length}</span></div><div class="list">${byYear[y].map(row).join('')}</div>`).join('') || `<div class="list">${empty('inbox', 'Здесь пусто', 'Заявок с таким статусом нет')}</div>`

@@ -33,6 +33,13 @@ final class Access
         return array_column(Db::all("SELECT path FROM territories WHERE parent_id IS NULL AND kind IN ('branches', 'central_ppo')"), 'path');
     }
 
+    /** Главный администратор системы: управляет всем, ограничения ЦК на него не действуют (24.12.2026). */
+    public static function isSuper(array $user): bool
+    {
+        foreach ($user['roles'] as $r) if ($r['code'] === 'super_admin') return true;
+        return false;
+    }
+
     /** Зоны, в которых у пользователя есть право $perm. */
     public static function zones(array $user, string $perm): array
     {
@@ -43,7 +50,7 @@ final class Access
             elseif ($r['scope_type'] === 'territory' && $r['territory_path']) { $z['paths'][] = $r['territory_path']; $z['territories'][] = $r['scope_id']; }
             elseif ($r['scope_type'] === 'organization' && $r['scope_id']) $z['orgs'][] = $r['scope_id'];
         }
-        if ($z['global'] && in_array($perm, self::CENTRAL_OWN_ONLY, true)) { $z['global'] = false; $z['central'] = true; $z['paths'] = array_merge($z['paths'], self::centralPaths()); }
+        if ($z['global'] && in_array($perm, self::CENTRAL_OWN_ONLY, true) && !self::isSuper($user)) { $z['global'] = false; $z['central'] = true; $z['paths'] = array_merge($z['paths'], self::centralPaths()); }
         return $z;
     }
 

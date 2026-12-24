@@ -43,7 +43,7 @@ final class ContentController
     private static function visibleForUser(array $u, ?int $orgId, string $alias): array
     {
         $lvl = $orgId !== null && $orgId !== $u['organization_id'] ? 'ppo' : self::viewerLevel($u);
-        if ($lvl === 'global') return ["$alias.scope_type = 'global'", []];
+        if ($lvl === 'global') return Access::isSuper($u) ? ['1=1', []] : ["$alias.scope_type = 'global'", []];
         if ($lvl === 'territory') {
             $z = Access::zones($u, 'content.view');
             $parts = ["$alias.scope_type = 'global'"]; $p = [];
@@ -267,7 +267,8 @@ final class ContentController
         $u = Auth::require($req);
         $lvl = self::viewerLevel($u);
         $org = self::orgContext($u, $req);
-        if ($lvl === 'global') $items = self::proposalRows("pp.to_type = 'global'", [], $u);
+        if (Access::isSuper($u) && !$org) $items = self::proposalRows('1=1', [], $u);
+        elseif ($lvl === 'global') $items = self::proposalRows("pp.to_type = 'global'", [], $u);
         elseif ($lvl === 'territory') {
             $z = Access::zones($u, 'content.view'); $ids = [];
             foreach ($z['paths'] as $path) {
@@ -281,13 +282,14 @@ final class ContentController
         if ($type === 'organization') $sent = [];
         elseif ($u['union_org_id']) $sent = self::proposalRows('pp.to_type = ? AND (pp.author_union_id = ? OR pp.user_id = ?)', [$type, $u['union_org_id'], $u['id']], $u);
         else $sent = self::proposalRows('pp.user_id = ? AND pp.to_type = ?', [$u['id'], $type], $u);
-        $canWrite = !($u['union_org_id'] && !Access::can($u, 'content.manage'));
+        $canWrite = !($u['union_org_id'] && !Access::can($u, 'content.manage')) && !Access::isSuper($u);
         return ['items' => $items, 'sent' => $sent, 'can_reply' => $lvl !== 'member', 'can_write' => $canWrite, 'write_to' => $label, 'write_type' => $type];
     }
 
     public static function createProposal(Request $req): array
     {
         $u = Auth::require($req);
+        if (Access::isSuper($u)) throw new HttpError(403, 'Главный администратор отвечает на предложения, но сам их не подаёт');
         [$type, $toId, $label] = self::writeTarget($u);
         if ($u['union_org_id'] && !Access::can($u, 'content.manage')) throw new HttpError(403, 'Админ-2 только просматривает предложения');
         if ($type === 'organization' && ($u['member_status'] !== 'active' || !$u['organization_id'])) throw new HttpError(403, 'Предложения могут оставлять действующие члены профсоюза');

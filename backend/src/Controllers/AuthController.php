@@ -115,13 +115,19 @@ final class AuthController
         $email = mb_strtolower(trim((string) $req->input('email', '')));
         $u = $email ? Db::one('SELECT id, email FROM users WHERE email = ? AND is_blocked = 0', [$email]) : null;
         if ($u) {
-            $token = bin2hex(random_bytes(32));
-            Db::insert('password_resets', ['user_id' => $u['id'], 'token_hash' => hash('sha256', $token), 'created_at' => Db::now(), 'expires_at' => date('Y-m-d H:i:s', time() + 3600)]);
-            $link = rtrim(Env::get('APP_URL', ''), '/') . '/#/reset?token=' . $token;
-            Mailer::send($u['email'], 'Восстановление пароля — Kasipodak', "Здравствуйте!\n\nДля смены пароля перейдите по ссылке (действует 1 час):\n{$link}\n\nЕсли вы не запрашивали смену пароля, просто проигнорируйте это письмо.");
+            self::sendResetLink((int) $u['id'], $u['email']);
             Audit::log((int) $u['id'], 'auth.reset_requested', 'user', (int) $u['id'], [], $req->ip);
         }
         return ['ok' => true, 'message' => 'Если такой email зарегистрирован, мы отправили на него ссылку для смены пароля.'];
+    }
+
+    /** Письмо со ссылкой для смены пароля (действует 1 час). */
+    public static function sendResetLink(int $id, string $email): bool
+    {
+        $token = bin2hex(random_bytes(32));
+        Db::insert('password_resets', ['user_id' => $id, 'token_hash' => hash('sha256', $token), 'created_at' => Db::now(), 'expires_at' => date('Y-m-d H:i:s', time() + 3600)]);
+        $link = rtrim(Env::get('APP_URL', ''), '/') . '/#/reset?token=' . $token;
+        return Mailer::send($email, 'Восстановление пароля — Kasipodak', "Здравствуйте!\n\nДля смены пароля перейдите по ссылке (действует 1 час):\n{$link}\n\nЕсли вы не запрашивали смену пароля, просто проигнорируйте это письмо.");
     }
 
     public static function reset(Request $req): array
@@ -199,6 +205,7 @@ final class AuthController
             'organization' => $org, 'position' => $pos,
             // поправки 18.12: учётная запись — страница профорганизации (Горком, ЦК…), Админ-1 или Админ-2
             'union_org' => $u['union_org_id'] ? UnionOrgsController::shape(Db::one('SELECT * FROM union_orgs WHERE id = ?', [$u['union_org_id']])) : null,
+            'is_super' => Access::isSuper($u),
             'admin_slot' => $u['union_org_id'] ? (array_filter($u['roles'], static fn($r) => str_ends_with($r['code'], '_viewer')) ? 2 : 1) : null,
             'roles' => $roles, 'permissions' => array_values(array_unique($perms)),
             'two_factor' => TwoFactorController::state($u),

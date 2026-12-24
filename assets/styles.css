@@ -1036,3 +1036,17 @@ a.card.clickable-card .stat-foot { display: flex; align-items: center; justify-c
 .tfa.on .tfa-state { background: #C9F2DF; color: #0B4A34; }
 @media (max-width: 560px) { .tfa { padding: 20px; } .tfa-act, .tfa-act .btn { width: 100%; } }
 details.hint summary { cursor: pointer; }
+
+/* ---------- панель главного администратора ---------- */
+.ctl-list { display: flex; flex-direction: column; }
+.ctl-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); line-height: 1.45; }
+.ctl-row:first-child { padding-top: 0; } .ctl-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.ctl-row .grow, .ctl-acc .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ctl-org { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.ctl-org:first-child { padding-top: 0; } .ctl-org:last-child { padding-bottom: 0; border-bottom: 0; }
+.ctl-accs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.ctl-acc { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 13.5px; }
+.ctl-acc .subtle { font-size: 12.5px; }
+.ctl-pw { font-size: 26px; font-weight: 700; letter-spacing: .06em; text-align: center; padding: 18px; border-radius: 12px; background: var(--surface-2); user-select: all; }
+@media (max-width: 760px) { .ctl-accs { grid-template-columns: 1fr; } }
+.table .tag { height: auto; min-height: 22px; padding: 2px 8px; line-height: 1.35; }

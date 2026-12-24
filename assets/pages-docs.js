@@ -533,7 +533,7 @@
       const q = dState.q.toLowerCase(); const L = dState.lang;
       const match = (title, lang, extra = '') => (!q || (title + ' ' + extra).toLowerCase().includes(q)) && (!L || !lang || lang === L);
       const by = (c) => d.items.filter((x) => x.category === c && match(x.title, x.lang, x.description || ''));
-      const isTop = me().roles.some((r) => ['city_admin', 'republic_admin'].includes(r.code)) && can('content.manage');
+      const isTop = me().roles.some((r) => ['city_admin', 'republic_admin', 'super_admin'].includes(r.code)) && can('content.manage');
       const adminTpl = can('content.manage');
       const item = ({ kind = 'pdf', title, meta, lang, actions }) => `<div class="doc-item"><span class="doc-icon ${kind === 'doc' ? 'docx' : kind === 'gen' ? 'gen' : ''}">${kind === 'doc' ? 'DOC' : kind === 'gen' ? icon('edit', 'i-sm') : 'PDF'}</span><div class="grow"><div class="t">${esc(title)}${lang ? ` <span class="tag">${lang === 'kz' ? 'қаз' : 'рус'}</span>` : ''}</div>${meta ? `<div class="s">${meta}</div>` : ''}</div><div class="doc-actions">${actions}</div></div>`;
       const dbItem = (x) => item({ title: x.title, lang: x.category === 'aid_rules' || x.lang === 'kz' ? x.lang : '', meta: [esc(x.scope_name), x.signed_at ? 'подписан ' + dateRu(x.signed_at) : '', x.reg_number ? `рег. № ${esc(x.reg_number)} от ${dateRu(x.reg_date)}` : '', x.file_name ? esc(x.file_name) : ''].filter(Boolean).join(' · '),
@@ -598,7 +598,7 @@
       body: `<form class="form-grid" data-f novalidate><div class="field full"><label>Название</label><input class="input" name="title" value="${esc(title)}" placeholder="Например, Протокол № 3 заседания профкома"></div>
         ${kd ? `<div class="field"><label>Дата подписания</label><input class="input" type="date" name="signed_at"></div><div class="field"><label>№ регистрации в местной инспекции труда</label><input class="input" name="reg_number"></div><div class="field"><label>Дата регистрации</label><input class="input" type="date" name="reg_date"></div>` : ''}
         <div class="field"><label>Язык</label><select class="select" name="lang"><option value="ru">Русский</option><option value="kz">Қазақша</option></select></div>
-        ${top ? `<div class="field"><label>Для кого</label><select class="select" name="scope">${me().roles.filter((r) => ['city_admin', 'republic_admin'].includes(r.code)).map((r) => `<option value="${r.scope_type}:${r.scope_id || ''}">${esc(r.scope_name)}</option>`).join('')}</select></div>` : `<input type="hidden" name="scope" value="organization:${orgId}">`}
+        ${top ? `<div class="field"><label>Для кого</label><select class="select" name="scope">${me().roles.filter((r) => ['city_admin', 'republic_admin', 'super_admin'].includes(r.code)).map((r) => `<option value="${r.scope_type}:${r.scope_id || ''}">${esc(r.scope_name)}</option>`).join('')}</select></div>` : `<input type="hidden" name="scope" value="organization:${orgId}">`}
         <label class="dropzone full"><input type="file" name="file" accept="application/pdf,.pdf" hidden>${icon('upload', 'i-lg')}<b data-fname>Выберите PDF-файл</b><span class="subtle">или перетащите его сюда</span></label></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${icon('upload')}Загрузить</button>`,
       onMount: (m, close) => {
