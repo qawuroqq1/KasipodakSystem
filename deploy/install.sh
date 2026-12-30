@@ -139,7 +139,7 @@ server {
     }
 
     location /assets/ { expires 7d; add_header Cache-Control "public"; try_files \$uri =404; }
-    location / { try_files \$uri \$uri/ /index.html; }
+    location / { expires -1; try_files \$uri \$uri/ /index.html; }
 }
 NGX
 # другие адреса (старый домен, обращение по IP) сайт не открывают

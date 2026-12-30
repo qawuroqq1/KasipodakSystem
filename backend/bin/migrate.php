@@ -143,7 +143,8 @@ if (!Db::value('SELECT COUNT(*) FROM territories')) {
 // Новые районы (поправки 13.12): добавляются в существующие базы по названию, без жёсткого id
 foreach ([['г. Астана', 'район Сарайшык']] as [$cityName, $districtName]) {
     $city = Db::one("SELECT id, path FROM territories WHERE name = ? AND level = 'city'", [$cityName]);
-    if (!$city || Db::value('SELECT id FROM territories WHERE parent_id = ? AND name = ?', [$city['id'], $districtName])) continue;
+    // район мог уже получить казахское написание (поправки 18.12)
+    if (!$city || Db::value('SELECT id FROM territories WHERE parent_id = ? AND name IN (?, ?)', [$city['id'], $districtName, 'район Сарайшық'])) continue;
     $tid = Db::insert('territories', ['parent_id' => $city['id'], 'level' => 'district', 'kind' => 'district', 'name' => $districtName, 'path' => $city['path'], 'created_at' => Db::now()]);
     Db::update('territories', ['path' => $city['path'] . $tid . '/'], 'id = ?', [$tid]);
     echo "✓ добавлен $districtName\n";
@@ -165,6 +166,21 @@ if (!Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND kind = 'c
 // Названия по списку заказчика; переименования — на месте, новые районы и города добавляются по имени (id в базе могут отличаться от справочника)
 foreach ([['район Байконыр', 'район Байқоңыр'], ['район Нура', 'район Нұра'], ['район Сарайшык', 'район Сарайшық'], ['район Туран', 'Туранский район']] as [$old, $new])
     Db::run('UPDATE territories SET name = ? WHERE name = ?', [$new, $old]);
+// Повторы районов (30.12): прежние обновления добавляли «Сарайшық» заново. Остаётся первый, всё, что привязано к повторам, переходит к нему
+foreach (Db::all("SELECT parent_id, name, MIN(id) AS keep FROM territories WHERE level = 'district' GROUP BY parent_id, name HAVING COUNT(*) > 1") as $g) {
+    $keep = (int) $g['keep'];
+    foreach (Db::all('SELECT id FROM territories WHERE parent_id = ? AND name = ? AND id <> ?', [$g['parent_id'], $g['name'], $keep]) as $d) {
+        $dup = (int) $d['id'];
+        if (Db::value('SELECT id FROM territories WHERE parent_id = ?', [$dup])) continue;   // есть вложенные — не трогаем
+        Db::tx(static function () use ($keep, $dup) {
+            foreach (['organizations', 'union_orgs'] as $t) Db::run("UPDATE $t SET territory_id = ? WHERE territory_id = ?", [$keep, $dup]);
+            foreach (['user_roles', 'announcements', 'events', 'documents', 'archive_documents'] as $t) Db::run("UPDATE $t SET scope_id = ? WHERE scope_type = 'territory' AND scope_id = ?", [$keep, $dup]);
+            Db::run("UPDATE proposals SET to_id = ? WHERE to_type = 'territory' AND to_id = ?", [$keep, $dup]);
+            Db::run('DELETE FROM territories WHERE id = ?', [$dup]);
+        });
+    }
+    echo "✓ убраны повторы: {$g['name']}\n";
+}
 $refToDb = []; $added = 0;
 foreach ($ref['territories'] as $t) {
     $parent = $t['parent_id'] ? ($refToDb[$t['parent_id']] ?? null) : null;

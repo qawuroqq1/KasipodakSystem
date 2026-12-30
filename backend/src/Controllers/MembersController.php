@@ -83,6 +83,7 @@ final class MembersController
         $u = Auth::require($req);
         Access::require($u, 'members.view');
         [$cond, $p] = Access::orgFilter($u, 'members.view');
+        $cond = "($cond) AND p.member_status <> 'org'";   // служебные входы (Горком, ЦК, главный администратор) — не члены профсоюза
         $where = [$cond];
         if ($s = $req->q('status')) { $where[] = 'p.member_status = ?'; $p[] = (string) $s; }
         if ($o = $req->q('organization_id')) { $where[] = 'p.organization_id = ?'; $p[] = (int) $o; }
