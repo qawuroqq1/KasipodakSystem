@@ -758,6 +758,45 @@ def t_stay():
 
 check('25.12: «Не выходить из системы» — 30 дней, без отметки 12 часов бездействия', t_stay)
 
+def t_submissions():
+    """30.12: ходатайство о награждении, отчёт по финансам, акт ревкомиссии — черновик → Горком → решение."""
+    ppo, city = login('m1@test.kz'), S['city']
+    mem = login('m4@test.kz')
+    ppl = call('GET', '/submissions/people?q=', token=ppo, expect=200)[1]['items']; assert ppl, ppl
+    assert call('GET', '/submissions/people?q=Нетакого', token=ppo, expect=200)[1]['items'] == []
+    m = ppl[0]; aw = {'member_id': m['id'], 'award': 'gramota', 'occasion': 'mar8', 'date': '2026-12-30', 'member': 'Подмена', 'org': 'Чужая'}
+    call('POST', '/submissions', {'kind': 'award', 'data': {**aw, 'member_id': 999999}}, token=ppo, expect=422)   # нет в ЦСП
+    call('POST', '/submissions', {'kind': 'award', 'data': {**aw, 'award': 'medal'}}, token=ppo, expect=422)
+    call('POST', '/submissions', {'kind': 'award', 'data': aw}, token=city, expect=403)                          # подаёт только Профком
+    i = call('POST', '/submissions', {'kind': 'award', 'data': aw}, token=ppo, expect=200)[1]['id']
+    it = call('GET', f'/submissions/{i}', token=ppo, expect=200)[1]['item']
+    assert it['status'] == 'draft' and it['data']['member'] == m['name'] and it['data']['org'] != 'Чужая' and it['can_edit'] and not it['can_decide'], it
+    call('GET', f'/submissions/{i}', token=city, expect=404)                                                       # черновик Горком не видит
+    call('POST', f'/submissions/{i}/send', {}, token=ppo, expect=200)
+    call('PATCH', f'/submissions/{i}', {'data': aw}, token=ppo, expect=409)
+    call('POST', f'/submissions/{i}/decision', {'status': 'approved'}, token=ppo, expect=403)
+    call('POST', '/submissions', {'kind': 'award', 'data': aw, 'send': True}, token=ppo, expect=409)               # второе по тому же человеку
+    assert any(x['id'] == i for x in call('GET', '/submissions?group=award', token=city, expect=200)[1]['items'])
+    call('POST', f'/submissions/{i}/decision', {'status': 'rejected'}, token=city, expect=422)
+    call('POST', f'/submissions/{i}/decision', {'status': 'rejected', 'comment': 'Нет наградного листа'}, token=city, expect=200)
+    call('PATCH', f'/submissions/{i}', {'data': {**aw, 'award': 'letter'}, 'send': True}, token=ppo, expect=200)
+    call('POST', f'/submissions/{i}/decision', {'status': 'approved'}, token=city, expect=200)
+    call('POST', f'/submissions/{i}/decision', {'status': 'approved'}, token=city, expect=409)
+    call('DELETE', f'/submissions/{i}', token=ppo, expect=403)
+    y = int(time.strftime('%Y'))
+    fin = {'year': y, 'held': '2 460 000', 'paid': '2400000,50', 'culture': '480000', 'director': 'Иванов И.И.'}
+    call('POST', '/submissions', {'kind': 'fin_report', 'data': {**fin, 'aid': 'сто'}}, token=ppo, expect=422)
+    call('POST', '/submissions', {'kind': 'fin_report', 'data': {'year': y}, 'send': True}, token=ppo, expect=422)
+    call('POST', '/submissions', {'kind': 'fin_report', 'data': {**fin, 'year': y + 1}}, token=ppo, expect=422)
+    f = call('POST', '/submissions', {'kind': 'fin_report', 'data': fin, 'send': True}, token=ppo, expect=200)[1]['id']
+    d = call('GET', f'/submissions/{f}', token=city, expect=200)[1]['item']; assert d['data']['paid'] == 2400000.5 and d['can_decide'], d
+    call('POST', '/submissions', {'kind': 'fin_report', 'data': fin, 'send': True}, token=ppo, expect=409)         # второй отчёт за тот же год
+    a = call('POST', '/submissions', {'kind': 'fin_act', 'data': {**fin, 'regular': 'нерегулярно', 'reason_irregular': 'Задержка', 'krk': 'А\nБ', 'date': '2026-12-30'}}, token=ppo, expect=200)[1]['id']
+    assert call('GET', f'/submissions/{a}', token=ppo, expect=200)[1]['item']['data']['reason_irregular'] == 'Задержка'
+    call('DELETE', f'/submissions/{a}', token=ppo, expect=200); call('GET', f'/submissions/{a}', token=ppo, expect=404)
+    call('GET', '/submissions', token=mem, expect=403); call('GET', f'/submissions/{f}', token=mem, expect=404)
+check('30.12: награждение и финансовые документы — черновик, отправка, решение Горкома, только люди из ЦСП', t_submissions)
+
 def t_super():
     r = call('POST', '/auth/login', {'login': 'root@test.kz', 'password': 'Secret123'}, expect=200)[1]
     assert r['step'] in ('mail', 'totp'), 'главный администратор обязан входить с кодом'

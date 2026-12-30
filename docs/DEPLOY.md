@@ -224,7 +224,7 @@ DB_DRIVER=sqlite DB_DATABASE=dev.sqlite php -S 127.0.0.1:8080 backend/dev-server
 
 Ящик `no-reply@eskasipodaq.kz` создан в Plesk хостинга (сервер `pkz21.hoster.kz`, порт 465). SPF и DKIM прописаны в DNS домена.
 
-**Аппарат Горкома.** `php bin/staff.php --reserve` придерживает профбилеты 000001–000007, `php bin/staff.php < sotrudniki.csv` вносит людей.
+**Аппарат Горкома (ППО аппарата Профсоюза).** `php bin/staff.php --reserve` придерживает профбилеты 000001–000007, `php bin/staff.php < sotrudniki.csv` вносит людей.
 Сменить email для входа: `php bin/set-login.php --from=старый --to=новый`.
 
 **Скачивание приложения.** При подключении телефона первый QR-код ведёт на `/app.html`: страница открывает Google Play или App Store.

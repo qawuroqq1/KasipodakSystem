@@ -178,11 +178,19 @@ final class AuthController
             if (preg_match('/^(.*?),\s*(?:№\s*)?([^,]+)$/u', (string) $org['address'], $m)) { $org['street'] = $m[1]; $org['house'] = $m[2]; } else { $org['street'] = $org['address']; $org['house'] = null; }
             unset($org['territory_path']);
             $org['upper_name'] = UnionOrgsController::upperForTerritory((int) $org['territory_id']);   // вышестоящая для самой ППО (24.12)
+            $org['upper_head'] = UnionOrgsController::upperRow((int) $org['territory_id'])['head_name'] ?? null;   // ему адресуют ходатайства (30.12)
             // Председатель / администраторы ППО — для кнопки «Связаться с Профкомом»
             $org['committee'] = array_map(static fn($c) => ['id' => (int) $c['user_id'], 'name' => trim("{$c['last_name']} {$c['first_name']} {$c['middle_name']}"), 'role' => $c['role'], 'phone' => $c['phone']],
                 Db::all("SELECT ur.user_id, p.last_name, p.first_name, p.middle_name, u.phone, r.name AS role FROM user_roles ur JOIN roles r ON r.id = ur.role_id
                     JOIN user_profiles p ON p.user_id = ur.user_id JOIN users u ON u.id = ur.user_id
                     WHERE ur.scope_type = 'organization' AND ur.scope_id = ? AND r.code = 'ppo_admin' AND u.is_blocked = 0", [$org['id']]));
+            // состав Профкома и Ревизионной комиссии — подставляется в акт (30.12)
+            $org['bodies'] = ['members' => [], 'krk_chair' => null, 'krk' => []];
+            foreach (Db::all("SELECT r.code, p.last_name, p.first_name, p.middle_name FROM user_roles ur JOIN roles r ON r.id = ur.role_id JOIN user_profiles p ON p.user_id = ur.user_id
+                    WHERE ur.scope_type = 'organization' AND ur.scope_id = ? AND r.code IN ('ppo_committee', 'revision_chair', 'revision_member') ORDER BY ur.id", [$org['id']]) as $b) {
+                $n = trim("{$b['last_name']} {$b['first_name']} {$b['middle_name']}");
+                if ($b['code'] === 'revision_chair') $org['bodies']['krk_chair'] = $n; else $org['bodies'][$b['code'] === 'ppo_committee' ? 'members' : 'krk'][] = $n;
+            }
         }
         $pos = $u['position_id'] ? Db::one('SELECT p.id, p.name, c.id AS category_id, c.name_ru AS category FROM positions p JOIN position_categories c ON c.id = p.category_id WHERE p.id = ?', [$u['position_id']]) : null;
         $perms = [];

@@ -357,7 +357,7 @@
     const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v ? esc(v) : '—'}</dd>`;
     openDrawer({ title: `<b>${esc(o.level_label)}: ${esc(o.short_name || o.name)}</b>`,
       body: `<div class="ticket-wrap">${A.ui.orgTicketHTML(o)}</div><div class="card mt-16"><div class="card-head"><h3>Профиль профсоюзной организации</h3></div><div class="card-body"><dl class="kv">
-        ${row('Наименование', o.name)}${row('БИН', o.bin && A.ui.fmtBin(o.bin))}${row('Вид организации', o.kind_label)}${row('Город', o.city)}${row('Улица', o.street)}${row('Дом', o.house)}${row('Офис', o.office)}${row('Телефон', o.phone)}${row('Электронная почта', o.email)}${row('Вышестоящая организация', o.upper_name)}
+        ${row('Наименование', o.name)}${row('БИН', o.bin && A.ui.fmtBin(o.bin))}${row('Вид организации', o.kind_label)}${row('Председатель', o.head_name)}${row('Город', o.city)}${row('Улица', o.street)}${row('Дом', o.house)}${row('Офис', o.office)}${row('Телефон', o.phone)}${row('Электронная почта', o.email)}${row('Вышестоящая организация', o.upper_name)}
       </dl></div></div>` });
   }
   /** ППО сгруппированы по виду организации образования (поправки 18.12). */

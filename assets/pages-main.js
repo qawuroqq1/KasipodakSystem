@@ -633,7 +633,7 @@
             <div style="flex:1;min-width:0"><h2 style="font-size:20px">${esc(o.name)}</h2><div class="muted">${esc(o.kind_label || o.level_label)}</div><div class="row wrap mt-8" style="gap:6px"><span class="badge plain">${esc(A.roleLabel(u))}</span></div></div></div>
           <div class="card"><div class="card-head"><h3>Профиль профсоюзной организации</h3>${admin1 ? `<button class="btn btn-sm" data-org-edit>${icon('edit', 'i-sm')}Изменить</button>` : ''}</div>
             <div class="card-body"><dl class="kv">
-              ${row('Наименование', v(o.name))}${row('БИН', o.bin ? `<span class="num">${esc(fmtBin(o.bin))}</span>` : '—')}${row('Вид организации', v(o.kind_label))}
+              ${row('Наименование', v(o.name))}${row('БИН', o.bin ? `<span class="num">${esc(fmtBin(o.bin))}</span>` : '—')}${row('Вид организации', v(o.kind_label))}${row('Председатель', v(o.head_name))}
               ${row('Город', v(o.city))}${row('Улица', v(o.street))}${row('Дом', v(o.house))}${row('Офис', v(o.office))}
               ${row('Телефон', o.phone ? `<span class="num">${esc(o.phone)}</span>` : '—')}${row('Электронная почта', v(o.email))}${row('Вышестоящая организация', v(o.upper_name))}
             </dl></div></div>
@@ -679,6 +679,7 @@
         <div class="field full"><label>Наименование</label><input class="input" name="name" value="${esc(o.name || '')}" required></div>
         <div class="field full"><label>Краткое наименование <span class="subtle">(в меню и приветствии)</span></label><input class="input" name="short_name" value="${esc(o.short_name || '')}"></div>
         <div class="field full"><label>Наименование на казахском <span class="subtle">(на карточке; если пусто — краткое наименование)</span></label><input class="input" name="name_kz" value="${esc(o.name_kz || '')}"></div>
+        <div class="field full"><label>Председатель <span class="subtle">(ФИО полностью, ему адресуют ходатайства)</span></label><input class="input" name="head_name" value="${esc(o.head_name || '')}" placeholder="Фамилия Имя Отчество"></div>
         ${f('bin', 'БИН', o.bin ? fmtBin(o.bin) : '', 'inputmode="numeric" placeholder="000 000 000 000"')}${f('kind_label', 'Вид организации', o.kind_label)}
         ${f('city', 'Город', o.city)}${f('street', 'Улица (проспект, переулок)', o.street)}${f('house', 'Дом', o.house)}${f('office', 'Офис', o.office)}
         ${f('phone', 'Телефон', o.phone)}${f('email', 'Электронная почта', o.email, 'type="email"')}
@@ -942,6 +943,13 @@
   /* ================================================================
      Заявки
      ================================================================ */
+  /** Вкладки «Заявок»: заявки членов, награждение, финансовые документы (30.12). mine — есть ли у пользователя свои заявки. */
+  function reqTabs(active) {
+    const u = me(); if (!can('requests.review') && !can('requests.final') && !can('requests.view')) return '';
+    const mine = !u.union_org && !u.is_super; const tab = (k, l, href) => `<a class="${active === k ? 'active' : ''}" href="${href}">${l}</a>`;
+    return `<div class="segmented req-tabs">${mine ? tab('mine', 'Мои', '#/requests?scope=mine') : ''}${tab('org', mine ? 'На рассмотрение' : 'Заявки членов', '#/requests?scope=org')}${tab('award', 'Награждение', '#/submissions?group=award')}${tab('finance', 'Финансовые документы', '#/submissions?group=finance')}</div>`;
+  }
+  A.ui.reqTabs = reqTabs;
   const rqState = { scope: 'mine', status: 'all', q: '', year: new Date().getFullYear(), org: '', type: '' };
   pages.requests = {
     title: () => can('requests.review') || can('requests.view') ? 'Заявки' : 'Мои заявки',
@@ -966,14 +974,13 @@
       const row = (r) => `<a class="list-item" href="#/requests/${r.id}"><span class="ico-box">${icon(reqIcon(r))}</span><div class="grow"><div class="t">${org ? esc(r.applicant) + ' · ' : ''}${esc(reqTitle(r))}</div><div class="s">№${r.id} · ${org ? esc(r.organization || '') + ' · ' : ''}подана ${fmtDate(dt(r.created_at))}${r.amount ? ' · ' + money(r.amount) : ''}</div>${r.reviewed_note && r.user_id === me().id ? `<div class="s ${r.status === 'rejected' ? 'text-danger' : 'text-success'}" style="margin-top:4px;white-space:normal">${icon(r.status === 'rejected' ? 'alert' : 'check-circle', 'i-sm')} ${esc(r.reviewed_note)}</div>` : ''}</div>${reqBadge(r)}</a>`;
       const byYear = !org || rqState.year ? null : list.reduce((a, r) => { const y = r.created_at.slice(0, 4); (a[y] = a[y] || []).push(r); return a; }, {});
       return `${head(org ? 'Заявки членов профсоюза' : 'Мои заявки', org ? 'Рассмотрение заявок на материальную помощь и заявлений' : 'Материальная помощь, заявления и их статусы', u.member_status === 'active' ? `<a class="btn btn-primary" href="#/requests/new">${icon('plus')}Новая заявка</a>` : '')}
-      ${(can('requests.review') || can('requests.final')) && !u.union_org && !u.is_super ? `<div class="segmented" style="margin-bottom:16px"><button class="${!org ? 'active' : ''}" data-scope="mine">Мои</button><button class="${org ? 'active' : ''}" data-scope="org">На рассмотрение</button></div>` : ''}
+      ${reqTabs(org ? 'org' : 'mine')}
       <div class="card"><div class="toolbar"><div class="segmented">${[['all', 'Все'], ['open', 'В работе'], ...(org && (can('requests.final') || can('requests.view')) ? [['city', 'В Горкоме']] : []), ['done', 'Одобрены'], ['rejected', 'Отказано']].map(([k, l]) => `<button class="${rqState.status === k ? 'active' : ''}" data-status="${k}">${l}</button>`).join('')}</div><span style="flex:1"></span>${org ? `<div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО или номер" value="${esc(rqState.q)}"></div>` : ''}${org ? `<button class="btn btn-sm" data-export>${icon('download', 'i-sm')}PDF</button>` : ''}</div>
         ${org ? `<div class="toolbar" style="border-top:0;padding-top:0"><div class="segmented year-tabs">${years.map((y) => `<button class="${+rqState.year === y ? 'active' : ''}" data-year="${y}">${y}</button>`).join('')}<button class="${!rqState.year ? 'active' : ''}" data-year="">Все годы</button></div>${rqState.org || rqState.type ? `<span class="tag">${rqState.type === 'aid' ? 'Матпомощь · ' : ''}${rqState.org ? 'одна ППО' : ''}<button class="icon-btn" data-clear-org aria-label="Сбросить" style="width:22px;height:22px;margin-left:4px">${icon('x', 'i-sm')}</button></span>` : ''}</div>` : ''}
         ${byYear ? Object.keys(byYear).sort().reverse().map((y) => `<div class="list-year">${y} <span class="subtle">· ${byYear[y].length}</span></div><div class="list">${byYear[y].map(row).join('')}</div>`).join('') || `<div class="list">${empty('inbox', 'Здесь пусто', 'Заявок с таким статусом нет')}</div>`
           : `<div class="list">${list.map(row).join('') || empty('inbox', 'Здесь пусто', org && rqState.year ? `За ${rqState.year} год заявок с таким статусом нет` : 'Заявок с таким статусом нет')}</div>`}</div>`;
     },
     mount(root, ctx, d) {
-      $$('[data-scope]', root).forEach((b) => b.addEventListener('click', () => { rqState.scope = b.dataset.scope; setHashSilently('#/requests'); refresh(); }));
       $$('[data-status]', root).forEach((b) => b.addEventListener('click', () => { rqState.status = b.dataset.status; refresh(); }));
       $$('[data-year]', root).forEach((b) => b.addEventListener('click', () => { rqState.year = b.dataset.year ? +b.dataset.year : ''; refresh(); }));
       $('[data-clear-org]', root)?.addEventListener('click', (e) => { e.preventDefault(); rqState.org = ''; rqState.type = ''; refresh(); });
@@ -1068,6 +1075,7 @@
       ['join', 'user-plus', 'Заявление о вступлении в Профсоюз', active ? 'Вы уже член Профсоюза — форму можно открыть и распечатать' : 'Утверждённая форма — заполняется и отправляется в Профком'],
       ['dues', 'percent', 'Заявление на удержание членских профсоюзных взносов', u.dues_deduction ? 'Удержание уже оформлено — форму можно открыть и распечатать' : 'Утверждённая форма — удержание 1% из заработной платы, отправляется в Профком']]
       .filter(([k]) => k !== 'aid' || active);
+    if (A.docs.isPpo()) types.push(['award', 'award', 'Ходатайство о награждении', 'Грамота или Благодарственное письмо: выберите человека и основание, документ уйдёт в Горком']);
     const t = w.aid ? aidType(w.aid) : null;
     let body = '';
     if (w.step === 1) body = `<div class="options">${types.map(([k, ic, ti, ds]) => `<button class="option ${w.type === k ? 'selected' : ''}" data-type="${k}"><span class="o-icon">${icon(ic)}</span><span><div class="o-title">${ti}</div><div class="o-desc">${ds}</div></span></button>`).join('')}</div>`;
@@ -1093,7 +1101,7 @@
     const re = () => { $('.page', root).innerHTML = wizardHTML(); bindWizard(root); };
     $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => {
       // заявление на удержание взносов — утверждённая форма в конструкторе с кнопкой «Отправить заявление»
-      if (b.dataset.type === 'dues' || b.dataset.type === 'join') { A.docs.open(b.dataset.type); return; }
+      if (['dues', 'join', 'award'].includes(b.dataset.type)) { A.docs.open(b.dataset.type); return; }
       w.type = b.dataset.type; re(); }));
     $$('[data-aid]', root).forEach((b) => b.addEventListener('click', () => { const pr = (w.elig || {})[b.dataset.aid]; if (pr) { toast(pr, 'alert'); return; } w.aid = b.dataset.aid; w.files = {}; re(); }));
     $$('[data-w]', root).forEach((el) => el.addEventListener('input', () => { w[el.dataset.w] = el.value; if (el.dataset.words) wordCounter(el, $('[data-wcount]', root), +el.dataset.words); }));

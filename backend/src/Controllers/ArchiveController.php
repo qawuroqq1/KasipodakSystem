@@ -15,9 +15,9 @@ final class ArchiveController
 {
     public const CATEGORIES = [
         'protocol' => 'Протоколы', 'resolution' => 'Постановления', 'plan' => 'Планы работы', 'application' => 'Заявления',
-        'agreement' => 'Коллективные договоры', 'report' => 'Отчёты', 'other' => 'Прочее',
+        'agreement' => 'Коллективные договоры', 'report' => 'Отчёты', 'finance' => 'Финансовые документы', 'award' => 'Награждение', 'other' => 'Прочее',
     ];
-    private const TEMPLATES = ['join', 'dues', 'aidApp', 'aidPet', 'create', 'report', 'meeting', 'plan'];
+    private const TEMPLATES = ['join', 'dues', 'aidApp', 'aidPet', 'create', 'report', 'meeting', 'plan', 'award', 'finReport', 'finAct'];
 
     public static function index(Request $req): array
     {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Карта API. Все пути — относительно API_BASE_PATH (по умолчанию /api). */
 
 use KS\Controllers\{AdminController as AD, ArchiveController as AR, AuthController as A, BirthdaysController as B, ContentController as C, FinanceController as F, MembersController as M,
-    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SystemController as SY, TwoFactorController as TF, UnionOrgsController as UO};
+    RefController as R, RequestsController as Q, RolesController as RL, StructureController as S, SubmissionsController as SB, SystemController as SY, TwoFactorController as TF, UnionOrgsController as UO};
 
 /** @var KS\Core\Router $router */
 $router->get('/health', [SY::class, 'health']);
@@ -109,6 +109,16 @@ $router->post('/requests', [Q::class, 'create']);
 $router->get('/requests/{id}', [Q::class, 'show']);
 $router->post('/requests/{id}/status', [Q::class, 'setStatus']);
 $router->get('/requests/{id}/files/{fid}', [Q::class, 'file']);
+
+// Документы ППО для Горкома: ходатайства о награждении, отчёт по финансам, акт ревкомиссии (30.12)
+$router->get('/submissions', [SB::class, 'index']);
+$router->get('/submissions/people', [SB::class, 'people']);
+$router->post('/submissions', [SB::class, 'create']);
+$router->get('/submissions/{id}', [SB::class, 'show']);
+$router->patch('/submissions/{id}', [SB::class, 'update']);
+$router->delete('/submissions/{id}', [SB::class, 'delete']);
+$router->post('/submissions/{id}/send', [SB::class, 'send']);
+$router->post('/submissions/{id}/decision', [SB::class, 'decide']);
 
 // Контент ППО
 $router->get('/announcements', [C::class, 'announcements']);
