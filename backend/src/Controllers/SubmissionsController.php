@@ -9,13 +9,16 @@ use KS\Core\{Access, Audit, Auth, Db, HttpError, Notify, RateLimit, Request, V};
  * Документы, которые Председатель Профкома отправляет в Горком (задание заказчика 30.12.2026):
  *   award      — ходатайство о награждении (Положение о наградах, Приложение № 1);
  *   fin_report — отчёт по финансам за год;
- *   fin_act    — акт проверки Ревизионной комиссии.
+ *   fin_act    — акт проверки Ревизионной комиссии;
+ *   stat_form  — статистические сведения о профсоюзном членстве (форма № 1, задание 02.01.2027).
  * Цепочка: черновик → в Горкоме → принято / возвращено (после возврата ППО исправляет и отправляет снова).
+ * Отчёт по финансам принимают и правят бухгалтеры Горкома, Админ-1 его только смотрит. Статистику принимает и правит Админ-1.
  * Название организации, ФИО председателя, ФИО и должность награждаемого подставляет сервер, а не браузер.
  */
 final class SubmissionsController
 {
-    private const KINDS = ['award', 'fin_report', 'fin_act'];
+    private const KINDS = ['award', 'fin_report', 'fin_act', 'stat_form'];
+    private const GROUPS = ['award' => ['award'], 'finance' => ['fin_report', 'fin_act'], 'stats' => ['stat_form']];
     public const AWARDS = ['gramota' => 'Грамота', 'letter' => 'Благодарственное письмо'];
     /** Основания из п. 2.1 Положения. Для праздников — месяц и день, для юбилеев — возраст. */
     private const OCCASIONS = [
@@ -23,21 +26,32 @@ final class SubmissionsController
         'teacher' => ['День учителя (5 октября)', 'date' => '10-05'], 'age50' => ['Юбилей 50 лет', 'age' => 50], 'age60' => ['Юбилей 60 лет', 'age' => 60],
         'age70' => ['Юбилей 70 лет', 'age' => 70], 'pension' => ['Достижение пенсионного возраста'],
     ];
+    /** Грамота — к праздникам, Благодарственное письмо — к юбилеям и пенсионному возрасту (поправка заказчика 02.01.2027). */
+    private const AWARD_OCCASIONS = ['gramota' => ['mar8', 'may7', 'teacher'], 'letter' => ['age50', 'age60', 'age70', 'pension']];
+    /** Строки формы № 1. */
+    private const STATS = ['total' => 'Всего работников', 'members' => 'Всего членов профсоюза', 'pedagogues' => 'Педагогов', 'others' => 'Другие работники', 'leave' => 'В декретном отпуске', 'men' => 'Мужчин', 'women' => 'Женщин',
+        'youth' => 'Молодёжи до 35 лет', 'accepted' => 'Принято за год', 'first_time' => 'Впервые вступившие', 'left' => 'Выбыло за год', 'left_move' => 'Перешли в другую организацию', 'left_will' => 'По причине нежелания', 'exp40' => 'Общий стаж более 40 лет'];
+    private const MONEY = ['held' => 'Удержано', 'paid' => 'Перечислено', 'opening' => 'Остаток взносов', 'culture' => 'Культмассовые', 'aid' => 'Материальная помощь', 'sport' => 'Спартакиада', 'tour' => 'Туристический слёт',
+        'camp' => 'Пришкольный лагерь', 'office' => 'Хозяйственные', 'other' => 'Прочие расходы', 'rest' => 'Остаток на конец года'];
     private const EXPENSES = ['culture', 'aid', 'sport', 'tour', 'camp', 'office', 'other'];
     private const LABELS = ['award' => ['draft' => 'Черновик', 'sent' => 'На согласовании', 'approved' => 'Согласовано', 'rejected' => 'Отказано'],
         'fin' => ['draft' => 'Черновик', 'sent' => 'Отправлен в Горком', 'approved' => 'Принят', 'rejected' => 'Возвращён на доработку']];
 
-    /** GET /submissions?group=award|finance&status=&year= */
+    /** Кто в Горкоме принимает документ этого вида. */
+    private static function deciderPerm(string $kind): string { return $kind === 'fin_report' ? 'finreport.manage' : 'requests.final'; }
+
+    /** GET /submissions?group=award|finance|stats&status= */
     public static function index(Request $req): array
     {
         $u = Auth::require($req);
         self::requireAny($u);
-        $kinds = $req->q('group') === 'finance' ? ['fin_report', 'fin_act'] : ($req->q('group') === 'award' ? ['award'] : self::KINDS);
+        $kinds = self::GROUPS[(string) $req->q('group')] ?? self::KINDS;
         [$c1, $p1] = self::ownFilter($u);
         [$c2, $p2] = Access::orgFilter($u, 'requests.final');
         [$c3, $p3] = Access::orgFilter($u, 'requests.view');
-        $where = ['s.deleted_at IS NULL', 's.kind IN (' . Db::in($kinds) . ')', "($c1 OR (s.status <> 'draft' AND ($c2 OR $c3)))"];
-        $p = array_merge($kinds, $p1, $p2, $p3);
+        [$c4, $p4] = Access::orgFilter($u, 'finreport.manage');
+        $where = ['s.deleted_at IS NULL', 's.kind IN (' . Db::in($kinds) . ')', "($c1 OR (s.status <> 'draft' AND ($c2 OR $c3 OR (s.kind = 'fin_report' AND $c4))))"];
+        $p = array_merge($kinds, $p1, $p2, $p3, $p4);
         if (($st = $req->q('status')) && isset(self::LABELS['fin'][$st])) { $where[] = 's.status = ?'; $p[] = $st; }
         $rows = Db::all(self::SELECT . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY s.updated_at DESC, s.id DESC LIMIT 1000', $p);
         return ['items' => array_map([self::class, 'shape'], $rows), 'can_create' => self::ownOrg($u) !== null];
@@ -49,12 +63,13 @@ final class SubmissionsController
         $r = self::load($u, (int) $req->params['id']);
         $own = self::isOwn($u, (int) $r['organization_id']);
         $hist = Db::all('SELECT h.status, h.comment, h.created_at, p.last_name, p.first_name FROM ppo_submission_history h LEFT JOIN user_profiles p ON p.user_id = h.actor_id WHERE h.submission_id = ? ORDER BY h.id', [$r['id']]);
-        foreach ($hist as &$h) $h['label'] = self::label($r['kind'], $h['status']);
+        foreach ($hist as &$h) $h['label'] = $h['status'] === 'fixed' ? 'Исправлено Горкомом' : self::label($r['kind'], $h['status']);
         return ['item' => self::shape($r) + ['data' => json_decode($r['data_json'], true), 'history' => $hist,
             'warnings' => $r['kind'] === 'award' ? self::warnings($r) : [],
             'can_edit' => $own && in_array($r['status'], ['draft', 'rejected'], true),
             'can_delete' => $own && $r['status'] === 'draft',
-            'can_decide' => !$own && $r['status'] === 'sent' && Access::canOrg($u, 'requests.final', (int) $r['organization_id'])]];
+            'can_fix' => self::canFix($u, $r),
+            'can_decide' => !$own && $r['status'] === 'sent' && Access::canOrg($u, self::deciderPerm($r['kind']), (int) $r['organization_id'])]];
     }
 
     /** GET /submissions/people?q= — действующие члены своей ППО для ходатайства. Кого нет в системе, того сначала вносят. */
@@ -70,6 +85,45 @@ final class SubmissionsController
             LEFT JOIN positions pos ON pos.id = p.position_id WHERE ' . implode(' AND ', $where) . ' ORDER BY p.last_name, p.first_name LIMIT 12', $p);
         return ['items' => array_map(static fn($r) => ['id' => (int) $r['user_id'], 'name' => self::fio($r), 'position' => $r['position'], 'birth_date' => $r['birth_date'],
             'since' => $r['union_joined_at'] ?: $r['joined_current_at']], $rows)];
+    }
+
+    /**
+     * GET /submissions/stats?date= — форма № 1 по списку членов своей ППО на выбранную дату.
+     * Чего в ЦСП нет (всего работников, впервые вступившие, общий трудовой стаж), Профком вписывает сам.
+     */
+    public static function stats(Request $req): array
+    {
+        $u = Auth::require($req);
+        $org = self::ownOrg($u) ?? throw new HttpError(403, 'Статистику составляет Председатель Профкома');
+        $day = (new V(['date' => $req->q('date')]))->date('date', 'По состоянию на', true, '2020-01-01', date('Y-m-d', strtotime('+1 year')))->done()['date'];
+        $from = substr($day, 0, 4) . '-01-01';
+        $n = ['members' => 0, 'pedagogues' => 0, 'others' => 0, 'leave' => 0, 'men' => 0, 'women' => 0, 'youth' => 0]; $noGender = 0;
+        $young = date('Y-m-d', strtotime("$day -35 years"));
+        foreach (Db::all("SELECT p.gender, p.birth_date, p.on_leave, p.member_status, p.joined_current_at, p.left_at, pos.group_label FROM user_profiles p LEFT JOIN positions pos ON pos.id = p.position_id
+                WHERE p.organization_id = ? AND p.member_status IN ('active', 'left')", [$org]) as $r) {
+            if ($r['joined_current_at'] && $r['joined_current_at'] > $day) continue;
+            if ($r['member_status'] === 'left' && (!$r['left_at'] || $r['left_at'] <= $day)) continue;
+            $n['members']++;
+            $n[$r['on_leave'] ? 'leave' : ($r['group_label'] === 'Педагоги' ? 'pedagogues' : 'others')]++;
+            if ($r['gender'] === 'm') $n['men']++; elseif ($r['gender'] === 'f') $n['women']++; else $noGender++;
+            if ($r['birth_date'] && $r['birth_date'] > $young) $n['youth']++;
+        }
+        $in = []; $out = []; $cur = [];
+        foreach (Db::all('SELECT h.user_id, h.organization_id, h.event, h.note, h.created_at, p.union_joined_at FROM membership_history h JOIN user_profiles p ON p.user_id = h.user_id
+                WHERE h.user_id IN (SELECT user_id FROM membership_history WHERE organization_id = ?) ORDER BY h.user_id, h.id', [$org]) as $h) {
+            $id = (int) $h['user_id']; $to = (int) $h['organization_id']; $was = $cur[$id] ?? 0; $d = substr((string) $h['created_at'], 0, 10);
+            if ($to) $cur[$id] = $to;
+            if ($d < $from || $d > $day) continue;
+            if ($h['event'] === 'joined' && $to === $org) {
+                // внесён списком, а вступил раньше — это не приём этого года
+                if (preg_match('/^(Добавлен|Внес[её]н)/u', (string) $h['note']) && $h['union_joined_at'] && $h['union_joined_at'] < $from) continue;
+                $in[$id] = true;
+            } elseif ($h['event'] === 'transferred' && $to === $org && $was !== $org) $in[$id] = true;
+            elseif ($h['event'] === 'transferred' && $to !== $org && $was === $org) $out[$id] = 'move';
+            elseif ($h['event'] === 'left' && $to === $org) $out[$id] = preg_match('/переход|переш|перев[её]?[дл]|друг(ую|ой) организац/iu', (string) $h['note']) ? 'move' : (preg_match('/желан|желает/iu', (string) $h['note']) ? 'will' : 'other');
+        }
+        $by = array_count_values($out);
+        return ['date' => $day, 'values' => $n + ['accepted' => count($in), 'left' => count($out), 'left_move' => $by['move'] ?? 0, 'left_will' => $by['will'] ?? 0], 'no_gender' => $noGender];
     }
 
     public static function create(Request $req): array
@@ -95,6 +149,7 @@ final class SubmissionsController
     {
         $u = Auth::require($req);
         $r = self::load($u, (int) $req->params['id']);
+        if (self::canFix($u, $r)) return self::fix($u, $r, $req);
         self::requireEdit($u, $r);
         $send = (bool) $req->input('send');
         $row = self::prepare($u, (int) $r['organization_id'], $r['kind'], (array) $req->input('data', []), $send, (int) $r['id']);
@@ -102,6 +157,39 @@ final class SubmissionsController
         Audit::log($u['id'], 'submission.update', 'submission', (int) $r['id'], [], $req->ip);
         if ($send) self::doSend($u, (int) $r['id'], $req->ip);
         return ['id' => (int) $r['id']];
+    }
+
+    /** Отчёт по финансам после отправки правит бухгалтер Горкома, статистику — Админ-1. Организацию, подписи ППО и период они не меняют. */
+    private static function canFix(array $u, array $r): bool
+    {
+        return in_array($r['kind'], ['fin_report', 'stat_form'], true) && in_array($r['status'], ['sent', 'approved'], true)
+            && !self::isOwn($u, (int) $r['organization_id']) && Access::canOrg($u, self::deciderPerm($r['kind']), (int) $r['organization_id']);
+    }
+
+    private static function fix(array $u, array $r, Request $req): array
+    {
+        $seen = (string) $req->input('updated_at', '');
+        if ($seen !== '' && $seen !== (string) $r['updated_at']) throw new HttpError(409, 'Документ только что изменил другой сотрудник. Обновите страницу и внесите правку заново');
+        $old = json_decode($r['data_json'], true) ?: [];
+        $in = ['year' => $old['year'] ?? null, 'date' => $old['date'] ?? null, 'director' => $old['director'] ?? null] + (array) $req->input('data', []);
+        $row = self::prepare($u, (int) $r['organization_id'], $r['kind'], $in, true, (int) $r['id'], ['org' => $old['org'] ?? '', 'chair' => $old['chair'] ?? '']);
+        $new = json_decode($row['data_json'], true);
+        $show = static fn($v) => $v === null ? 'пусто' : rtrim(rtrim(number_format((float) $v, 2, ',', ' '), '0'), ',');
+        $diff = [];
+        foreach ($r['kind'] === 'fin_report' ? self::MONEY : self::STATS as $k => $l) {
+            [$a, $b] = [$old[$k] ?? null, $new[$k] ?? null];
+            if ($a === null ? $b !== null : ($b === null || (float) $a !== (float) $b)) $diff[] = "$l: " . $show($a) . ' → ' . $show($b);
+        }
+        if (!$diff) return ['id' => (int) $r['id'], 'changed' => false];
+        $note = implode('; ', $diff);
+        if (mb_strlen($note) > 490) $note = mb_substr($note, 0, 487) . '…';
+        Db::tx(function () use ($r, $row, $note, $u) {
+            if (!Db::update('ppo_submissions', $row + ['updated_at' => Db::now()], 'id = ? AND status = ?', [$r['id'], $r['status']])) throw new HttpError(409, 'Документ уже изменён — обновите страницу');
+            self::log((int) $r['id'], 'fixed', $note, $u['id']);
+        });
+        Notify::orgAdmins((int) $r['organization_id'], 'requests.review', "Горком исправил: {$r['title']}. Что изменено, видно в истории документа", '#/submissions/' . $r['id'], 'edit');
+        Audit::log($u['id'], 'submission.fix', 'submission', (int) $r['id'], ['changes' => $note], $req->ip);
+        return ['id' => (int) $r['id'], 'changed' => true];
     }
 
     /** POST /submissions/{id}/send — отправить сохранённый документ. */
@@ -124,7 +212,7 @@ final class SubmissionsController
         $r = self::load($u, (int) $req->params['id']);
         $d = (new V($req->body))->enum('status', 'Решение', ['approved', 'rejected'])->str('comment', 'Комментарий', false, 500)->done();
         $org = (int) $r['organization_id'];
-        if (self::isOwn($u, $org) || !Access::canOrg($u, 'requests.final', $org)) throw new HttpError(403, 'Решение принимает Горком');
+        if (self::isOwn($u, $org) || !Access::canOrg($u, self::deciderPerm($r['kind']), $org)) throw new HttpError(403, $r['kind'] === 'fin_report' ? 'Отчёт по финансам принимает бухгалтер Горкома' : 'Решение принимает Горком');
         if ($r['status'] !== 'sent') throw new HttpError(409, 'По документу уже принято решение — обновите страницу');
         if ($d['status'] === 'rejected' && !$d['comment']) throw new HttpError(422, 'Укажите причину', ['comment' => 'Обязательно']);
         $now = Db::now();
@@ -151,14 +239,16 @@ final class SubmissionsController
 
     /* ------------------------------------------------------------ подготовка данных */
 
-    private static function prepare(array $u, int $org, string $kind, array $in, bool $send, int $id = 0): array
+    private static function prepare(array $u, int $org, string $kind, array $in, bool $send, int $id = 0, ?array $base = null): array
     {
         $o = Db::one('SELECT name, territory_id FROM organizations WHERE id = ? AND is_active = 1', [$org]) ?? throw new HttpError(422, 'Организация не найдена');
-        $base = ['org' => $o['name'], 'chair' => self::fio($u)];
+        $base ??= ['org' => $o['name'], 'chair' => self::fio($u)];
         $v = new V($in);
         if ($kind === 'award') {
             $d = $v->enum('award', 'Вид награды', array_keys(self::AWARDS))->enum('occasion', 'Основание', array_keys(self::OCCASIONS))->str('note', 'Дополнительно', false, 500)
                 ->date('date', 'Дата', false, '2020-01-01', date('Y-m-d', strtotime('+1 year')))->done();
+            if (!in_array($d['occasion'], self::AWARD_OCCASIONS[$d['award']], true)) throw new HttpError(422, $d['award'] === 'gramota'
+                ? 'Грамотой награждают к 8 марта, 7 мая и Дню учителя. К юбилею и пенсионному возрасту выберите Благодарственное письмо' : 'Благодарственное письмо вручают к юбилею 50, 60, 70 лет и достижению пенсионного возраста. К празднику выберите Грамоту', ['occasion' => 'Не подходит к награде']);
             $m = Db::one("SELECT p.user_id, p.last_name, p.first_name, p.middle_name, pos.name AS position FROM user_profiles p LEFT JOIN positions pos ON pos.id = p.position_id
                 WHERE p.user_id = ? AND p.organization_id = ? AND p.member_status = 'active'", [(int) ($in['member_id'] ?? 0), $org])
                 ?? throw new HttpError(422, 'Этого человека нет среди членов Профсоюза вашей организации в ЦСП. Сначала внесите его в раздел «Члены Профсоюза», потом выберите из списка', ['member' => 'Выберите из списка']);
@@ -168,6 +258,22 @@ final class SubmissionsController
             $data = $base + $d + ['member_id' => (int) $m['user_id'], 'member' => self::fio($m), 'position' => (string) $m['position'],
                 'upper' => (string) ($up['short_name'] ?? '') ?: (string) ($up['name'] ?? ''), 'head' => (string) ($up['head_name'] ?? '')];
             return ['subject_user_id' => (int) $m['user_id'], 'title' => mb_substr(self::AWARDS[$d['award']] . ' — ' . $data['member'], 0, 255), 'doc_date' => $d['date'], 'doc_year' => null, 'data_json' => self::json($data)];
+        }
+        if ($kind === 'stat_form') {
+            $d = (new V($in))->date('date', 'По состоянию на', true, '2020-01-01', date('Y-m-d', strtotime('+1 year')))->str('director', 'Руководитель организации', false, 190)->done();
+            $data = $base + $d;
+            foreach (self::STATS as $k => $l) {
+                $raw = preg_replace('/[\s\x{00A0}]/u', '', (string) ($in[$k] ?? ''));
+                if ($raw !== '' && !preg_match('/^\d{1,6}$/', $raw)) throw new HttpError(422, "«{$l}»: укажите целое число", [$k => 'Только цифры']);
+                $data[$k] = $raw === '' ? null : (int) $raw;
+            }
+            if ($send) {
+                // этих сведений в ЦСП нет: их вписывает Профком
+                foreach (['total', 'members', 'first_time', 'exp40'] as $k) if ($data[$k] === null) throw new HttpError(422, 'Заполните: ' . self::STATS[$k] . ' (если таких нет, поставьте 0)', [$k => 'Обязательно']);
+                $dup = Db::value("SELECT id FROM ppo_submissions WHERE kind = ? AND organization_id = ? AND doc_date = ? AND status IN ('sent', 'approved') AND deleted_at IS NULL AND id <> ?", [$kind, $org, $d['date'], $id]);
+                if ($dup) throw new HttpError(409, 'Сведения на эту дату уже отправлены в Горком (№' . $dup . ')');
+            }
+            return ['subject_user_id' => null, 'title' => 'Статистические сведения на ' . date('d.m.Y', strtotime($d['date'])), 'doc_year' => (int) substr($d['date'], 0, 4), 'doc_date' => $d['date'], 'data_json' => self::json($data)];
         }
         $year = (int) ($in['year'] ?? 0);
         if ($year < 2020 || $year > (int) date('Y')) throw new HttpError(422, 'Укажите отчётный год', ['year' => 'От 2020 до ' . date('Y')]);
@@ -232,7 +338,9 @@ final class SubmissionsController
             self::log($id, 'sent', null, $u['id']);
         });
         $r = Db::one(self::SELECT . ' WHERE s.id = ?', [$id]);
-        Notify::upperAdmins((int) $r['organization_id'], 'requests.final', ($r['kind'] === 'award' ? 'Ходатайство о награждении' : 'Финансовый документ') . " из {$r['organization']}: {$r['title']}", '#/submissions/' . $id, $r['kind'] === 'award' ? 'award' : 'wallet');
+        [$what, $icon] = ['award' => ['Ходатайство о награждении', 'award'], 'stat_form' => ['Статистика', 'chart']][$r['kind']] ?? ['Финансовый документ', 'wallet'];
+        foreach ($r['kind'] === 'fin_report' ? ['finreport.manage', 'requests.final'] : ['requests.final'] as $perm)
+            Notify::upperAdmins((int) $r['organization_id'], $perm, "$what из {$r['organization']}: {$r['title']}", '#/submissions/' . $id, $icon);
         Audit::log($u['id'], 'submission.send', 'submission', $id, [], $ip);
     }
 
@@ -240,7 +348,7 @@ final class SubmissionsController
     {
         $r = Db::one(self::SELECT . ' WHERE s.id = ? AND s.deleted_at IS NULL', [$id]);
         $org = $r ? (int) $r['organization_id'] : 0;
-        if (!$r || !(self::isOwn($u, $org) || ($r['status'] !== 'draft' && (Access::canOrg($u, 'requests.final', $org) || Access::canOrg($u, 'requests.view', $org))))) throw new HttpError(404, 'Документ не найден');
+        if (!$r || !(self::isOwn($u, $org) || ($r['status'] !== 'draft' && (Access::canOrg($u, 'requests.final', $org) || Access::canOrg($u, 'requests.view', $org) || ($r['kind'] === 'fin_report' && Access::canOrg($u, 'finreport.manage', $org)))))) throw new HttpError(404, 'Документ не найден');
         return $r;
     }
 
@@ -252,7 +360,7 @@ final class SubmissionsController
 
     private static function requireAny(array $u): void
     {
-        if (!self::ownOrgs($u) && !Access::can($u, 'requests.final') && !Access::can($u, 'requests.view')) throw new HttpError(403, 'Недостаточно прав');
+        if (!self::ownOrgs($u) && !Access::can($u, 'requests.final') && !Access::can($u, 'requests.view') && !Access::can($u, 'finreport.manage')) throw new HttpError(403, 'Недостаточно прав');
     }
 
     /** Организации, где пользователь — Председатель Профкома (роль назначена на саму ППО). */

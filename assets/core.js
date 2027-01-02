@@ -346,6 +346,13 @@
   const me = () => state.user;
   const can = (p) => !!state.user && state.user.permissions.includes(p);
   const fullName = (u) => [u.last_name, u.first_name, u.middle_name].filter(Boolean).join(' ');
+  /** Пол: «М» / «Ж». По отчеству (если его нет — по фамилии) подставляется сам, в форме можно исправить. */
+  const GENDER = { m: 'М', f: 'Ж' };
+  const guessGender = (middle, last) => { for (const [n, m, f] of [[middle, /(вич|ьич|улы|ұлы|оглы)$/, /(вна|ична|қызы|кызы|гызы)$/], [last, /(ов|ев|ёв|ин|ын|ский)$/, /(ова|ева|ёва|ина|ына|ская)$/]]) { const t = String(n || '').trim().toLowerCase(); if (!t) continue; if (f.test(t)) return 'f'; if (m.test(t)) return 'm'; } return ''; };
+  const genderField = (v, req) => `<div class="field"><label>Пол</label><select class="select" name="gender"${req ? ' required' : ''}><option value="">${req ? 'Выберите…' : 'Не указан'}</option><option value="m" ${v === 'm' ? 'selected' : ''}>Мужской</option><option value="f" ${v === 'f' ? 'selected' : ''}>Женский</option></select></div>`;
+  /** Пока пол не выбран вручную, он меняется вслед за отчеством. */
+  const mountGender = (form) => { let own = !!form.gender.value; form.gender.addEventListener('change', () => { own = !!form.gender.value; });
+    [form.middle_name, form.last_name].forEach((i) => i.addEventListener('change', () => { if (!own) form.gender.value = guessGender(form.middle_name.value, form.last_name.value); })); };
   const COLORS = ['#1D6F5F', '#5B6CD9', '#C98A2B', '#C2566B', '#3D8BB8', '#7A5BC7', '#4F8A3C', '#B5603A'];
   const colorFor = (id) => COLORS[Math.abs(+id || 0) % COLORS.length];
   /** Логотип профорганизации (Горком, ЦК): в демо — data-URL, на сервере — публичный адрес с версией. */
@@ -562,6 +569,8 @@
     if (can('members.manage') || can('structure.view')) manage.push({ id: 'ppo', label: 'Профком', icon: 'building' });
     if (can('members.view')) manage.push({ id: 'members', label: 'Члены профсоюза', icon: 'users' });
     if (can('structure.view')) manage.push({ id: 'structure', label: 'Структура', icon: 'tree' });
+    // бухгалтер Горкома: отчёты ППО по финансам (02.01.2027); у Админ-1 они во вкладке «Заявок»
+    if (finOnly()) manage.push({ id: 'submissions', label: 'Отчёты по финансам', icon: 'wallet' });
     if (can('finance.view')) manage.push({ id: 'finance', label: 'Финансы', icon: 'coins' });
     if (can('analytics.view')) manage.push({ id: 'analytics', label: 'Аналитика', icon: 'chart' });
     if (can('content.manage')) manage.push({ id: 'archive', label: 'Архив документов', icon: 'archive' });
@@ -615,7 +624,8 @@
   }
 
   /** Пункт меню для вложенных разделов: награждение и финансовые документы живут в «Заявках». */
-  const navRoute = () => { const n = parseHash().name; return n === 'submissions' ? 'requests' : n; };
+  const navRoute = () => { const n = parseHash().name; return n === 'submissions' && !finOnly() ? 'requests' : n; };
+  const finOnly = () => can('finreport.manage') && !can('requests.review') && !can('requests.final') && !can('requests.view');
   function renderMobileNav() {
     const route = navRoute();
     const u = state.user;
@@ -624,7 +634,7 @@
       ? [['profile', 'Профиль', 'user'], ['structure', 'Структура', 'tree'], ['members', 'Члены', 'users']]
       : can('members.view')
       ? [['profile', 'Профиль', 'user'], ['requests', 'Заявки', 'inbox'], ['members', 'Члены', 'users']]
-      : [['profile', 'Профиль', 'user'], ['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox']];
+      : [['profile', 'Профиль', 'user'], finOnly() ? ['submissions', 'Отчёты', 'wallet'] : ['dashboard', 'Обзор', 'dashboard'], ['requests', 'Заявки', 'inbox']];
     $('#mobile-nav').innerHTML = items.map(([id, l, ic]) => `<a href="#/${id}" class="${route === id ? 'active' : ''}">${icon(ic)}<span>${l}</span></a>`).join('')
       + `<button data-act="notifs">${icon('bell')}<span>Уведомления</span>${state.unread ? `<span class="mn-badge">${state.unread}</span>` : ''}</button>`
       + `<button data-act="open-sidebar">${icon('menu')}<span>Меню</span></button>`;
@@ -883,7 +893,7 @@
   Object.assign(App, {
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, ticketOwn, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
-    state, me, can, fullName, avatar, uoLogo, orgTitle, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
+    state, me, can, fullName, GENDER, guessGender, genderField, mountGender, avatar, uoLogo, orgTitle, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
     chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, exportPdf, writeXlsx, readXlsx, excelDate, viewPdf, go, homeRoute, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,
   });

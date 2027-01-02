@@ -113,6 +113,7 @@ $router->get('/requests/{id}/files/{fid}', [Q::class, 'file']);
 // Документы ППО для Горкома: ходатайства о награждении, отчёт по финансам, акт ревкомиссии (30.12)
 $router->get('/submissions', [SB::class, 'index']);
 $router->get('/submissions/people', [SB::class, 'people']);
+$router->get('/submissions/stats', [SB::class, 'stats']);
 $router->post('/submissions', [SB::class, 'create']);
 $router->get('/submissions/{id}', [SB::class, 'show']);
 $router->patch('/submissions/{id}', [SB::class, 'update']);

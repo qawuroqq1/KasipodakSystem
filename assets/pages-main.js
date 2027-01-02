@@ -271,6 +271,7 @@
             <div class="field"><label>Имя</label><input class="input" name="first_name" autocomplete="given-name" required></div>
             <div class="field"><label>Отчество <span class="subtle">(необязательно)</span></label><input class="input" name="middle_name" autocomplete="additional-name"></div>
             <div class="field"><label>Дата рождения</label><input class="input" type="date" name="birth_date" required max="${new Date(Date.now() - 16 * 365.25 * 864e5).toISOString().slice(0, 10)}" min="1930-01-01"></div>
+            ${A.genderField('', true)}
           </div></fieldset>
           <fieldset><legend>Контакты</legend><div class="form-grid">
             <div class="field"><label>Электронная почта</label><input class="input" type="email" name="email" autocomplete="email" required></div>
@@ -305,14 +306,15 @@
         emptyText: 'Организация не найдена. Обратитесь в Профком.' });
       await territoryPicker($('[data-terr]', root), (t) => { territory = t; orgCombo.reset(); });
       form.organization_type_id.addEventListener('change', () => orgCombo.reset());
-      mountRegistry(root, null);
+      mountRegistry(root, null); A.mountGender(form);
       $('[data-prev]', root).addEventListener('change', (e) => { $('[data-prev-fields]', root).hidden = !e.target.checked; });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(form));
         const pw = A.pwProblem(f.password); if (pw) { showErrors(form, { message: pw, fields: { password: pw } }); return; }
         if (f.password !== f.password2) { showErrors(form, { message: 'Пароли не совпадают', fields: { password2: 'Не совпадает' } }); return; }
-        const body = { last_name: f.last_name, first_name: f.first_name, middle_name: f.middle_name, birth_date: f.birth_date, email: f.email, phone: f.phone, password: f.password,
+        if (!f.gender) { showErrors(form, { message: 'Укажите пол', fields: { gender: 'Выберите' } }); return; }
+        const body = { last_name: f.last_name, first_name: f.first_name, middle_name: f.middle_name, birth_date: f.birth_date, gender: f.gender, email: f.email, phone: f.phone, password: f.password,
           organization_type_id: f.organization_type_id, organization_id: f.organization_id, registry_category_id: f.registry_category_id || '', position_id: f.position_id || '', previous_member: !!f.previous_member,
           union_joined_at: f.union_joined_at || '', previous_ticket: f.previous_ticket || '', consent: !!f.consent };
         const btn = $('button[type=submit]', form); busy(btn, true);
@@ -559,7 +561,7 @@
           <div class="card"><div class="card-head"><h3>Личные данные</h3><button class="btn btn-sm" data-edit>${icon('edit', 'i-sm')}Изменить</button></div>
             <div class="card-body"><dl class="kv">
               ${row('Фамилия', esc(p.last_name))}${row('Имя', esc(p.first_name))}${row('Отчество', esc(p.middle_name || '—'))}
-              ${row('Дата рождения', dateRu(p.birth_date))}${row('Телефон', `<span class="num">${esc(p.phone)}</span>`)}${row('Электронная почта', esc(p.email))}
+              ${row('Дата рождения', dateRu(p.birth_date))}${row('Пол', p.gender === 'm' ? 'Мужской' : p.gender === 'f' ? 'Женский' : '—')}${row('Телефон', `<span class="num">${esc(p.phone)}</span>`)}${row('Электронная почта', esc(p.email))}
               ${row('Персонал по реестру', p.registry_category ? `<span class="badge plain">${esc(p.registry_category)}</span>` : '—')}${row('Должность', esc(p.position || '—'))}
             </dl></div></div>
           <div class="card"><div class="card-head"><h3>Место работы</h3></div>
@@ -799,7 +801,7 @@
   /** Выбор зоны публикации: своя ППО / территория / республика — только доступные по ролям. */
   function scopeOptions(perm) {
     const u = me(); const opts = [];
-    u.roles.forEach((r) => { if (r.code === 'member') return; if (r.scope_type === 'organization') opts.push(['organization', r.scope_id, r.scope_name]); if (r.scope_type === 'territory') opts.push(['territory', r.scope_id, r.scope_name]); if (r.scope_type === 'global') opts.push(['global', '', 'Вся республика']); });
+    u.roles.forEach((r) => { if (r.code === 'member' || r.code === 'city_accountant') return; if (r.scope_type === 'organization') opts.push(['organization', r.scope_id, r.scope_name]); if (r.scope_type === 'territory') opts.push(['territory', r.scope_id, r.scope_name]); if (r.scope_type === 'global') opts.push(['global', '', 'Вся республика']); });
     return opts;
   }
   const scopeSelect = () => { const o = scopeOptions(); return o.length > 1 ? `<div class="field"><label>Кому адресовано</label><select class="select" name="scope">${o.map(([t, id, n]) => `<option value="${t}:${id}">${esc(n)}</option>`).join('')}</select></div>` : (o[0] ? `<input type="hidden" name="scope" value="${o[0][0]}:${o[0][1]}">` : ''); };
@@ -947,7 +949,7 @@
   function reqTabs(active) {
     const u = me(); if (!can('requests.review') && !can('requests.final') && !can('requests.view')) return '';
     const mine = !u.union_org && !u.is_super; const tab = (k, l, href) => `<a class="${active === k ? 'active' : ''}" href="${href}">${l}</a>`;
-    return `<div class="segmented req-tabs">${mine ? tab('mine', 'Мои', '#/requests?scope=mine') : ''}${tab('org', mine ? 'На рассмотрение' : 'Заявки членов', '#/requests?scope=org')}${tab('award', 'Награждение', '#/submissions?group=award')}${tab('finance', 'Финансовые документы', '#/submissions?group=finance')}</div>`;
+    return `<div class="segmented req-tabs">${mine ? tab('mine', 'Мои', '#/requests?scope=mine') : ''}${tab('org', mine ? 'На рассмотрение' : 'Заявки членов', '#/requests?scope=org')}${tab('award', 'Награждение', '#/submissions?group=award')}${tab('finance', 'Финансовые документы', '#/submissions?group=finance')}${tab('stats', 'Статистика', '#/submissions?group=stats')}</div>`;
   }
   A.ui.reqTabs = reqTabs;
   const rqState = { scope: 'mine', status: 'all', q: '', year: new Date().getFullYear(), org: '', type: '' };

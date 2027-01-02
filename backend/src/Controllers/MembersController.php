@@ -3,13 +3,13 @@ declare(strict_types=1);
 
 namespace KS\Controllers;
 
-use KS\Core\{Access, Audit, Auth, Db, HttpError, Notify, RateLimit, Request, Tickets, V};
+use KS\Core\{Access, Audit, Auth, Db, Gender, HttpError, Notify, RateLimit, Request, Tickets, V};
 
 /** Профиль ЧП и управление членами профсоюза в пределах зоны доступа. */
 final class MembersController
 {
     private const SELECT = 'SELECT u.id, u.email, u.phone, u.is_blocked, u.last_login_at, u.created_at,
-        p.last_name, p.first_name, p.middle_name, p.birth_date, p.member_status, p.ticket_number, p.union_joined_at, p.joined_current_at,
+        p.last_name, p.first_name, p.middle_name, p.birth_date, p.gender, p.on_leave, p.member_status, p.ticket_number, p.union_joined_at, p.joined_current_at,
         p.left_at, p.previous_member, p.previous_ticket, p.dues_deduction, p.organization_id, p.position_id,
         o.name AS organization_name, o.short_name AS organization_short, t.name AS territory_name,
         pos.name AS position_name, pc.name_ru AS registry_category, pc.id AS registry_category_id
@@ -36,8 +36,8 @@ final class MembersController
     public static function updateProfile(Request $req): array
     {
         $u = Auth::require($req);
-        $locked = array_intersect(array_keys($req->body), ['last_name', 'first_name', 'birth_date', 'organization_id', 'member_status', 'ticket_number']);
-        if ($locked) throw new HttpError(403, 'ФИО, дату рождения и организацию может изменить только Профком');
+        $locked = array_intersect(array_keys($req->body), ['last_name', 'first_name', 'birth_date', 'gender', 'on_leave', 'organization_id', 'member_status', 'ticket_number']);
+        if ($locked) throw new HttpError(403, 'ФИО, дату рождения, пол и организацию может изменить только Профком');
         $v = new V($req->body);
         if ($v->has('email')) $v->email('email');
         if ($v->has('phone')) $v->phone('phone');
@@ -141,8 +141,9 @@ final class MembersController
         Db::tx(function () use ($d, $row, $u) {
             $users = array_intersect_key($d, ['email' => 1, 'phone' => 1]);
             if ($users) Db::update('users', $users + ['updated_at' => Db::now()], 'id = ?', [$row['id']]);
-            $prof = array_intersect_key($d, array_flip(['last_name', 'first_name', 'middle_name', 'birth_date', 'organization_id', 'position_id', 'union_joined_at', 'dues_deduction']));
+            $prof = array_intersect_key($d, array_flip(['last_name', 'first_name', 'middle_name', 'birth_date', 'organization_id', 'position_id', 'union_joined_at', 'dues_deduction', 'gender', 'on_leave']));
             if (isset($prof['dues_deduction'])) $prof['dues_deduction'] = $prof['dues_deduction'] ? 1 : 0;
+            if (isset($prof['on_leave'])) $prof['on_leave'] = $prof['on_leave'] ? 1 : 0;
             if ($prof) Db::update('user_profiles', $prof, 'user_id = ?', [$row['id']]);
             if (isset($d['organization_id']) && $d['organization_id'] !== (int) $row['organization_id']) {
                 Db::run("UPDATE user_roles SET scope_id = ? WHERE user_id = ? AND role_id = (SELECT id FROM roles WHERE code = 'member')", [$d['organization_id'], $row['id']]);
@@ -255,6 +256,7 @@ final class MembersController
             try {
                 $r['position_id'] = $posIndex[mb_strtolower(trim($r['position'] ?? ''))] ?? null;
                 if (!$r['position_id']) throw new HttpError(422, 'должность не найдена в справочнике');
+                if (trim((string) ($r['union_joined_at'] ?? '')) === '') unset($r['union_joined_at']);
                 $d = self::validateMember($r, true);
                 if (!Access::canOrg($u, 'members.manage', $d['organization_id'])) throw new HttpError(403, 'организация вне зоны доступа');
                 if (Db::value('SELECT id FROM users WHERE email = ? OR phone = ?', [$d['email'], $d['phone']])) throw new HttpError(409, 'email или телефон уже зарегистрирован');
@@ -281,7 +283,7 @@ final class MembersController
         $head = fgetcsv($h, 0, $sep);
         if (!$head) throw new HttpError(422, 'Пустой файл');
         $head = array_map(static fn($x) => mb_strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $x))), $head);
-        $missing = array_diff(array_filter($expected, static fn($c) => !in_array($c, ['middle_name', 'short_name', 'bin', 'address'], true)), $head);
+        $missing = array_diff(array_filter($expected, static fn($c) => !in_array($c, ['middle_name', 'gender', 'union_joined_at', 'short_name', 'bin', 'address'], true)), $head);
         if ($missing) throw new HttpError(422, 'В файле нет столбцов: ' . implode(', ', $missing));
         $rows = [];
         while (($line = fgetcsv($h, 0, $sep)) !== false) {
@@ -295,6 +297,8 @@ final class MembersController
 
     private static function validateMember(array $in, bool $full): array
     {
+        if (array_key_exists('gender', $in)) $in['gender'] = Gender::parse($in['gender']);
+        if ($full && empty($in['gender'])) $in['gender'] = Gender::guess((string) ($in['middle_name'] ?? ''), (string) ($in['last_name'] ?? ''));
         $v = new V($in);
         $f = static fn($k) => $full || array_key_exists($k, $in);
         if ($f('last_name')) $v->name('last_name', 'Фамилия');
@@ -307,6 +311,8 @@ final class MembersController
         if ($f('position_id')) $v->int('position_id', 'Должность');
         if (array_key_exists('union_joined_at', $in)) $v->date('union_joined_at', 'Дата первого вступления', false, '1950-01-01', date('Y-m-d'));
         if (array_key_exists('dues_deduction', $in)) $v->bool('dues_deduction');
+        if (array_key_exists('gender', $in)) { if ($in['gender'] === '?') throw new HttpError(422, 'Пол: укажите М или Ж', ['gender' => 'М или Ж']); $v->enum('gender', 'Пол', ['m', 'f'], false); }
+        if (array_key_exists('on_leave', $in)) $v->bool('on_leave');
         $d = $v->done();
         if (isset($d['organization_id']) && !Db::value('SELECT id FROM organizations WHERE id = ?', [$d['organization_id']])) throw new HttpError(422, 'Организация не найдена');
         if (isset($d['position_id']) && !Db::value('SELECT id FROM positions WHERE id = ?', [$d['position_id']])) throw new HttpError(422, 'Должность не найдена');
@@ -322,7 +328,7 @@ final class MembersController
         $id = Db::insert('users', ['email' => $d['email'], 'phone' => $d['phone'], 'password_hash' => password_hash($password, PASSWORD_DEFAULT), 'created_at' => $now, 'updated_at' => $now]);
         $ticket = Tickets::issue($id, (int) $d['organization_id']);
         Db::insert('user_profiles', ['user_id' => $id, 'last_name' => $d['last_name'], 'first_name' => $d['first_name'], 'middle_name' => $d['middle_name'] ?? null,
-            'birth_date' => $d['birth_date'], 'organization_id' => $d['organization_id'], 'position_id' => $d['position_id'], 'member_status' => $status,
+            'birth_date' => $d['birth_date'], 'gender' => $d['gender'] ?? null, 'on_leave' => empty($d['on_leave']) ? 0 : 1, 'organization_id' => $d['organization_id'], 'position_id' => $d['position_id'], 'member_status' => $status,
             'ticket_number' => $ticket, 'union_joined_at' => $d['union_joined_at'] ?? date('Y-m-d'), 'joined_current_at' => date('Y-m-d')]);
         Db::insert('user_roles', ['user_id' => $id, 'role_id' => (int) Db::value("SELECT id FROM roles WHERE code = 'member'"), 'scope_type' => 'organization', 'scope_id' => $d['organization_id'], 'granted_by' => $actor, 'created_at' => $now]);
         Db::insert('membership_history', ['user_id' => $id, 'organization_id' => $d['organization_id'], 'event' => 'joined', 'note' => 'Добавлен(а) Профкомом, билет ' . $ticket, 'actor_id' => $actor, 'created_at' => $now]);
@@ -360,7 +366,7 @@ final class MembersController
             'registry_category' => $r['registry_category'], 'registry_category_id' => $r['registry_category_id'] !== null ? (int) $r['registry_category_id'] : null,
         ];
         if ($full) $out += [
-            'email' => $r['email'], 'phone' => $r['phone'], 'birth_date' => $r['birth_date'], 'is_blocked' => (bool) $r['is_blocked'],
+            'email' => $r['email'], 'phone' => $r['phone'], 'birth_date' => $r['birth_date'], 'gender' => $r['gender'], 'on_leave' => (bool) $r['on_leave'], 'is_blocked' => (bool) $r['is_blocked'],
             'union_joined_at' => $r['union_joined_at'], 'joined_current_at' => $r['joined_current_at'], 'left_at' => $r['left_at'],
             'previous_member' => (bool) $r['previous_member'], 'previous_ticket' => $r['previous_ticket'], 'dues_deduction' => (bool) $r['dues_deduction'],
             'last_login_at' => $r['last_login_at'], 'created_at' => $r['created_at'],

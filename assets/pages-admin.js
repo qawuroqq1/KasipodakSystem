@@ -14,7 +14,7 @@
   /** Районы зоны Горкома — по справочнику территорий (а не по тем, где уже есть ППО): так видны и новые районы, например Сарайшык. */
   async function zoneDistricts(orgs) {
     const uid = me() && me().id; if (ORG_CACHE.dUid === uid && ORG_CACHE.districts) return ORG_CACHE.districts;
-    const terr = me().roles.find((r) => r.scope_type === 'territory' && r.code !== 'member');
+    const terr = me().roles.find((r) => r.scope_type === 'territory' && r.code !== 'city_accountant');
     let list;
     if (terr) { try { list = (await API.get('/ref/territories', { parent_id: terr.scope_id })).items.map((t) => [t.id, t.name]); } catch (e) { list = null; } }
     if (!list) list = [...new Map(orgs.map((o) => [o.territory_id, o.territory_name])).entries()];
@@ -104,10 +104,10 @@
         <select class="select" data-cat><option value="">Персонал по реестру: все</option>${ref().position_categories.map((x) => `<option value="${x.id}" ${+mbState.cat === x.id ? 'selected' : ''}>${esc(x.name_ru)}</option>`).join('')}</select>
         <div class="input-icon">${icon('search')}<input class="input" data-q placeholder="ФИО, телефон, email, № билета" value="${esc(mbState.q)}"></div>
       </div>
-      <div class="table-wrap"><table class="table"><thead><tr>${th('name', 'Член профсоюза')}<th class="hide-m">Должность</th>${one ? '' : th('org', 'Организация', 'hide-m')}<th>Статус</th>${th('birth', 'Дата рождения', 'hide-m')}<th class="hide-m">Профбилет</th><th></th></tr></thead><tbody>
+      <div class="table-wrap"><table class="table"><thead><tr>${th('name', 'Член профсоюза')}<th class="hide-m">Должность</th>${one ? '' : th('org', 'Организация', 'hide-m')}<th>Статус</th><th class="hide-m">Пол</th>${th('birth', 'Дата рождения', 'hide-m')}<th class="hide-m">Профбилет</th><th></th></tr></thead><tbody>
       ${d.items.map((m) => `<tr class="clickable" data-row="${m.id}"><td><div class="cell-user">${avatar(m)}<div style="min-width:0"><div class="t">${esc(m.full_name)}${m.is_blocked ? ' <span class="tag tag-hot">заблокирован</span>' : ''}</div><div class="s">${esc(m.phone || '')}</div></div></div></td>
         <td class="hide-m"><div>${esc(m.position || '—')}</div><div class="subtle" style="font-size:12px">${esc(m.registry_category || '')}</div></td>${one ? '' : `<td class="hide-m">${esc(m.organization || '—')}</td>`}
-        <td>${statusBadge(m.member_status, MEMBER_STATUS)}</td><td class="hide-m num">${dateRu(m.birth_date)}</td><td class="hide-m num subtle">${esc(m.ticket_number || '—')}</td><td style="text-align:right">${icon('chevron-right', 'subtle')}</td></tr>`).join('') || `<tr><td colspan="7">${empty('users', 'Никого не нашли', 'Измените фильтры или запрос')}</td></tr>`}
+        <td>${statusBadge(m.member_status, MEMBER_STATUS)}</td><td class="hide-m" title="${m.gender === 'm' ? 'Мужской' : m.gender === 'f' ? 'Женский' : 'Пол не указан'}">${A.GENDER[m.gender] || '—'}</td><td class="hide-m num">${dateRu(m.birth_date)}</td><td class="hide-m num subtle">${esc(m.ticket_number || '—')}</td><td style="text-align:right">${icon('chevron-right', 'subtle')}</td></tr>`).join('') || `<tr><td colspan="8">${empty('users', 'Никого не нашли', 'Измените фильтры или запрос')}</td></tr>`}
       </tbody></table></div>
       <div class="pager"><span class="num">${d.total ? `${(d.page - 1) * d.per_page + 1}–${Math.min(d.total, d.page * d.per_page)} из ${d.total}` : '0 записей'}</span><div class="row" style="gap:6px"><button class="btn btn-sm" data-page="-1" ${d.page <= 1 ? 'disabled' : ''}>${icon('chevron-left', 'i-sm')}</button><span class="num subtle">${d.page} / ${pages_}</span><button class="btn btn-sm" data-page="1" ${d.page >= pages_ ? 'disabled' : ''}>${icon('chevron-right', 'i-sm')}</button></div></div></div>`;
     },
@@ -130,8 +130,8 @@
         // название организации — над таблицей, а не колонкой (поправки 14.12); при выгрузке нескольких организаций — таблица на каждую
         const byOrg = new Map(); all.forEach((m) => { const k = m.organization_full || m.organization || '—'; if (!byOrg.has(k)) byOrg.set(k, []); byOrg.get(k).push(m); });
         A.exportPdf('Члены Профсоюза', { subtitle: [orgName || (byOrg.size === 1 ? '' : 'Все организации зоны доступа'), mbState.status ? MEMBER_STATUS[mbState.status] : 'все статусы'].filter(Boolean).join(' · '),
-          columns: [{ label: '№' }, { label: 'ФИО' }, { label: 'Дата рождения' }, { label: 'Телефон' }, { label: 'Должность' }, { label: 'Статус' }, { label: 'Профбилет' }, { label: 'Вступление' }],
-          groups: [...byOrg.entries()].map(([title, ms]) => ({ title, rows: ms.map((m, i) => [i + 1, m.full_name, dateRu(m.birth_date), m.phone, m.position, MEMBER_STATUS[m.member_status], A.ticketNo(m.ticket_number), dateRu(m.union_joined_at)]) })) });
+          columns: [{ label: '№' }, { label: 'ФИО' }, { label: 'Пол' }, { label: 'Дата рождения' }, { label: 'Телефон' }, { label: 'Должность' }, { label: 'Статус' }, { label: 'Профбилет' }, { label: 'Вступление' }],
+          groups: [...byOrg.entries()].map(([title, ms]) => ({ title, rows: ms.map((m, i) => [i + 1, m.full_name, A.GENDER[m.gender] || '—', dateRu(m.birth_date), m.phone, m.position, MEMBER_STATUS[m.member_status], A.ticketNo(m.ticket_number), dateRu(m.union_joined_at)]) })) });
       });
       if (ctx.query.open) openMember(+ctx.query.open);
     },
@@ -146,7 +146,7 @@
       headExtra: manage ? `<button class="icon-btn" data-more aria-label="Действия">${icon('more')}</button>` : '',
       body: `<div class="row" style="gap:14px">${avatar(m, 'lg')}<div style="min-width:0"><h3 style="font-size:17px">${esc(m.full_name)}</h3><div class="muted">${esc(m.position || '—')}</div><div class="subtle" style="font-size:12.5px">${esc(m.organization_full || '')}</div></div></div>
         ${m.member_status === 'pending' && m.previous_member ? `<div class="callout amber">${icon('history')}<div><div class="t">Ранее состоял(а) в Профсоюзе</div><p>Первое вступление: ${dateRu(m.union_joined_at)}${m.previous_ticket ? ', прежний профбилет № ' + esc(m.previous_ticket) : ''}. Проверьте общий стаж членства перед приёмом.</p></div></div>` : ''}
-        <dl class="kv"><dt>Дата рождения</dt><dd>${dateRu(m.birth_date)}</dd><dt>Телефон</dt><dd><a href="tel:${esc(m.phone)}" class="num">${esc(m.phone)}</a></dd><dt>Email</dt><dd>${esc(m.email)}</dd>
+        <dl class="kv"><dt>Дата рождения</dt><dd>${dateRu(m.birth_date)}</dd><dt>Пол</dt><dd>${m.gender === 'm' ? 'Мужской' : m.gender === 'f' ? 'Женский' : 'Не указан'}</dd>${m.on_leave ? '<dt>Работа</dt><dd>В декретном отпуске</dd>' : ''}<dt>Телефон</dt><dd><a href="tel:${esc(m.phone)}" class="num">${esc(m.phone)}</a></dd><dt>Email</dt><dd>${esc(m.email)}</dd>
           <dt>Персонал по реестру</dt><dd>${esc(m.registry_category || '—')}</dd><dt>Вышестоящая организация</dt><dd>${m.organization ? 'ППО: ' + esc(m.organization) : '—'}</dd><dt>Населённый пункт</dt><dd>${esc(m.territory || '—')}</dd>
           <dt>Профбилет</dt><dd class="num">${esc(m.ticket_number || '—')}</dd><dt>Первое вступление</dt><dd>${dateRu(m.union_joined_at)}</dd><dt>В этой ППО с</dt><dd>${dateRu(m.joined_current_at)}</dd>
           <dt>Взносы</dt><dd>${m.dues_deduction ? 'Удерживаются 1%' : 'Не оформлены'}</dd><dt>Последний вход</dt><dd>${m.last_login_at ? dateRu(m.last_login_at) : '—'}</dd></dl>
@@ -167,10 +167,16 @@
           can('roles.assign') ? { label: 'Назначить роль', icon: 'key', action: () => { close(); assignRole({ user: m }); } } : null,
           m.is_blocked ? { label: 'Разблокировать', icon: 'lock', action: () => act(() => API.post(`/members/${m.id}/unblock`, {}), 'Аккаунт разблокирован') } : { label: 'Заблокировать вход', icon: 'lock', action: () => askReason('Блокировка аккаунта', 'Причина блокировки', (reason) => act(() => API.post(`/members/${m.id}/block`, { reason }), 'Аккаунт заблокирован')) },
           m.member_status === 'active' ? '-' : null,
-          m.member_status === 'active' ? { label: 'Исключить из Профсоюза', icon: 'logout', danger: true, action: () => askReason('Исключение из Профсоюза', 'Основание (решение профкома, заявление)', (reason) => act(() => API.post(`/members/${m.id}/exclude`, { reason }), 'Участник исключён. Профбилет сохранён за ним.')) } : null,
+          m.member_status === 'active' ? { label: 'Исключить из Профсоюза', icon: 'logout', danger: true, action: () => askLeave((reason) => act(() => API.post(`/members/${m.id}/exclude`, { reason }), 'Участник исключён. Профбилет сохранён за ним.')) } : null,
         ].filter(Boolean)));
       },
     });
+  }
+  /** Причина выбытия: первые две идут отдельными строками в статистику (форма № 1). */
+  function askLeave(cb) {
+    openModal({ title: 'Исключение из Профсоюза', body: `<div class="stack"><div class="field"><label>Причина</label><select class="select" name="w"><option>Переход в другую организацию</option><option>Нежелание состоять в Профсоюзе</option><option value="">Другая причина</option></select></div><div class="field"><label>Основание (решение профкома, заявление)</label><textarea class="textarea" name="r" style="min-height:80px"></textarea></div></div>`,
+      foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>Подтвердить</button>`,
+      onMount: (m, close) => $('[data-ok]', m).addEventListener('click', () => { const w = $('[name=w]', m).value; const r = $('[name=r]', m).value.trim(); if (!w && !r) { toast('Укажите причину и основание', 'alert'); $('[name=r]', m).focus(); return; } close(); cb([w, r].filter(Boolean).join('. ').slice(0, 255)); }) });
   }
   function askReason(title, label, cb) {
     openModal({ title, body: `<div class="field"><label>${esc(label)}</label><textarea class="textarea" name="r" style="min-height:80px"></textarea></div>`, foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-ok>Подтвердить</button>`,
@@ -181,6 +187,7 @@
       body: `<form class="form-grid" data-f novalidate>
         <div class="field"><label>Фамилия</label><input class="input" name="last_name" value="${esc(m?.last_name || '')}"></div><div class="field"><label>Имя</label><input class="input" name="first_name" value="${esc(m?.first_name || '')}"></div>
         <div class="field"><label>Отчество</label><input class="input" name="middle_name" value="${esc(m?.middle_name || '')}"></div><div class="field"><label>Дата рождения</label><input class="input" type="date" name="birth_date" value="${esc(m?.birth_date || '')}"></div>
+        ${A.genderField(m?.gender || '')}<label class="check" style="align-self:end;height:38px"><input type="checkbox" name="on_leave" ${m?.on_leave ? 'checked' : ''}> В декретном отпуске</label>
         <div class="field"><label>Email</label><input class="input" name="email" value="${esc(m?.email || '')}"></div><div class="field"><label>Телефон</label><input class="input" name="phone" value="${esc(m?.phone || '')}"></div>
         ${orgs.length > 1 ? `<div class="field full"><label>Организация образования</label><select class="select" name="organization_id">${orgOptions(orgs, m?.organization_id)}</select></div>` : `<input type="hidden" name="organization_id" value="${(orgs[0] || {}).id || m?.organization_id || ''}">`}
         ${A.ui.registryFields()}
@@ -188,9 +195,9 @@
         <label class="check" style="align-self:end;height:38px"><input type="checkbox" name="dues_deduction" ${m?.dues_deduction ? 'checked' : ''}> Удержание взносов оформлено</label></form>`,
       foot: `<button class="btn" data-close>Отмена</button><button class="btn btn-primary" data-save>${m ? 'Сохранить' : 'Добавить'}</button>`,
       onMount: (md, close) => {
-        A.ui.mountRegistry(md, m?.position_id);
+        A.ui.mountRegistry(md, m?.position_id); A.mountGender($('[data-f]', md));
         $('[data-save]', md).addEventListener('click', async () => {
-          const form = $('[data-f]', md); const f = Object.fromEntries(new FormData(form)); f.dues_deduction = !!f.dues_deduction; if (!f.union_joined_at) delete f.union_joined_at;
+          const form = $('[data-f]', md); const f = Object.fromEntries(new FormData(form)); f.dues_deduction = !!f.dues_deduction; f.on_leave = !!f.on_leave; if (!f.union_joined_at) delete f.union_joined_at;
           try {
             if (m) { await API.patch('/members/' + m.id, f); close(); toast('Данные обновлены'); refresh(); }
             else { const r = await API.post('/members', f); close(); refresh(); openModal({ title: 'Член профсоюза добавлен', body: `<p class="muted">${esc(r.message)}</p><div class="temp-pw num">${esc(r.temp_password)}</div><p class="hint">Пароль показывается один раз. Логин — email или телефон.</p>`, foot: '<button class="btn btn-primary" data-close>Готово</button>' }); }
@@ -199,7 +206,8 @@
       } });
   }
   /* Загрузка членов профсоюза из Excel (.xlsx) по шаблону: ППО — в свою организацию, Горком — указывает код организации. */
-  const XL_COLS = [['last_name', 'Фамилия', 18], ['first_name', 'Имя', 16], ['middle_name', 'Отчество', 18], ['birth_date', 'Дата рождения (ДД.ММ.ГГГГ)', 16], ['phone', 'Телефон', 16], ['email', 'Email', 26], ['position', 'Должность (как в справочнике)', 40]];
+  const XL_OPT = ['middle_name', 'gender', 'union_joined_at'];   // столбцы, которых может не быть в файле
+  const XL_COLS = [['last_name', 'Фамилия', 18], ['first_name', 'Имя', 16], ['middle_name', 'Отчество', 18], ['gender', 'Пол (М или Ж)', 10], ['birth_date', 'Дата рождения (ДД.ММ.ГГГГ)', 16], ['phone', 'Телефон', 16], ['email', 'Email', 26], ['position', 'Должность (как в справочнике)', 40], ['union_joined_at', 'Дата вступления в Профсоюз (ДД.ММ.ГГГГ)', 22]];
   function importMembersExcel(orgs) {
     const upper = can('organizations.manage');
     const myOrg = upper ? null : (me().roles.find((r) => r.code === 'ppo_admin' && r.scope_type === 'organization') || {}).scope_id || (me().organization && me().organization.id);
@@ -224,13 +232,13 @@
       onMount: (m) => {
         let rows = null;
         $('[data-tpl]', m).addEventListener('click', () => {
-          const sample = cols.map((c) => ({ last_name: 'Иванова', first_name: 'Айгерим', middle_name: 'Сериковна', birth_date: '15.03.1990', phone: '+77011234567', email: 'aigerim@example.kz', position: (ref().positions.find((x) => /учител/i.test(x.name)) || ref().positions[0] || {}).name || '', organization_id: orgs[0] ? orgLabel(orgs[0]) : '' }[c[0]]));
+          const sample = cols.map((c) => ({ last_name: 'Иванова', first_name: 'Айгерим', middle_name: 'Сериковна', gender: 'Ж', union_joined_at: '01.09.2015', birth_date: '15.03.1990', phone: '+77011234567', email: 'aigerim@example.kz', position: (ref().positions.find((x) => /учител/i.test(x.name)) || ref().positions[0] || {}).name || '', organization_id: orgs[0] ? orgLabel(orgs[0]) : '' }[c[0]]));
           const at = (k) => cols.findIndex((c) => c[0] === k);
           const lists = [{ col: at('position'), title: 'Должность', prompt: 'Выберите из списка (лист «Должности»)', ref: `'Должности'!$A$2:$A$${ref().positions.length + 1}` }];
           if (upper && orgs.length) lists.push({ col: at('organization_id'), title: 'Организация', prompt: 'Выберите ППО из списка (лист «Организации»)', ref: `'Организации'!$A$2:$A$${orgs.length + 1}` });
           // лист 1 — для заполнения (только заголовки), пример — на отдельном листе, чтобы не загрузить его случайно
           const sheets = [{ name: 'Члены профсоюза', rows: [cols.map((c) => c[1])], widths: cols.map((c) => c[2]), text: true, lists }, { name: 'Пример заполнения', rows: [cols.map((c) => c[1]), sample], widths: cols.map((c) => c[2]) },
-            { name: 'Как заполнять', widths: [30, 90], rows: [['Столбец', 'Что указать'], ['Фамилия, Имя, Отчество', 'Как в удостоверении личности. Отчество — если есть.'], ['Дата рождения', 'ДД.ММ.ГГГГ, например 15.03.1990'], ['Телефон', '+7 и 10 цифр, например +77011234567. У каждого свой: по нему входят в систему.'], ['Email', 'Личная почта. У каждого своя: на неё приходит ссылка для смены пароля.'], ['Должность', 'Выберите из выпадающего списка в ячейке.'], ...(upper ? [['Организация', 'Выберите ППО из выпадающего списка в ячейке. Человек попадёт именно в эту ППО.']] : []), ['Сколько строк', 'До 1000 за одну загрузку. Заполняется только первый лист.']] },
+            { name: 'Как заполнять', widths: [30, 90], rows: [['Столбец', 'Что указать'], ['Фамилия, Имя, Отчество', 'Как в удостоверении личности. Отчество — если есть.'], ['Пол', 'М или Ж. Если не указать, система определит по отчеству.'], ['Дата рождения', 'ДД.ММ.ГГГГ, например 15.03.1990'], ['Телефон', '+7 и 10 цифр, например +77011234567. У каждого свой: по нему входят в систему.'], ['Email', 'Личная почта. У каждого своя: на неё приходит ссылка для смены пароля.'], ['Должность', 'Выберите из выпадающего списка в ячейке.'], ['Дата вступления в Профсоюз', 'ДД.ММ.ГГГГ. Нужна для стажа. Если не указать, будет стоять дата загрузки.'], ...(upper ? [['Организация', 'Выберите ППО из выпадающего списка в ячейке. Человек попадёт именно в эту ППО.']] : []), ['Сколько строк', 'До 1000 за одну загрузку. Заполняется только первый лист.']] },
             { name: 'Должности', rows: [['Должность', 'Персонал по реестру'], ...ref().positions.map((p) => [p.name, (ref().position_categories.find((c) => c.id === p.category_id) || {}).name_ru || ''])], widths: [70, 40] }];
           if (upper) sheets.push({ name: 'Организации', rows: [['Организация (для списка)', 'Полное наименование', 'Район', 'Код'], ...orgs.map((o) => [orgLabel(o), o.name, o.territory_name || '', o.id])], widths: [58, 70, 26, 8] });
           A.writeXlsx('Шаблон_загрузки_членов_профсоюза', sheets);
@@ -243,9 +251,9 @@
             if (all.length < 2) throw new Error('В файле нет строк с данными');
             const head = all[0].map((h) => String(h).trim().toLowerCase());
             const idx = cols.map(([k, label]) => head.findIndex((h) => h === label.toLowerCase() || h.startsWith(label.toLowerCase().split(' (')[0])));
-            const missing = cols.filter((c, i) => idx[i] < 0 && c[0] !== 'middle_name').map((c) => c[1]);
+            const missing = cols.filter((c, i) => idx[i] < 0 && !XL_OPT.includes(c[0])).map((c) => c[1]);
             if (missing.length) throw new Error('Нет столбцов: ' + missing.join(', ') + '. Скачайте шаблон и заполните его.');
-            rows = all.slice(1).map((r) => Object.assign({ no: r.no }, Object.fromEntries(cols.map(([k], i) => [k, idx[i] < 0 ? '' : (k === 'birth_date' ? A.excelDate(r[idx[i]]) : String(r[idx[i]] ?? '').trim())]))));
+            rows = all.slice(1).map((r) => Object.assign({ no: r.no }, Object.fromEntries(cols.map(([k], i) => [k, idx[i] < 0 ? '' : (k === 'birth_date' || k === 'union_joined_at' ? A.excelDate(r[idx[i]]) : String(r[idx[i]] ?? '').trim())]))));
             if (rows.length > 1000) throw new Error('Не более 1000 строк за одну загрузку');
             if (!upper) rows.forEach((r) => { r.organization_id = myOrg; });
             else rows.forEach((r) => { const { org: o, why } = resolveOrg(r.organization_id); r.org_label = o ? o.short_name || o.name : why; r.organization_id = o ? o.id : ''; });
@@ -261,7 +269,7 @@
         $('[data-go]', m).addEventListener('click', async (e) => {
           if (!rows) return;
           // на сервер строки уходят служебным CSV; формат загрузки для пользователя — только Excel
-          const keys = ['last_name', 'first_name', 'middle_name', 'birth_date', 'email', 'phone', 'organization_id', 'position'];
+          const keys = ['last_name', 'first_name', 'middle_name', 'gender', 'union_joined_at', 'birth_date', 'email', 'phone', 'organization_id', 'position'];
           const send = upper ? rows.filter((r) => r.organization_id) : rows;
           if (!send.length) { toast('Нет строк с найденной ППО', 'alert'); return; }
           const csv = keys.join(';') + '\n' + send.map((r) => keys.map((k) => csvCell(r[k])).join(';')).join('\n');
@@ -610,7 +618,7 @@
     title: 'Администраторы', perm: 'roles.assign',
     load: async () => { const [a, r] = await Promise.all([API.get('/role-assignments'), API.get('/roles')]); return { items: a.items, roles: r.roles }; },
     render(ctx, d) {
-      return `${head('Администраторы', (!me().is_super && me().roles.some((r) => r.scope_type === 'global')) ? 'Роли и права в системе. Входы Админ-1 и Админ-2 профорганизаций выдаёт главный администратор системы.' : 'Роли назначает только Горком (и вышестоящий уровень). Председатель Профкома, члены Профкома и Ревизионной комиссии, технический инспектор по охране труда.', (!me().is_super && me().roles.some((r) => r.scope_type === 'global')) ? '' : `<button class="btn btn-primary" data-assign-chair>${icon('plus')}Назначение роли</button>`)}
+      return `${head('Администраторы', (!me().is_super && me().roles.some((r) => r.scope_type === 'global')) ? 'Роли и права в системе. Входы Админ-1 и Админ-2 профорганизаций выдаёт главный администратор системы.' : 'Роли назначает только Горком (и вышестоящий уровень). Председатель Профкома, члены Профкома и Ревизионной комиссии, технический инспектор по охране труда, бухгалтер Горкома.', (!me().is_super && me().roles.some((r) => r.scope_type === 'global')) ? '' : `<button class="btn btn-primary" data-assign-chair>${icon('plus')}Назначение роли</button>`)}
       ${(!me().is_super && me().roles.some((r) => r.scope_type === 'global')) ? '' : `<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Сотрудник</th><th>Роль</th><th class="hide-m">Зона</th><th></th></tr></thead><tbody>
         ${d.items.filter((a) => !me().is_super || a.scope_type === 'organization').map((a) => `<tr><td><div class="cell-user">${avatar({ id: a.user_id, full_name: a.full_name }, 'sm')}<div class="t">${esc(a.full_name)}</div></div></td><td><span class="tag">${esc(a.role)}</span></td><td class="hide-m subtle">${esc(a.scope_name)}</td><td style="text-align:right">${a.user_id !== me().id ? `<button class="btn btn-sm btn-danger" data-revoke="${a.id}">Снять</button>` : '<span class="subtle" style="font-size:12px">вы</span>'}</td></tr>`).join('') || `<tr><td colspan="4">${empty('key', 'Назначений нет', '')}</td></tr>`}
       </tbody></table></div></div>`}

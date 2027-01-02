@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace KS\Controllers;
 
-use KS\Core\{Access, Audit, Auth, Db, Env, HttpError, Mailer, Notify, RateLimit, Request, Tickets, V};
+use KS\Core\{Access, Audit, Auth, Db, Env, Gender, HttpError, Mailer, Notify, RateLimit, Request, Tickets, V};
 
 final class AuthController
 {
@@ -14,6 +14,7 @@ final class AuthController
         $d = (new V($req->body))
             ->name('last_name', 'Фамилия')->name('first_name', 'Имя')->name('middle_name', 'Отчество', false)
             ->date('birth_date', 'Дата рождения', true, '1930-01-01', date('Y-m-d', strtotime('-16 years')))
+            ->enum('gender', 'Пол', ['m', 'f'], false)
             ->email('email')->phone('phone')
             ->str('password', 'Пароль', true, 128, 1)
             ->int('organization_id', 'Организация образования')
@@ -46,7 +47,7 @@ final class AuthController
                 'password_changed_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
             Db::insert('user_profiles', [
                 'user_id' => $uid, 'last_name' => $d['last_name'], 'first_name' => $d['first_name'], 'middle_name' => $d['middle_name'],
-                'birth_date' => $d['birth_date'], 'organization_id' => (int) $org['id'], 'position_id' => $d['position_id'],
+                'birth_date' => $d['birth_date'], 'gender' => $d['gender'] ?? Gender::guess($d['middle_name'], $d['last_name']), 'organization_id' => (int) $org['id'], 'position_id' => $d['position_id'],
                 'member_status' => 'pending', 'previous_member' => $d['previous_member'] ? 1 : 0,
                 'previous_ticket' => $prevTicket,
                 'union_joined_at' => $d['previous_member'] ? $d['union_joined_at'] : null,

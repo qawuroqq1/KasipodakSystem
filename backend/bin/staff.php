@@ -26,7 +26,7 @@ const STAFF = [
     7 => ['Жақыпбек', 'Дархан', 'Жақыпбекұлы', 'Главный специалист по организационным вопросам', 3],
 ];
 const STAFF_ROLES = [5 => 'ppo_committee', 6 => 'ppo_committee', 7 => 'ppo_admin'];   // члены Профкома и Председатель Профкома
-const STAFF_ORG = 'ППО аппарата Профсоюза работников образования города Астаны';
+const STAFF_ORG = 'Первичная организация аппарата Профсоюза работников образования города Астаны';
 $prefix = '0101';
 if (array_key_exists('reserve', getopt('', ['reserve']))) {
     $last = Db::value('SELECT last_no FROM ticket_seq WHERE prefix = ?', [$prefix]);
@@ -52,13 +52,16 @@ if (!$rows) { echo "нет строк для внесения\n"; exit(1); }
 $now = Db::now();
 $astana = (int) Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND name = 'Астана'");
 $head = implode(' ', array_slice(STAFF[1], 0, 3));
-$org = (int) Db::value('SELECT id FROM organizations WHERE name IN (?, ?) AND territory_id = ?', [STAFF_ORG, 'ППО Горкома Астаны', $astana])
-    ?: Db::insert('organizations', ['name' => STAFF_ORG, 'short_name' => 'ППО аппарата Профсоюза', 'type_id' => (int) Db::value("SELECT id FROM organization_types WHERE name = 'Иные организации'"),
-        'territory_id' => $astana, 'has_ppo' => 1, 'created_at' => $now, 'updated_at' => $now]);
-Db::run("UPDATE organizations SET name = ?, short_name = ?, director_name = COALESCE(NULLIF(director_name, ''), ?) WHERE id = ?", [STAFF_ORG, 'ППО аппарата Профсоюза', $head, $org]);
+$org = (int) Db::value("SELECT id FROM organizations WHERE short_name IN ('ППО аппарата Горкома', 'ППО аппарата Профсоюза') AND is_active = 1 ORDER BY CASE WHEN short_name = 'ППО аппарата Горкома' THEN 0 ELSE 1 END, id LIMIT 1")
+    ?: Db::insert('organizations', ['name' => STAFF_ORG, 'short_name' => 'ППО аппарата Горкома', 'type_id' => (int) Db::value("SELECT id FROM organization_types WHERE name = 'Иные организации'"),
+        'territory_id' => (int) (Db::value("SELECT d.id FROM territories d JOIN territories c ON c.id = d.parent_id WHERE c.parent_id = ? AND d.name = 'район Байқоңыр'", [$astana]) ?: $astana), 'has_ppo' => 1, 'created_at' => $now, 'updated_at' => $now]);
+Db::run("UPDATE organizations SET director_name = COALESCE(NULLIF(director_name, ''), ?) WHERE id = ?", [$head, $org]);
 Db::run("UPDATE union_orgs SET head_name = ? WHERE territory_id = ? AND (head_name IS NULL OR head_name = '')", [$head, $astana]);
 $role = (int) Db::value("SELECT id FROM roles WHERE code = 'member'");
-$grant = static function (int $uid, int $n) use ($org): void {
+$grant = static function (int $uid, int $n) use ($org, $astana): void {
+    // Главный бухгалтер и бухгалтеры принимают отчёты ППО по финансам
+    if (in_array($n, [3, 4, 5], true) && ($acc = (int) Db::value("SELECT id FROM roles WHERE code = 'city_accountant'")) && !Db::value('SELECT id FROM user_roles WHERE user_id = ? AND role_id = ?', [$uid, $acc]))
+        Db::insert('user_roles', ['user_id' => $uid, 'role_id' => $acc, 'scope_type' => 'territory', 'scope_id' => $astana, 'created_at' => Db::now()]);
     if (!isset(STAFF_ROLES[$n])) return;
     $rid = (int) Db::value('SELECT id FROM roles WHERE code = ?', [STAFF_ROLES[$n]]);
     if (!Db::value("SELECT id FROM user_roles WHERE user_id = ? AND role_id = ? AND scope_type = 'organization' AND scope_id = ?", [$uid, $rid, $org]))
@@ -75,7 +78,7 @@ foreach ($rows as $n => [$birth, $phone, $email, $joined]) {
     if (!$posId) { $posId = max(9000, (int) Db::value('SELECT MAX(id) FROM positions')) + 1; Db::insert('positions', ['id' => $posId, 'name' => $pos, 'category_id' => $cat, 'is_active' => 0]); }
     Db::tx(function () use ($last, $first, $middle, $birth, $phone, $email, $joined, $ticket, $posId, $org, $role, $now, $n, $grant) {
         $uid = Db::insert('users', ['email' => $email, 'phone' => $phone, 'password_hash' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), 'created_at' => $now, 'updated_at' => $now]);
-        Db::insert('user_profiles', ['user_id' => $uid, 'last_name' => $last, 'first_name' => $first, 'middle_name' => $middle, 'birth_date' => $birth, 'organization_id' => $org, 'position_id' => $posId,
+        Db::insert('user_profiles', ['user_id' => $uid, 'last_name' => $last, 'first_name' => $first, 'middle_name' => $middle, 'birth_date' => $birth, 'gender' => \KS\Core\Gender::guess($middle, $last), 'organization_id' => $org, 'position_id' => $posId,
             'member_status' => 'active', 'ticket_number' => $ticket, 'union_joined_at' => $joined ?? substr($now, 0, 10), 'joined_current_at' => $joined ?? substr($now, 0, 10), 'previous_member' => $joined ? 1 : 0]);
         Db::insert('user_roles', ['user_id' => $uid, 'role_id' => $role, 'scope_type' => 'organization', 'scope_id' => $org, 'created_at' => $now]);
         $grant($uid, $n);

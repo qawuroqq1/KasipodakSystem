@@ -55,6 +55,7 @@ $permissions = [
     'requests.review' => 'Рассмотрение заявок на матпомощь и заявлений', 'content.manage' => 'Публикация объявлений, мероприятий, документов, архив документов',
     'requests.final' => 'Окончательное решение по матпомощи (Горком): одобрить или отказать',
     'requests.view' => 'Просмотр заявок своей зоны (без права решения)',
+    'finreport.manage' => 'Отчёты по финансам ППО: приём и правка (бухгалтер Горкома)',
     'content.view' => 'Просмотр материалов ППО', 'analytics.view' => 'Аналитика численности', 'audit.view' => 'Журнал действий',
     'system.admin' => 'Управление системой: все учётные записи, входы профорганизаций, состояние сервера',
 ];
@@ -71,6 +72,8 @@ $roles = [
     // Поправки 18.12: Горком и ЦК — страницы профорганизаций с двумя входами. Админ-1 управляет, Админ-2 (аппарат) только смотрит.
     // Дни рождения у Горкома и ЦК убраны; ЦК не загружает членов и не рассматривает заявки — только наблюдает.
     'city_admin' => ['Горком — Админ-1', 3, 'territory', ['members.view', 'members.manage', 'members.import', 'requests.view', 'requests.review', 'requests.final', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
+    // Поправка 02.01.2027: отчёты по финансам получают бухгалтеры Горкома — принимают и правят; Админ-1 только смотрит
+    'city_accountant' => ['Бухгалтер Горкома', 2, 'territory', ['finreport.manage']],
     'city_viewer' => ['Горком — Админ-2 (просмотр)', 3, 'territory', ['members.view', 'requests.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
     'republic_admin' => ['ЦК — Админ-1', 4, 'global', ['members.view', 'content.manage', 'content.view', 'roles.assign', 'analytics.view', 'structure.view', 'structure.manage', 'organizations.manage', 'audit.view', 'finance.audit']],
     'republic_viewer' => ['ЦК — Админ-2 (просмотр)', 4, 'global', ['members.view', 'content.view', 'analytics.view', 'structure.view', 'finance.audit']],
@@ -82,10 +85,12 @@ foreach ($permissions as $code => $name) {
     if (Db::value('SELECT id FROM permissions WHERE code = ?', [$code])) Db::update('permissions', ['name' => $name], 'code = ?', [$code]);
     else Db::insert('permissions', ['code' => $code, 'name' => $name]);
 }
+$newRoles = [];
 foreach ($roles as $code => [$name, $level, $scope, $perms]) {
     $rid = Db::value('SELECT id FROM roles WHERE code = ?', [$code]);
     if ($rid) Db::update('roles', ['name' => $name, 'level' => $level, 'scope_type' => $scope], 'id = ?', [$rid]);
-    else $rid = Db::insert('roles', ['code' => $code, 'name' => $name, 'level' => $level, 'scope_type' => $scope, 'is_system' => 1]);
+    else $newRoles[] = $code;
+    $rid = $rid ?: Db::insert('roles', ['code' => $code, 'name' => $name, 'level' => $level, 'scope_type' => $scope, 'is_system' => 1]);
     Db::run('DELETE FROM role_permissions WHERE role_id = ?', [$rid]);
     foreach ($perms as $p) Db::insert('role_permissions', ['role_id' => (int) $rid, 'permission_id' => (int) Db::value('SELECT id FROM permissions WHERE code = ?', [$p])]);
 }
@@ -98,6 +103,35 @@ foreach (['finance'] as $code) {
     Db::run('DELETE FROM roles WHERE id = ?', [$rid]);
     echo "✓ роль «{$code}» упразднена\n";
 }
+// Аппарат Горкома (02.01.2027): заказчик завёл «ППО аппарата Горкома» в районе Байқоңыр — семеро из прежней «ППО аппарата Профсоюза» переходят в неё
+// вместе с билетами, ролями и документами; прежняя, оставшись пустой, скрывается. Это одна и та же организация, поэтому в истории членства перевода нет
+$apOld = (int) Db::value("SELECT id FROM organizations WHERE short_name = 'ППО аппарата Профсоюза' AND is_active = 1 ORDER BY id LIMIT 1");
+$apNew = (int) Db::value("SELECT id FROM organizations WHERE short_name = 'ППО аппарата Горкома' AND is_active = 1 ORDER BY id LIMIT 1");
+if ($apOld && $apNew) {
+    $n = (int) Db::value("SELECT COUNT(*) FROM user_profiles WHERE organization_id = ? AND member_status = 'active'", [$apOld]);
+    Db::tx(static function () use ($apOld, $apNew) {
+        foreach (['user_profiles', 'membership_history', 'requests', 'proposals', 'ppo_submissions'] as $t) Db::run("UPDATE $t SET organization_id = ? WHERE organization_id = ?", [$apNew, $apOld]);
+        foreach (['user_roles', 'announcements', 'events', 'documents', 'archive_documents'] as $t) Db::run("UPDATE $t SET scope_id = ? WHERE scope_type = 'organization' AND scope_id = ?", [$apNew, $apOld]);
+        Db::run("UPDATE proposals SET to_id = ? WHERE to_type = 'organization' AND to_id = ?", [$apNew, $apOld]);
+        Db::run("UPDATE financial_transactions SET unit_id = ? WHERE unit_type = 'organization' AND unit_id = ?", [$apNew, $apOld]);
+        Db::run('UPDATE organizations SET is_active = 0, has_ppo = 0, updated_at = ? WHERE id = ?', [Db::now(), $apOld]);
+    });
+    echo "✓ в «ППО аппарата Горкома» перенесено: $n чел., прежняя ППО аппарата закрыта\n";
+}
+// Роль бухгалтера появилась 02.01.2027: один раз выдаём её бухгалтерам аппарата Горкома Астаны. Дальше назначает и снимает Горком
+if (in_array('city_accountant', $newRoles, true)) {
+    $rid = (int) Db::value("SELECT id FROM roles WHERE code = 'city_accountant'");
+    $city = (int) Db::value("SELECT id FROM territories WHERE parent_id IS NULL AND name = 'Астана'");
+    foreach (Db::all("SELECT p.user_id, p.last_name, p.first_name FROM user_profiles p JOIN organizations o ON o.id = p.organization_id JOIN positions pos ON pos.id = p.position_id
+            WHERE o.short_name IN ('ППО аппарата Горкома', 'ППО аппарата Профсоюза') AND o.is_active = 1 AND p.member_status = 'active' AND pos.name IN ('Главный бухгалтер', 'Бухгалтер')") as $a) {
+        Db::insert('user_roles', ['user_id' => (int) $a['user_id'], 'role_id' => $rid, 'scope_type' => 'territory', 'scope_id' => $city, 'granted_by' => null, 'created_at' => Db::now()]);
+        \KS\Core\Auth::revokeAll((int) $a['user_id']);   // новой роли нужен код при входе
+        echo "✓ бухгалтер Горкома: {$a['last_name']} {$a['first_name']}\n";
+    }
+}
+// Пол уже внесённых членов профсоюза — по отчеству; где определить нельзя, Профком укажет в карточке
+foreach (Db::all("SELECT user_id, last_name, middle_name FROM user_profiles WHERE gender IS NULL AND member_status <> 'org'") as $r)
+    if ($g = \KS\Core\Gender::guess($r['middle_name'], $r['last_name'])) Db::update('user_profiles', ['gender' => $g], 'user_id = ?', [$r['user_id']]);
 echo "✓ роли и права\n";
 
 /* ------------------------------------------------------------ Профбилеты: «01 01 000001» (поправки 14.12.2026) */
@@ -266,6 +300,8 @@ $docs = [
         'Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 7 п. 7 от «19» декабря 2025 г. Вступает в силу с 1 января 2026 г.'],
     ['aid_rules', 'kz', 'Кәсіподақ мүшелеріне қайырымдылық көмек көрсету туралы ереже', 'assets/docs/polozhenie-matpomoshch-kz.pdf',
         'Астана қаласы білім беру қызметкерлері кәсіподағы Атқару комитетінің отырысында бекітілген, 2025 жылғы 19 желтоқсандағы № 7 қаулы, 7-тармақ.'],
+    ['regulation', 'ru', 'Положение о наградах Профсоюза работников образования города Астаны', 'assets/docs/polozhenie-o-nagradah-ru.pdf',
+        'Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 3 п. 3 от «25» июня 2020 г.'],
 ];
 foreach ($docs as [$cat, $lang, $title, $url, $desc]) {
     if (!Db::value('SELECT id FROM documents WHERE public_url = ?', [$url])) Db::insert('documents', ['scope_type' => 'global', 'scope_id' => null, 'category' => $cat, 'title' => $title, 'description' => $desc, 'lang' => $lang, 'public_url' => $url, 'created_at' => Db::now()]);

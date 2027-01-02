@@ -498,8 +498,9 @@ def t_corrections_13_12():
     cats = call('GET', '/finance/categories', token=city, expect=200)[1]['items']
     assert not any(c['name'] == 'Оздоровление' for c in cats)
     # заявки ППО по годам и по организации
-    r = call('GET', '/requests?scope=org&year=2026', token=ppo, expect=200)[1]
-    assert 2026 in r['years'] and all(i['created_at'].startswith('2026') for i in r['items'])
+    y = time.strftime('%Y')
+    r = call('GET', f'/requests?scope=org&year={y}', token=ppo, expect=200)[1]
+    assert int(y) in r['years'] and all(i['created_at'].startswith(y) for i in r['items'])
     assert call('GET', '/requests?scope=org&year=2001', token=ppo, expect=200)[1]['items'] == []
     r = call('GET', f'/requests?scope=org&organization_id={S["A"]}', token=city, expect=200)[1]
     assert all(i['organization_id'] == S['A'] for i in r['items'])
@@ -779,7 +780,7 @@ def t_submissions():
     assert any(x['id'] == i for x in call('GET', '/submissions?group=award', token=city, expect=200)[1]['items'])
     call('POST', f'/submissions/{i}/decision', {'status': 'rejected'}, token=city, expect=422)
     call('POST', f'/submissions/{i}/decision', {'status': 'rejected', 'comment': 'Нет наградного листа'}, token=city, expect=200)
-    call('PATCH', f'/submissions/{i}', {'data': {**aw, 'award': 'letter'}, 'send': True}, token=ppo, expect=200)
+    call('PATCH', f'/submissions/{i}', {'data': {**aw, 'award': 'letter', 'occasion': 'age50'}, 'send': True}, token=ppo, expect=200)
     call('POST', f'/submissions/{i}/decision', {'status': 'approved'}, token=city, expect=200)
     call('POST', f'/submissions/{i}/decision', {'status': 'approved'}, token=city, expect=409)
     call('DELETE', f'/submissions/{i}', token=ppo, expect=403)
@@ -789,13 +790,73 @@ def t_submissions():
     call('POST', '/submissions', {'kind': 'fin_report', 'data': {'year': y}, 'send': True}, token=ppo, expect=422)
     call('POST', '/submissions', {'kind': 'fin_report', 'data': {**fin, 'year': y + 1}}, token=ppo, expect=422)
     f = call('POST', '/submissions', {'kind': 'fin_report', 'data': fin, 'send': True}, token=ppo, expect=200)[1]['id']
-    d = call('GET', f'/submissions/{f}', token=city, expect=200)[1]['item']; assert d['data']['paid'] == 2400000.5 and d['can_decide'], d
+    d = call('GET', f'/submissions/{f}', token=city, expect=200)[1]['item']; assert d['data']['paid'] == 2400000.5 and not d['can_decide'] and not d['can_fix'], d
+    S['fin_report'] = f
     call('POST', '/submissions', {'kind': 'fin_report', 'data': fin, 'send': True}, token=ppo, expect=409)         # второй отчёт за тот же год
     a = call('POST', '/submissions', {'kind': 'fin_act', 'data': {**fin, 'regular': 'нерегулярно', 'reason_irregular': 'Задержка', 'krk': 'А\nБ', 'date': '2026-12-30'}}, token=ppo, expect=200)[1]['id']
     assert call('GET', f'/submissions/{a}', token=ppo, expect=200)[1]['item']['data']['reason_irregular'] == 'Задержка'
     call('DELETE', f'/submissions/{a}', token=ppo, expect=200); call('GET', f'/submissions/{a}', token=ppo, expect=404)
     call('GET', '/submissions', token=mem, expect=403); call('GET', f'/submissions/{f}', token=mem, expect=404)
 check('30.12: награждение и финансовые документы — черновик, отправка, решение Горкома, только люди из ЦСП', t_submissions)
+
+def t_2027():
+    """02.01.2027: награды по видам, отчёт по финансам — бухгалтеру Горкома, статистика с правкой Админ-1, пол."""
+    ppo, city = login('m1@test.kz'), S['city']; f = S['fin_report']
+    m = call('GET', '/submissions/people?q=', token=ppo, expect=200)[1]['items'][0]
+    for award, occ, code in (('gramota', 'age50', 422), ('letter', 'mar8', 422), ('letter', 'pension', 200), ('gramota', 'teacher', 200)):
+        i = call('POST', '/submissions', {'kind': 'award', 'data': {'member_id': m['id'], 'award': award, 'occasion': occ}}, token=ppo, expect=code)[1]
+        if code == 200: call('DELETE', f"/submissions/{i['id']}", token=ppo, expect=200)
+    # Админ-1 отчёт видит, но не принимает и не правит
+    call('POST', f'/submissions/{f}/decision', {'status': 'approved'}, token=city, expect=403)
+    call('PATCH', f'/submissions/{f}', {'data': {'held': '1', 'paid': '1'}}, token=city, expect=403)
+    # бухгалтера назначает Горком; роль действует только на отчёты
+    u = reg('buh@test.kz', '+77015999001', S['B'], 'Бухгалтерова', 'Асель'); bid = u['user']['id']
+    call('POST', f'/members/{bid}/approve', {}, token=city, expect=200)
+    call('POST', '/role-assignments', {'user_id': bid, 'role': 'city_accountant', 'scope_type': 'territory', 'scope_id': S['ast_region']}, ppo, expect=403)
+    call('POST', '/role-assignments', {'user_id': bid, 'role': 'city_accountant', 'scope_type': 'territory', 'scope_id': S['alm_city']}, city, expect=403)
+    call('POST', '/role-assignments', {'user_id': bid, 'role': 'city_accountant', 'scope_type': 'territory', 'scope_id': S['ast_city']}, city, expect=200)
+    buh = login('buh@test.kz')
+    assert [x['id'] for x in call('GET', '/submissions', token=buh, expect=200)[1]['items']] == [f]                # только отчёты, без ходатайств и актов
+    call('GET', '/members', token=buh, expect=403); call('GET', '/requests?scope=org', token=buh)
+    it = call('GET', f'/submissions/{f}', token=buh, expect=200)[1]['item']; assert it['can_fix'] and it['can_decide'] and not it['can_edit'], it
+    d = {**it['data'], 'held': '2 500 000', 'org': 'Чужая', 'chair': 'Чужой'}
+    call('PATCH', f'/submissions/{f}', {'data': d, 'updated_at': '2000-01-01 00:00:00'}, token=buh, expect=409)
+    assert call('PATCH', f'/submissions/{f}', {'data': d, 'updated_at': it['updated_at']}, token=buh, expect=200)[1]['changed']
+    n = call('GET', f'/submissions/{f}', token=ppo, expect=200)[1]['item']
+    assert n['data']['held'] == 2500000 and n['data']['org'] == it['data']['org'] and n['data']['chair'] == it['data']['chair'] and n['status'] == 'sent', n
+    assert n['history'][-1]['status'] == 'fixed' and '2 460 000 → 2 500 000' in n['history'][-1]['comment'], n['history']
+    call('PATCH', f'/submissions/{f}', {'data': n['data']}, token=ppo, expect=409)
+    call('POST', f'/submissions/{f}/decision', {'status': 'approved'}, token=buh, expect=200)
+    assert call('GET', f'/submissions/{f}', token=buh, expect=200)[1]['item']['can_fix']
+    # статистика: считается по списку, дополняется вручную, Админ-1 правит и принимает
+    day = time.strftime('%Y-%m-%d')
+    s = call('GET', f'/submissions/stats?date={day}', token=ppo, expect=200)[1]; v = s['values']
+    act = call('GET', '/members?status=active&per_page=100', token=ppo, expect=200)[1]['items']
+    assert v['members'] == len(act) == v['pedagogues'] + v['others'] + v['leave'] and v['men'] + v['women'] + s['no_gender'] == v['members'] and v['accepted'] >= 1, s
+    w = act[-1]; call('PATCH', f"/members/{w['id']}", {'on_leave': True, 'gender': 'М'}, token=ppo, expect=200)
+    v2 = call('GET', f'/submissions/stats?date={day}', token=ppo, expect=200)[1]['values']; assert v2['leave'] == v['leave'] + 1 and v2['men'] == v['men'] + 1, v2
+    call('PATCH', f"/members/{w['id']}", {'on_leave': False, 'gender': 'f'}, token=ppo, expect=200); call('PATCH', f"/members/{w['id']}", {'gender': 'х'}, token=ppo, expect=422)
+    call('GET', f'/submissions/stats?date={day}', token=city, expect=403); call('GET', f'/submissions/stats?date={day}', token=buh, expect=403)
+    st = {'date': day, **v, 'total': 30}
+    call('POST', '/submissions', {'kind': 'stat_form', 'data': st, 'send': True}, token=ppo, expect=422)          # нет впервые вступивших
+    call('POST', '/submissions', {'kind': 'stat_form', 'data': {**st, 'men': '-1'}}, token=ppo, expect=422)
+    i = call('POST', '/submissions', {'kind': 'stat_form', 'data': {**st, 'first_time': 1, 'exp40': 0}, 'send': True}, token=ppo, expect=200)[1]['id']
+    call('POST', '/submissions', {'kind': 'stat_form', 'data': {**st, 'first_time': 1, 'exp40': 0}, 'send': True}, token=ppo, expect=409)
+    call('GET', f'/submissions/{i}', token=buh, expect=404)
+    it = call('GET', f'/submissions/{i}', token=city, expect=200)[1]['item']; assert it['can_fix'] and it['can_decide'], it
+    call('PATCH', f'/submissions/{i}', {'data': {**it['data'], 'total': 31}}, token=city, expect=200)
+    assert call('GET', f'/submissions/{i}', token=ppo, expect=200)[1]['item']['data']['total'] == 31
+    call('PATCH', f'/submissions/{i}', {'data': it['data']}, token=login('rep@test.kz'), expect=404)
+    call('POST', f'/submissions/{i}/decision', {'status': 'approved'}, token=city, expect=200)
+    # перевод в другую школу и выход считаются выбытием с причиной
+    x = reg('ushel@test.kz', '+77015999002', S['A'], 'Ушедший', 'Арман')['user']['id']; call('POST', f'/members/{x}/approve', {}, token=ppo, expect=200)
+    call('PATCH', f'/members/{x}', {'organization_id': S['B']}, token=city, expect=200)
+    y = reg('vyshel@test.kz', '+77015999003', S['A'], 'Вышедший', 'Арман')['user']['id']; call('POST', f'/members/{y}/approve', {}, token=ppo, expect=200)
+    call('POST', f'/members/{y}/exclude', {'reason': 'Нежелание состоять в Профсоюзе'}, token=ppo, expect=200)
+    v3 = call('GET', f'/submissions/stats?date={day}', token=ppo, expect=200)[1]['values']
+    assert v3['left_move'] == v['left_move'] + 1 and v3['left_will'] == v['left_will'] + 1 and v3['left'] == v['left'] + 2 and v3['members'] == v['members'], (v, v3)
+    assert any('наградах' in x['title'] for x in call('GET', '/documents', token=ppo, expect=200)[1]['items'])
+check('02.01.2027: награды по видам, отчёт принимает и правит бухгалтер, статистика с правкой Админ-1, пол', t_2027)
 
 def t_super():
     r = call('POST', '/auth/login', {'login': 'root@test.kz', 'password': 'Secret123'}, expect=200)[1]

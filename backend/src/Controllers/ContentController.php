@@ -31,7 +31,7 @@ final class ContentController
     {
         $lvl = 'member';
         foreach ($u['roles'] as $r) {
-            if ($r['code'] === 'member') continue;
+            if (in_array($r['code'], ['member', 'city_accountant'], true)) continue;   // бухгалтер Горкома читает материалы как член своей ППО
             if ($r['scope_type'] === 'global') return 'global';
             if ($r['scope_type'] === 'territory') $lvl = 'territory';
             elseif ($r['scope_type'] === 'organization' && in_array('content.manage', $r['permissions'], true) && $lvl === 'member') $lvl = 'ppo';

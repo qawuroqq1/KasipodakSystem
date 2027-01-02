@@ -34,6 +34,27 @@ final class RateLimit
     }
 }
 
+/** Пол члена профсоюза: м / ж из файла или формы; если не указан — по отчеству, затем по фамилии. */
+final class Gender
+{
+    public static function parse(mixed $v): ?string
+    {
+        $v = mb_strtolower(trim((string) $v));
+        return match (true) { $v === '' => null, in_array($v, ['m', 'м', 'муж', 'муж.', 'мужской', 'мужчина'], true) => 'm', in_array($v, ['f', 'ж', 'жен', 'жен.', 'женский', 'женщина'], true) => 'f', default => '?' };
+    }
+
+    public static function guess(?string $middle, ?string $last): ?string
+    {
+        foreach ([[$middle, '/(вич|ьич|улы|ұлы|оглы)$/u', '/(вна|ична|қызы|кызы|гызы)$/u'], [$last, '/(ов|ев|ёв|ин|ын|ский)$/u', '/(ова|ева|ёва|ина|ына|ская)$/u']] as [$n, $m, $f]) {
+            $n = mb_strtolower(trim((string) $n));
+            if ($n === '') continue;
+            if (preg_match($f, $n)) return 'f';
+            if (preg_match($m, $n)) return 'm';
+        }
+        return null;
+    }
+}
+
 /** Валидация входных данных: явный список полей, никакой массовой подстановки. */
 final class V
 {
