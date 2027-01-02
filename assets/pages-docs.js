@@ -109,7 +109,7 @@
   const petitionHead = (f) => { const un = String(f.upper || 'Профсоюз работников образования города Астаны').replace(/^ОО\s*/, '').replace(/^«(.*)»$/, '$1').replace(/ (?:города|г\.) /, ' г.\u00a0');
     return { raw: `<div class="r" style="margin-left:28%"><b style="font-size:.95em">Председателю<br>ОО «${esc(un)}»<br>${f.head ? esc(headDative(f.head)) : '_________________________'}<br>от Председателя первичной организации Профсоюза</b><br>${u(f.org)}<br><small>(наименование организации образования)</small><br>${u(f.chair)}<br><small>(ФИО)</small></div>` }; };
   /** Форма № 1: строки, которые система считает по списку членов, и те, которых в ЦСП нет. */
-  const STAT_AUTO = ['members', 'pedagogues', 'others', 'leave', 'men', 'women', 'youth', 'accepted', 'left', 'left_move', 'left_will'];
+  const STAT_AUTO = ['members', 'pedagogues', 'others', 'leave', 'men', 'women', 'youth', 'accepted', 'first_time', 'left', 'left_move', 'left_will'];
   const cnt = (v) => { const s = String(v ?? '').replace(/\s/g, ''); return /^\d+$/.test(s) ? +s : null; };
   const isPpo = () => (me().roles || []).some((r) => r.code === 'ppo_admin' && r.scope_type === 'organization');
   const bodies = () => (me().organization && me().organization.bodies) || { members: [], krk_chair: null, krk: [] };
@@ -389,7 +389,7 @@
         return [F.org('ru'), { k: 'date', label: 'По состоянию на', type: 'date', value: today, full: true },
           { type: 'section', label: 'Работники и члены Профсоюза' }, c('total', 'Всего работников (включая декретников)', own), c('members', 'Всего членов Профсоюза'), c('pedagogues', 'Педагогов (без декретного отпуска)'), c('others', 'Другие работники (без декретного отпуска)'), c('leave', 'В декретном отпуске'),
           { type: 'section', label: 'Состав' }, c('men', 'Мужчин'), c('women', 'Женщин'), c('youth', 'Молодёжи до 35 лет'), c('exp40', 'С общим стажем работы более 40 лет', own),
-          { type: 'section', label: 'Движение за год' }, c('accepted', 'Принято в Профсоюз'), c('first_time', 'Из них впервые вступившие', own), c('left', 'Выбыло из Профсоюза'), c('left_move', 'По причине перехода в другую организацию'), c('left_will', 'По причине нежелания'),
+          { type: 'section', label: 'Движение за год' }, c('accepted', 'Принято в Профсоюз'), c('first_time', 'Из них впервые вступившие'), c('left', 'Выбыло из Профсоюза'), c('left_move', 'По причине перехода в другую организацию'), c('left_will', 'По причине нежелания'),
           { type: 'section', label: 'Подписи' }, { k: 'director', label: 'Руководитель организации (ФИО)', value: myDirector, full: true }, { k: 'chair', label: 'Председатель Профсоюза', value: () => fullName(me()), lock: true }]; },
       build: (f) => { const d = f.date ? new Date(f.date) : null; const y = d ? d.getFullYear() : '20___'; const on = d ? `${d.getDate()} ${MONTHS_FULL[d.getMonth()]} ${y} года` : '«___» ____________ 20___ года';
         const row = (n, t, k, sub) => `<tr><td style="width:7%;text-align:center">${n}</td><td>${sub ? `<div style="margin-left:14pt">- ${t}</div>` : t}</td><td style="width:26%;text-align:center">${cnt(f[k]) === null ? '' : cnt(f[k])}</td></tr>`;
@@ -468,8 +468,8 @@
         state.values[pk] = state.values[pk] ?? '0'; state.values[vk] = state.values[vk] ?? '0';
         return `<div class="field full vote-row"><label>${esc(fd.label)}</label><div class="vote-inputs"><span>${kz ? 'қарсы' : 'против'}</span><input class="input" type="number" min="0" name="${pk}" value="${esc(state.values[pk])}"><span>${kz ? 'қалыс' : 'воздерж.'}</span><input class="input" type="number" min="0" name="${vk}" value="${esc(state.values[vk])}"><b class="vote-za" data-za="${fd.id}">${esc(zaText(fd.id))}</b></div></div>`;
       }
-      const def = fix ? state.values[fd.k] ?? '' : typeof fd.value === 'function' ? fd.value() : (fd.value ?? '');
-      const locked = fix ? fd.lock || FIXED.includes(fd.k) : fd.lock && !archive && String(def).trim() !== '';
+      const def = fix || pick && ['org', 'chair', 'director'].includes(fd.k) ? state.values[fd.k] ?? '' : typeof fd.value === 'function' ? fd.value() : (fd.value ?? '');
+      const locked = fix ? fd.lock || FIXED.includes(fd.k) : pick && fd.k === 'org' ? true : fd.lock && !archive && String(def).trim() !== '';
       let val = locked ? def : (state.values[fd.k] ?? def);
       const opts = fd.type === 'pick' ? (typeof fd.options === 'function' ? fd.options(state.values) : fd.options) : [];
       if (fd.type === 'pick' && !opts.some(([o]) => o === val)) val = opts[0][0];
@@ -491,8 +491,10 @@
     // председатель / администратор своей ППО: его заявление рассматривает Горком
     const ppoSelf = (u0.roles || []).some((r) => r.code === 'ppo_admin' && r.scope_type === 'organization' && u0.organization && +r.scope_id === +u0.organization.id);
     const canSubmit = !!t.submit && !archive && isPpo() && !fix;
+    // Горком и главный администратор смотрят форму № 1 по любой ППО своей зоны: выбирают её в списке
+    const pick = !!t.stats && !archive && !fix && !isPpo() && can('members.view');
     openModal({ title: t.title[state.lang], desc: archive ? `Из архива: ${archive.title}` : fix ? 'Профком увидит, что именно исправлено' : 'Документ обновляется сразу по мере заполнения', wide: true,
-      body: `<div class="builder"><div class="builder-form">${t.note ? `<div class="callout">${icon('info')}<div>${t.note}</div></div>` : ''}<div data-prefill></div>${sendState ? `<div class="callout" style="margin-bottom:12px">${icon('info')}<div><div class="t">Отправка недоступна</div><p>${esc(sendState)}. Форму можно заполнить и скачать.</p></div></div>` : ''}${sendState === '' ? `<div class="callout" style="margin-bottom:12px">${icon('send')}<div><div class="t">Заполните и отправьте заявление</div><p>${ppoSelf ? 'Заявление председателя (администратора) ППО направляется на рассмотрение в Горком — Профсоюз работников образования города Астаны.' : 'Заявление поступит в Профком вашей организации. Решение («подтверждено» или «отказано») появится в разделе «Мои заявки».'}</p></div></div>` : ''}${t.langs.length > 1 ? `<div class="segmented" data-langs>${t.langs.map((l) => `<button type="button" data-l="${l}" class="${l === state.lang ? 'active' : ''}">${l === 'kz' ? 'Қазақша' : 'Русский'}</button>`).join('')}</div>` : ''}<form class="form-grid" data-f></form></div><div class="builder-preview"><div class="paper" data-paper></div></div></div>`,
+      body: `<div class="builder"><div class="builder-form">${t.note ? `<div class="callout">${icon('info')}<div>${t.note}</div></div>` : ''}<div data-ppo-pick></div><div data-prefill></div>${sendState ? `<div class="callout" style="margin-bottom:12px">${icon('info')}<div><div class="t">Отправка недоступна</div><p>${esc(sendState)}. Форму можно заполнить и скачать.</p></div></div>` : ''}${sendState === '' ? `<div class="callout" style="margin-bottom:12px">${icon('send')}<div><div class="t">Заполните и отправьте заявление</div><p>${ppoSelf ? 'Заявление председателя (администратора) ППО направляется на рассмотрение в Горком — Профсоюз работников образования города Астаны.' : 'Заявление поступит в Профком вашей организации. Решение («подтверждено» или «отказано») появится в разделе «Мои заявки».'}</p></div></div>` : ''}${t.langs.length > 1 ? `<div class="segmented" data-langs>${t.langs.map((l) => `<button type="button" data-l="${l}" class="${l === state.lang ? 'active' : ''}">${l === 'kz' ? 'Қазақша' : 'Русский'}</button>`).join('')}</div>` : ''}<form class="form-grid" data-f></form></div><div class="builder-preview"><div class="paper" data-paper></div></div></div>`,
       foot: `<span class="subtle builder-note">Формат Word (.doc) открывается в MS Word и Google Документах</span>${canArchive ? `<button class="btn" data-arch>${icon('archive')}Сохранить в архив</button>` : ''}<button class="btn" data-print>${icon('file')}Печать</button><button class="btn ${sendState === '' || canSubmit || fix ? '' : 'btn-primary'}" data-dl>${icon('download')}Скачать Word</button>${fix ? `<button class="btn btn-primary" data-fix>${icon('check')}Сохранить правку</button>` : ''}${canSubmit ? `<button class="btn" data-save>${icon('check')}Сохранить</button><button class="btn btn-primary" data-submit>${icon('send')}${t.submit === 'award' ? 'Отправить на согласование' : 'Отправить в Горком'}</button>` : ''}${sendState === '' ? `<button class="btn btn-primary" data-send>${icon('send')}Отправить заявление</button>` : ''}`,
       onMount: (m, close) => {
         m.classList.add('modal-builder');
@@ -574,16 +576,20 @@
         }
         // форма № 1: цифры по списку членов Профсоюза; исправленное вручную не затирается, пока не нажата кнопка
         async function fromList(reset) {
-          if (!t.stats || !canSubmit || !state.values.date) return; const box = $('[data-prefill]', m);
+          if (!t.stats || !(canSubmit || pick && state.org) || !state.values.date) return; const box = $('[data-prefill]', m);
           try {
-            const r = await API.get('/submissions/stats', { date: state.values.date }); const was = state.auto || {}; state.auto = r.values;
+            const r = await API.get('/submissions/stats', { date: state.values.date, organization_id: pick ? state.org : undefined }); const was = state.auto || {}; state.auto = r.values;
+            if (pick) { state.values.org = r.org; state.values.director = r.director || ''; state.values.chair = r.chair; }
             STAT_AUTO.forEach((k) => { const v = cnt(state.values[k]); if (reset || v === null || v === was[k]) state.values[k] = String(r.values[k]); });
             mountForm();
-            box.innerHTML = `<div class="callout ${r.no_gender ? 'amber' : 'callout-success'}">${icon(r.no_gender ? 'alert' : 'check-circle')}<div><div class="t">Посчитано по списку членов Профсоюза на ${dateRu(r.date)}</div><p>Любую цифру можно исправить. Мужчины, женщины и молодёжь – только среди членов Профсоюза.</p>${r.no_gender ? `<p>У ${r.no_gender} ${plural(r.no_gender, 'человека', 'человек', 'человек')} не указан пол. Укажите его в разделе «Члены профсоюза».</p>` : ''}<button type="button" class="btn btn-sm mt-8" data-recount>${icon('refresh', 'i-sm')}Вернуть цифры из списка</button></div></div>`;
+            box.innerHTML = `<div class="callout ${r.no_gender ? 'amber' : 'callout-success'}">${icon(r.no_gender ? 'alert' : 'check-circle')}<div><div class="t">Посчитано по списку членов Профсоюза на ${dateRu(r.date)}</div><p>Любую цифру можно исправить. «Принято» и «выбыло» считаются с 1 января ${r.date.slice(0, 4)} года. Чтобы получить итоги прошлого года, поставьте дату 31.12.${+r.date.slice(0, 4) - 1}.</p>${r.no_gender ? `<p>У ${r.no_gender} ${plural(r.no_gender, 'человека', 'человек', 'человек')} не указан пол. Укажите его в разделе «Члены профсоюза».</p>` : ''}<button type="button" class="btn btn-sm mt-8" data-recount>${icon('refresh', 'i-sm')}Вернуть цифры из списка</button></div></div>`;
             $('[data-recount]', box).addEventListener('click', () => fromList(true));
           } catch (err) { toast(errMsg(err), 'alert'); }
         }
         mountForm(); fromReport(); fromList();
+        if (pick) API.get('/organizations').then(({ items }) => { const box = $('[data-ppo-pick]', m); if (!box) return; if (items.length === 1) state.org = items[0].id;
+          box.innerHTML = `<div class="field" style="margin-bottom:14px"><label>Первичная организация</label><select class="select" data-search data-ppo>${items.length === 1 ? '' : '<option value="">Выберите ППО…</option>'}${items.map((o) => `<option value="${o.id}">${esc(o.short_name || o.name)}${o.territory_name ? ' · ' + esc(o.territory_name) : ''}</option>`).join('')}</select><span class="hint">Цифры посчитаются по её списку членов Профсоюза.</span></div>`;
+          const sel = $('[data-ppo]', box); A.searchSelect(sel); sel.addEventListener('change', () => { state.org = +sel.value || 0; if (state.org) fromList(true); }); fromList(true); }).catch((err) => toast(errMsg(err), 'alert'));
         $('[data-fix]', m)?.addEventListener('click', async (e) => { const b = e.currentTarget; busy(b, true);
           try { const r = await API.patch('/submissions/' + submission, { data: state.values, updated_at: fix }); close(); toast(r.changed ? 'Правка сохранена, Профком получит уведомление' : 'Изменений нет', 'check'); refresh(); }
           catch (err) { toast(errMsg(err), 'alert'); Object.keys(err.fields || {}).forEach((k) => form.elements[k] && form.elements[k].classList.add('invalid')); busy(b, false); } });
@@ -705,7 +711,7 @@
 
   /* ------------------------------------------------------------ раздел «Документы» */
   const CATS = [
-    ['all', 'Все документы', 'grid'], ['regulation', 'Положения', 'shield'], ['kd', 'Коллективный договор', 'file'], ['aid', 'Материальная помощь', 'heart'],
+    ['all', 'Все документы', 'grid'], ['regulation', 'Положения', 'shield'], ['award', 'Положение о наградах', 'award'], ['kd', 'Коллективный договор', 'file'], ['aid', 'Материальная помощь', 'heart'],
     ['builder', 'Конструктор документов', 'edit'], ['samples', 'Образцы заявлений', 'download'], ['committee', 'Документы Профкома', 'inbox'],
   ];
   const dState = { cat: 'all', q: '', lang: '' };
@@ -720,7 +726,7 @@
       const isTop = me().roles.some((r) => ['city_admin', 'republic_admin', 'super_admin'].includes(r.code)) && can('content.manage');
       const adminTpl = can('content.manage');
       const item = ({ kind = 'pdf', title, meta, lang, actions }) => `<div class="doc-item"><span class="doc-icon ${kind === 'doc' ? 'docx' : kind === 'gen' ? 'gen' : ''}">${kind === 'doc' ? 'DOC' : kind === 'gen' ? icon('edit', 'i-sm') : 'PDF'}</span><div class="grow"><div class="t">${esc(title)}${lang ? ` <span class="tag">${lang === 'kz' ? 'қаз' : 'рус'}</span>` : ''}</div>${meta ? `<div class="s">${meta}</div>` : ''}</div><div class="doc-actions">${actions}</div></div>`;
-      const regMeta = (x) => x.category === 'regulation' && x.public_url && x.description ? esc(x.description) : '';
+      const regMeta = (x) => x.category === 'award_rules' && x.public_url && x.description ? esc(x.description) : '';
       const dbItem = (x) => item({ title: x.title, lang: x.category === 'aid_rules' || x.lang === 'kz' ? x.lang : '', meta: regMeta(x) || [esc(x.scope_name), x.signed_at ? 'подписан ' + dateRu(x.signed_at) : '', x.reg_number ? `рег. № ${esc(x.reg_number)} от ${dateRu(x.reg_date)}` : '', x.file_name ? esc(x.file_name) : ''].filter(Boolean).join(' · '),
         actions: `<button class="btn btn-sm" data-view="${x.id}">${icon('eye', 'i-sm')}Открыть</button>${x.public_url ? `<a class="btn btn-sm btn-ghost" href="${esc(x.public_url)}" download title="Скачать">${icon('download', 'i-sm')}</a>` : ''}${x.can_edit && !x.public_url ? `<button class="icon-btn" data-del="${x.id}" title="Удалить">${icon('trash')}</button>` : ''}` });
       const sec = (id, ic, color, title, desc, content, extra = '') => (dState.cat === 'all' || dState.cat === id) ? `<section class="card doc-section" id="sec-${id}"><div class="doc-section-head"><span class="ico-box ${color}">${icon(ic)}</span><div style="flex:1;min-width:0"><div class="row-between wrap" style="gap:8px"><h3>${esc(title)}</h3>${extra}</div>${desc ? `<p class="muted">${desc}</p>` : ''}</div></div>${content}</section>` : '';
@@ -730,12 +736,15 @@
       const groups = [...new Set(tplCards.map(([, t]) => t.group))];
       // Член профсоюза сам оформляет только заявления (о вступлении и на взносы); протоколы — у Профкома
       const samples = SAMPLES.filter(([t, file, l]) => (adminTpl || file.startsWith('zayavlenie')) && match(t, l));
-      const counts = { regulation: regItems.length, kd: by('collective_agreement').length, aid: by('aid_rules').length, builder: tplCards.length, samples: samples.length, committee: by('committee').length };
+      const counts = { regulation: regItems.length, kd: by('collective_agreement').length, aid: by('aid_rules').length, award: by('award_rules').length, builder: tplCards.length, samples: samples.length, committee: by('committee').length };
       counts.all = Object.values(counts).reduce((a, b) => a + b, 0);
 
       const body = [
-        sec('regulation', 'shield', 'accent', 'Положения', 'Положение о первичной профсоюзной организации и Положение о наградах.',
+        sec('regulation', 'shield', 'accent', 'Положения', 'Положение о первичной профсоюзной организации.',
           `<div class="doc-list">${regItems.join('') || '<p class="subtle">Ничего не найдено</p>'}</div>`, isTop ? `<button class="btn btn-sm" data-upload="regulation">${icon('upload', 'i-sm')}Загрузить PDF</button>` : ''),
+        sec('award', 'award', 'amber', 'Положение о наградах', 'Награды Профсоюза работников образования города Астаны: Грамота и Благодарственное письмо.',
+          `<details class="legal" open><summary>${icon('info', 'i-sm')}Главное</summary><ul class="doc-ul"><li><b>Грамота</b> – к 8 марта, 7 мая и Дню учителя. Награждают непрерывных членов Профсоюза со стажем не менее 3 лет, повторно – не раньше чем через 3 года.</li><li><b>Благодарственное письмо</b> – к юбилею 50, 60, 70 лет и достижению пенсионного возраста.</li><li>Ходатайство подаёт Председатель первичной организации не позднее чем за 1 месяц до вручения.</li></ul></details>
+           <div class="doc-list">${by('award_rules').map(dbItem).join('') || '<p class="subtle">Ничего не найдено</p>'}</div>`, isPpo() ? `<button class="btn btn-sm btn-primary" data-tpl="award">${icon('award', 'i-sm')}Составить ходатайство</button>` : ''),
         sec('kd', 'file', 'blue', 'Коллективный договор', 'Каждая ППО загружает свой коллективный договор в PDF с датой подписания и регистрацией в местной инспекции труда.',
           `<details class="legal"><summary>${icon('info', 'i-sm')}Правовая справка: Трудовой кодекс и КоАП РК</summary><ul class="doc-ul">${KD_TEXT.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>
            <div class="doc-list">${by('collective_agreement').map(dbItem).join('') || `<div class="doc-empty">${icon('file')}<span>Коллективный договор вашей ППО ещё не загружен${d.can_upload ? ' — нажмите «Загрузить договор»' : ''}.</span></div>`}</div>`,

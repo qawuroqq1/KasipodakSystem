@@ -300,11 +300,13 @@ $docs = [
         'Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 7 п. 7 от «19» декабря 2025 г. Вступает в силу с 1 января 2026 г.'],
     ['aid_rules', 'kz', 'Кәсіподақ мүшелеріне қайырымдылық көмек көрсету туралы ереже', 'assets/docs/polozhenie-matpomoshch-kz.pdf',
         'Астана қаласы білім беру қызметкерлері кәсіподағы Атқару комитетінің отырысында бекітілген, 2025 жылғы 19 желтоқсандағы № 7 қаулы, 7-тармақ.'],
-    ['regulation', 'ru', 'Положение о наградах Профсоюза работников образования города Астаны', 'assets/docs/polozhenie-o-nagradah-ru.pdf',
+    ['award_rules', 'ru', 'Положение о наградах Профсоюза работников образования города Астаны', 'assets/docs/polozhenie-o-nagradah-ru.pdf',
         'Утверждено на заседании Исполкома Профсоюза работников образования города Астаны, Постановление № 3 п. 3 от «25» июня 2020 г.'],
 ];
 foreach ($docs as [$cat, $lang, $title, $url, $desc]) {
     if (!Db::value('SELECT id FROM documents WHERE public_url = ?', [$url])) Db::insert('documents', ['scope_type' => 'global', 'scope_id' => null, 'category' => $cat, 'title' => $title, 'description' => $desc, 'lang' => $lang, 'public_url' => $url, 'created_at' => Db::now()]);
 }
+// Положение о наградах — отдельный пункт в меню «Документов» (02.01.2027)
+Db::run("UPDATE documents SET category = 'award_rules' WHERE public_url = 'assets/docs/polozhenie-o-nagradah-ru.pdf'");
 echo "✓ официальные документы\n";
 echo "Готово.\n";

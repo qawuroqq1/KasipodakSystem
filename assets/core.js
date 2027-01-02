@@ -893,7 +893,7 @@
   Object.assign(App, {
     icon, brandMark, esc, fmtDate, fmtShort, fmtTime, fmtDateTime, relTime, money, compact, plural, initials, shortName, firstName, debounce, $, $$, isMobile,
     STATUS, MEMBER_STATUS, statusBadge, PW_RULE, pwProblem, ticketNo, ticketOwn, aidType, position, category, ref, loadRef, MONTHS, MONTHS_NOM, MONTHS_FULL, WEEKDAYS, since, stazh, dateRu, errMsg,
-    state, me, can, fullName, GENDER, guessGender, genderField, mountGender, avatar, uoLogo, orgTitle, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
+    state, me, can, fullName, searchSelect, GENDER, guessGender, genderField, mountGender, avatar, uoLogo, orgTitle, colorFor, roleLabel, toast, openModal, openDrawer, confirmDialog, openPopover, closePopover, openMenu, closeTopOverlay, closeAllOverlays,
     chart, sparkline, drawCharts, downloadWord, printWord, wordBody, wordHtml, downloadText, csvCell, exportPdf, writeXlsx, readXlsx, excelDate, viewPdf, go, homeRoute, render, refresh, parseHash, setHashSilently, pages, openContact, toggleTheme,
     boot, setUser, reloadMe, logout, loadNotifications,
   });

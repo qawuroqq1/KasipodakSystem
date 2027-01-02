@@ -833,11 +833,15 @@ def t_2027():
     s = call('GET', f'/submissions/stats?date={day}', token=ppo, expect=200)[1]; v = s['values']
     act = call('GET', '/members?status=active&per_page=100', token=ppo, expect=200)[1]['items']
     assert v['members'] == len(act) == v['pedagogues'] + v['others'] + v['leave'] and v['men'] + v['women'] + s['no_gender'] == v['members'] and v['accepted'] >= 1, s
+    assert v['first_time'] >= 1 and v['first_time'] <= v['accepted'], v
+    z = call('GET', f"/submissions/stats?date={day}&organization_id={S['A']}", token=city, expect=200)[1]; assert z['values'] == v and z['org'] == 'Тестовая школа А' and z['chair'], z
+    call('GET', f"/submissions/stats?date={day}&organization_id={S['C']}", token=city, expect=403); call('GET', f"/submissions/stats?date={day}&organization_id={S['A']}", token=buh, expect=403)
+    call('GET', f"/submissions/stats?date={day}&organization_id={S['B']}", token=ppo, expect=403)
     w = act[-1]; call('PATCH', f"/members/{w['id']}", {'on_leave': True, 'gender': 'М'}, token=ppo, expect=200)
     v2 = call('GET', f'/submissions/stats?date={day}', token=ppo, expect=200)[1]['values']; assert v2['leave'] == v['leave'] + 1 and v2['men'] == v['men'] + 1, v2
     call('PATCH', f"/members/{w['id']}", {'on_leave': False, 'gender': 'f'}, token=ppo, expect=200); call('PATCH', f"/members/{w['id']}", {'gender': 'х'}, token=ppo, expect=422)
     call('GET', f'/submissions/stats?date={day}', token=city, expect=403); call('GET', f'/submissions/stats?date={day}', token=buh, expect=403)
-    st = {'date': day, **v, 'total': 30}
+    st = {'date': day, **v, 'total': 30, 'first_time': ''}
     call('POST', '/submissions', {'kind': 'stat_form', 'data': st, 'send': True}, token=ppo, expect=422)          # нет впервые вступивших
     call('POST', '/submissions', {'kind': 'stat_form', 'data': {**st, 'men': '-1'}}, token=ppo, expect=422)
     i = call('POST', '/submissions', {'kind': 'stat_form', 'data': {**st, 'first_time': 1, 'exp40': 0}, 'send': True}, token=ppo, expect=200)[1]['id']

@@ -88,13 +88,16 @@ final class SubmissionsController
     }
 
     /**
-     * GET /submissions/stats?date= — форма № 1 по списку членов своей ППО на выбранную дату.
-     * Чего в ЦСП нет (всего работников, впервые вступившие, общий трудовой стаж), Профком вписывает сам.
+     * GET /submissions/stats?date=[&organization_id=] — форма № 1 по списку членов ППО на выбранную дату: Профком — по своей, Горком — по любой в своей зоне.
+     * Чего в ЦСП нет (всего работников, общий трудовой стаж), Профком вписывает сам.
      */
     public static function stats(Request $req): array
     {
         $u = Auth::require($req);
-        $org = self::ownOrg($u) ?? throw new HttpError(403, 'Статистику составляет Председатель Профкома');
+        if ($org = (int) $req->q('organization_id', 0)) Access::requireOrg($u, 'members.view', $org);
+        else $org = self::ownOrg($u) ?? throw new HttpError(403, 'Выберите первичную организацию');
+        $o = Db::one('SELECT name, director_name FROM organizations WHERE id = ?', [$org]);
+        $chair = Db::one("SELECT p.last_name, p.first_name, p.middle_name FROM user_roles ur JOIN roles r ON r.id = ur.role_id JOIN user_profiles p ON p.user_id = ur.user_id WHERE r.code = 'ppo_admin' AND ur.scope_type = 'organization' AND ur.scope_id = ? ORDER BY ur.id LIMIT 1", [$org]);
         $day = (new V(['date' => $req->q('date')]))->date('date', 'По состоянию на', true, '2020-01-01', date('Y-m-d', strtotime('+1 year')))->done()['date'];
         $from = substr($day, 0, 4) . '-01-01';
         $n = ['members' => 0, 'pedagogues' => 0, 'others' => 0, 'leave' => 0, 'men' => 0, 'women' => 0, 'youth' => 0]; $noGender = 0;
@@ -108,22 +111,25 @@ final class SubmissionsController
             if ($r['gender'] === 'm') $n['men']++; elseif ($r['gender'] === 'f') $n['women']++; else $noGender++;
             if ($r['birth_date'] && $r['birth_date'] > $young) $n['youth']++;
         }
-        $in = []; $out = []; $cur = [];
-        foreach (Db::all('SELECT h.user_id, h.organization_id, h.event, h.note, h.created_at, p.union_joined_at FROM membership_history h JOIN user_profiles p ON p.user_id = h.user_id
+        $in = []; $new = []; $out = []; $cur = []; $seen = [];
+        foreach (Db::all('SELECT h.user_id, h.organization_id, h.event, h.note, h.created_at, p.union_joined_at, p.previous_member FROM membership_history h JOIN user_profiles p ON p.user_id = h.user_id
                 WHERE h.user_id IN (SELECT user_id FROM membership_history WHERE organization_id = ?) ORDER BY h.user_id, h.id', [$org]) as $h) {
             $id = (int) $h['user_id']; $to = (int) $h['organization_id']; $was = $cur[$id] ?? 0; $d = substr((string) $h['created_at'], 0, 10);
             if ($to) $cur[$id] = $to;
+            if (in_array($h['event'], ['joined', 'transferred', 'left'], true)) { $first = !isset($seen[$id]); $seen[$id] = true; } else $first = false;
             if ($d < $from || $d > $day) continue;
             if ($h['event'] === 'joined' && $to === $org) {
                 // внесён списком, а вступил раньше — это не приём этого года
                 if (preg_match('/^(Добавлен|Внес[её]н)/u', (string) $h['note']) && $h['union_joined_at'] && $h['union_joined_at'] < $from) continue;
                 $in[$id] = true;
+                // впервые — раньше в Профсоюзе не состоял ни по анкете, ни по истории
+                if ($first && !$h['previous_member'] && (!$h['union_joined_at'] || $h['union_joined_at'] >= $from)) $new[$id] = true;
             } elseif ($h['event'] === 'transferred' && $to === $org && $was !== $org) $in[$id] = true;
             elseif ($h['event'] === 'transferred' && $to !== $org && $was === $org) $out[$id] = 'move';
             elseif ($h['event'] === 'left' && $to === $org) $out[$id] = preg_match('/переход|переш|перев[её]?[дл]|друг(ую|ой) организац/iu', (string) $h['note']) ? 'move' : (preg_match('/желан|желает/iu', (string) $h['note']) ? 'will' : 'other');
         }
         $by = array_count_values($out);
-        return ['date' => $day, 'values' => $n + ['accepted' => count($in), 'left' => count($out), 'left_move' => $by['move'] ?? 0, 'left_will' => $by['will'] ?? 0], 'no_gender' => $noGender];
+        return ['date' => $day, 'values' => $n + ['accepted' => count($in), 'first_time' => count($new), 'left' => count($out), 'left_move' => $by['move'] ?? 0, 'left_will' => $by['will'] ?? 0], 'no_gender' => $noGender, 'org' => $o['name'] ?? '', 'director' => $o['director_name'] ?? null, 'chair' => $chair ? self::fio($chair) : ''];
     }
 
     public static function create(Request $req): array
